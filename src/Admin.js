@@ -299,8 +299,8 @@ export class Admin {
     if (event.type === 'keydown' && shortcut && !event.repeat) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!this.hasAccess()) this._refuse();
-      else this.toggle();
+      if (this.hasAccess()) this.toggle();
+      else if (!(slash && this.game.chat?.open())) this._refuse(); // for everybody else "/" opens the chat, as they may know it from other games
       return;
     }
     if (this.opened && !this.hasAccess()) {

@@ -1408,6 +1408,7 @@ websocketServer.on('connection', (socket) => {
         if (!allowChatMessage(socket)) return;
         relayed.text = filterChat(String(data.text ?? '')).slice(0, 80);
         relayed.role = chatRole(socket.user);
+        relayed.whisper = message.to !== undefined; // only one of them hears it, and is told so
       }
       const payload = JSON.stringify({ type: 'coop', from: socket.user, data: relayed });
       for (const member of partySockets(party.code)) {

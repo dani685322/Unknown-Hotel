@@ -363,6 +363,14 @@ test('a party can start, share a run, and hand over the lead without trusting it
   assert.equal((await late.coop('welcome')).data.currentRoomNum, 7);
   await assert.rejects(mate.waitFor((message) => message.type === 'coop' && message.data.type === 'welcome', 200));
 
+  // A whisper reaches one teammate only. The server says that it is one, not the message.
+  const said = (text) => (message) => message.type === 'coop' && message.data.type === 'chat' && message.data.text === text;
+  mate.send({ type: 'coop', to: 'Lead', data: { type: 'chat', text: 'between us' } });
+  assert.equal((await leader.waitFor(said('between us'))).data.whisper, true);
+  await assert.rejects(late.waitFor(said('between us'), 200));
+  leader.send({ type: 'coop', data: { type: 'chat', text: 'for everybody', whisper: true } });
+  assert.equal((await late.waitFor(said('for everybody'))).data.whisper, false);
+
   // Pressing Back sends `leave`; the party must not be left with an absent leader.
   leader.send({ type: 'leave', username: 'Lead' });
   leader.socket.close();

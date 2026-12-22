@@ -12,7 +12,7 @@ const { GRAPHICS_PRESETS, defaultSettings, sanitizeSettings, lighterSettings, su
 
 test('the Cloakroom never sells more than one run can use', () => {
   store.clear();
-  depositGold(5000);
+  depositGold(20000);
   for (const item of SHOP_ITEMS) {
     for (let i = 0; i < item.max; i++) assert.equal(buyItem(item.id).ok, true, item.id);
     const before = loadWallet().bank;

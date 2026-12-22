@@ -1,6 +1,11 @@
 // Small rules of a run that must be the same everywhere they are used. Pure, so they can be tested.
 import { doorName } from '../world/floors.js';
 
+/** How many of the same thing fit into one slot of the bag. Lamps and keys are carried one by one. */
+export const MOST_OF_A_KIND = 50;
+const STACKS = new Set(['lockpick', 'vitamins', 'crucifix']);
+export const isStacked = (id) => STACKS.has(id);
+
 /** The key to one door. It fits no other. `door` counts from 1 on both floors; its name has the number on the door. */
 export const roomKey = (door, seed = 0) => ({ id: 'key', name: `Key ${doorName(door, seed)}`, icon: '🔑', charges: 1, maxCharges: 1, door });
 

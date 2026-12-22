@@ -25,7 +25,7 @@ export function fuelLevel(item) {
 export function slotNote(item) {
   if (!item) return '';
   if (item.id === 'key') return /\d+/.exec(item.name ?? '')?.[0] ?? '';
-  if (item.maxCharges > 1 && item.maxCharges < 10) return `×${Math.ceil(item.charges)}`;
+  if (item.maxCharges > 1 && fuelLevel(item) === null) return `×${Math.ceil(item.charges)}`;
   return '';
 }
 

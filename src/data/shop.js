@@ -1,12 +1,14 @@
 // The Cloakroom: spend banked gold between runs on gear for the next run.
 // Gold collected during a run is banked when the run ends (death or escape).
+import { MOST_OF_A_KIND } from '../core/runRules.js';
+
 const SAVE_KEY = 'unknown-hotel.save-data';
 
 export const SHOP_ITEMS = [
   { id: 'flashlight', name: 'Flashlight', icon: '🔦', price: 90, max: 1, blurb: 'A steady beam that reaches the far end of a hall.', give: { id: 'flashlight', name: 'Flashlight', icon: '🔦', charges: 100, maxCharges: 100 } },
-  { id: 'lockpick', name: 'Lockpicks ×2', icon: '🗝️', price: 45, max: 2, blurb: 'Opens two locked doors without a key.', give: { id: 'lockpick', name: 'Lockpicks', icon: '🗝️', charges: 2, maxCharges: 3 } },
-  { id: 'vitamins', name: 'Vitamins ×2', icon: '💊', price: 40, max: 2, blurb: 'Heal 25 and sprint faster for ten seconds.', give: { id: 'vitamins', name: 'Vitamins', icon: '💊', charges: 2, maxCharges: 3 } },
-  { id: 'crucifix', name: 'Crucifix', icon: '✝️', price: 140, max: 1, blurb: 'Banishes one entity that reaches you.', give: { id: 'crucifix', name: 'Crucifix', icon: '✝️', charges: 1, maxCharges: 1 } },
+  { id: 'lockpick', name: 'Lockpicks ×2', icon: '🗝️', price: 45, max: MOST_OF_A_KIND / 2, blurb: 'Opens two locked doors without a key.', give: { id: 'lockpick', name: 'Lockpicks', icon: '🗝️', charges: 2, maxCharges: 3 } },
+  { id: 'vitamins', name: 'Vitamins ×2', icon: '💊', price: 40, max: MOST_OF_A_KIND / 2, blurb: 'Heal 25 and sprint faster for ten seconds.', give: { id: 'vitamins', name: 'Vitamins', icon: '💊', charges: 2, maxCharges: 3 } },
+  { id: 'crucifix', name: 'Crucifix', icon: '✝️', price: 140, max: MOST_OF_A_KIND, blurb: 'Banishes one entity that reaches you.', give: { id: 'crucifix', name: 'Crucifix', icon: '✝️', charges: 1, maxCharges: 1 } },
   { id: 'revive', name: 'Spare revive', icon: '✨', price: 220, max: 2, blurb: 'One extra Guiding Light revive for the next run.', give: null },
 ];
 
@@ -33,7 +35,7 @@ export function loadWallet() {
   const bank = Math.max(0, Math.floor(Number(wallet?.bank) || 0));
   const loadout = {};
   for (const item of SHOP_ITEMS) {
-    const count = Math.max(0, Math.min(9, Math.floor(Number(wallet?.loadout?.[item.id]) || 0)));
+    const count = Math.max(0, Math.min(item.max, Math.floor(Number(wallet?.loadout?.[item.id]) || 0)));
     if (count) loadout[item.id] = count;
   }
   return { bank, loadout };

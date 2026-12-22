@@ -32,7 +32,8 @@ test('nobody is sold what they cannot pay or use', () => {
   WARES.forEach((one) => assert.equal(canBuy(one, { ...rich, gold: one.price - 1 }).poor, true, one.id));
   assert.equal(canBuy(ware('bandage'), { ...rich, hp: 100 }).ok, false);
   assert.equal(canBuy(ware('battery'), { ...rich, inventory: [lighter(99)] }).ok, false);
-  assert.equal(canBuy(ware('crucifix'), { ...rich, inventory: [{ id: 'crucifix', charges: 1, maxCharges: 1 }] }).ok, false);
+  assert.equal(canBuy(ware('crucifix'), { ...rich, inventory: [{ id: 'crucifix', charges: 50, maxCharges: 50 }] }).ok, false);
+  assert.equal(canBuy(ware('lockpick'), { ...rich, inventory: [{ id: 'lockpick', charges: 49, maxCharges: 50 }] }).ok, true);
   assert.equal(canBuy(ware('vitamins'), { ...rich, inventory: Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, charges: 1, maxCharges: 1 })) }).ok, false, 'the bag is full');
   assert.ok(WARES.reduce((sum, { price }) => sum + price, 0) > 250, 'you have to choose');
 });

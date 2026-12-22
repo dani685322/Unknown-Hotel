@@ -7,7 +7,7 @@ import { GRAPHICS_PRESETS, defaultSettings, lighterSettings, loadSettings, saveS
 import { difficultyTier } from './data/balance.js';
 import { SHOP_ITEMS, bankRun, buyItem, isSettled, loadWallet, takeLoadout } from './data/shop.js';
 import { whenDomReady } from './core/whenDomReady.js';
-import { doorOfKey, isSpentKey, keyFits, ownsAutosave, readIndexes, restartChoice } from './core/runRules.js';
+import { doorOfKey, isSpentKey, keyFits, ownsAutosave, readIndexes, restartChoice, MOST_OF_A_KIND, isStacked } from './core/runRules.js';
 import { avatarLoop, isGreeting, startAction, stepAction } from './entities/avatarMoves.js';
 import { installLegacyEntityMethods } from './entities/LegacyEntitySystem.js';
 import { installCloseUps } from './closeUpMethods.js';
@@ -55,6 +55,10 @@ import { ShaderWarmup } from './graphics/ShaderWarmup.js';
 import { PropLibrary } from './props/Props.js';
 import './ui/mainmenu.css';
 import './ui/hud.css';
+import './ui/chat.css';
+import { ChatWindow } from './ui/ChatWindow.js';
+import { bubbleSprite } from './ui/chatBubble.js';
+import { CHAT } from './core/chatRules.js';
 import { fuelLevel, iconFor, readMessage, slotNote } from './ui/hudParts.js';
 import './ui/admin-terminal.css';
 
@@ -576,11 +580,13 @@ import './ui/admin-terminal.css';
                 }
                 this.game.refreshRestartButton();
                 this.updateCoopHUD();
+                this.game.chat?.drawTabs();
             }
 
             endParty() {
                 if (!this.party) return;
                 this.party = null;
+                this.game.chat?.clear(); // the next party need not read what was said in this one
                 if (this.botActive) this.toggleAIBot();
                 this.disconnect(true);
                 this.game.endEffectsOf([]);
@@ -843,7 +849,8 @@ import './ui/admin-terminal.css';
                     this.game.receivePuzzle(msg, senderPeerId);
                 } else if (msg.type === 'chat') {
                     if (isGreeting(msg.text)) this.act(senderPeerId, 'wave');
-                    this.addChatMessage(msg.name || 'Teammate', msg.text, '#38bdf8', this.party ? msg.role : '');
+                    this.addChatMessage(msg.name || 'Teammate', msg.text, this.remotePlayers.get(senderPeerId)?.cssColor ?? '#38bdf8', this.party ? msg.role : '', msg.whisper === true ? senderPeerId : '');
+                    this.popBubble(senderPeerId, msg.text);
                 }
             }
 
@@ -861,36 +868,51 @@ import './ui/admin-terminal.css';
                 if (avatar && action) avatar.action = action;
             }
 
-            sendChat(text) {
+            /** `whom`: a teammate to whisper to, or '' for the whole party. */
+            sendChat(text, whom = '') {
                 const gesture = gestureFromChat(text); // for everyone, unlike the Admin commands
                 if (gesture) { this.game.makeGesture(gesture); return; }
                 if ((text || '').trim().startsWith('/')) { this.game.runChatCommand(text.trim()); return; }
-                const clean = (text || '').trim().slice(0, 80);
+                const clean = (text || '').trim().slice(0, CHAT.length);
                 if (!clean) return;
-                this.addChatMessage(this.myName, clean, '#fbbf24', this.party ? findRole(this.game.ownerSession?.role) : '');
-                this.broadcast({ type: 'chat', name: this.myName, text: clean });
+                if (whom && !(this.party && this.remotePlayers.has(whom))) { this.addChatMessage('Hotel', `${whom} is not here any more.`); return; }
+                this.addChatMessage(this.myName, clean, '#fbbf24', this.party ? findRole(this.game.ownerSession?.role) : '', whom, true);
+                const message = { type: 'chat', name: this.myName, text: clean };
+                // The server lets one message through every 0.7 seconds. A quick second one waits, instead of getting lost.
+                const now = performance.now();
+                const at = Math.max(now, this.chatFree ?? 0);
+                this.chatFree = at + 750;
+                setTimeout(() => { if (whom) this.party?.send(message, whom); else this.broadcast(message); }, at - now);
             }
 
-            addChatMessage(sender, text, color = '#fbbf24', role = '') {
-                const feed = document.getElementById('chat-feed');
-                if (!feed) return;
-                const line = document.createElement('div');
-                line.className = 'px-2.5 py-1 rounded-lg bg-black/75 border border-white/10 text-[11px] text-white shadow backdrop-blur-sm';
-                const label = document.createElement('strong');
-                label.style.color = /^#[0-9a-f]{6}$/i.test(color) ? color : '#fbbf24';
-                label.textContent = `${String(sender ?? 'System').slice(0, 24)}:`;
-                const message = document.createElement('span');
-                message.textContent = String(text ?? '').slice(0, 160);
-                line.append(label, document.createTextNode(' '), message);
-                if (role && role !== 'Player') {
-                    const badge = document.createElement('em');
-                    badge.style.cssText = 'margin-right:5px;color:#e8c872;font-style:normal;font-size:9px;letter-spacing:.08em;text-transform:uppercase';
-                    badge.textContent = String(role).slice(0, 24);
-                    line.prepend(badge);
-                }
-                feed.appendChild(line);
-                while (feed.children.length > 4) feed.removeChild(feed.firstChild);
-                setTimeout(() => { if (line.parentNode) line.remove(); }, 7500);
+            /** `whom`: null for the hotel's own notices, '' for the party, a name for a whisper with them. */
+            addChatMessage(sender, text, color = '#fbbf24', role = '', whom = null, own = false) {
+                this.game.chat?.add({ sender, text, color, role, whom, own });
+            }
+
+            /** Teammates you can whisper to. */
+            chatMates() {
+                return this.party ? [...this.remotePlayers.keys()].filter((id) => id !== this.botId) : [];
+            }
+
+            /** What a teammate says hangs over their head for a moment. */
+            popBubble(id, text) {
+                const avatar = this.remotePlayers.get(id);
+                if (!avatar) return;
+                this.dropBubble(avatar);
+                const sprite = bubbleSprite(text);
+                if (!sprite) return;
+                avatar.group.add(sprite);
+                avatar.bubble = { sprite, left: CHAT.bubble }; avatar.nameplate.visible = false; // it takes the place of the name
+            }
+
+            dropBubble(avatar) {
+                if (!avatar.bubble) return;
+                const { sprite } = avatar.bubble;
+                avatar.bubble = null; avatar.nameplate.visible = true;
+                sprite.parent?.remove(sprite);
+                sprite.material.map.dispose();
+                sprite.material.dispose();
             }
 
             createRemoteAvatar(id, name) {
@@ -937,12 +959,14 @@ import './ui/admin-terminal.css';
                 group.visible = !this.game.dawn; // update() shows it again in the next run
                 this.remotePlayers.set(id, avatar);
                 this.updateCoopHUD();
+                this.game.chat?.drawTabs();
                 return avatar;
             }
 
             removeRemoteAvatar(id) {
                 const av = this.remotePlayers.get(id);
                 if (av) {
+                    this.dropBubble(av);
                     this.game.disposeEntityMesh(av.group);
                     this.remotePlayers.delete(id);
                 }
@@ -1101,6 +1125,12 @@ import './ui/admin-terminal.css';
                     av.group.visible = !av.hiding && !leftBehind && !this.isApart(av);
                     av.heldLight.intensity = av.lightOn && !av.hiding && !down ? 0.85 : 0;
                     av.nameplate.position.y = down ? 1.1 : (av.outfit?.hat ?? 'cap') === 'cap' ? 2.38 : 2.7;
+                    if (av.bubble) {
+                        av.bubble.left -= dt;
+                        av.bubble.sprite.position.y = av.nameplate.position.y - 0.17;
+                        av.bubble.sprite.material.opacity = Math.max(0, Math.min(1, av.bubble.left / 0.6));
+                        if (av.bubble.left <= 0) this.dropBubble(av);
+                    }
 
                     const moved = jump ? 0 : av.group.position.distanceTo(prev);
                     av.speed += (moved / Math.max(dt, 0.001) - av.speed) * Math.min(1, dt * 9);
@@ -1210,6 +1240,11 @@ import './ui/admin-terminal.css';
 
                 this.viewmodel = new HeldItems(this.camera);
                 this.multiplayer = new MultiplayerManager(this);
+                this.chat = new ChatWindow({
+                    mates: () => this.multiplayer.chatMates(),
+                    mayOpen: () => Boolean(this.currentRoomData) && (this.isAlive || Boolean(this.down)) && !this.admin?.opened && !this.isMenuOpen(),
+                    send: (text, whom) => this.multiplayer.sendChat(text, whom),
+                });
                 this.ownerSession = null;
                 this.adminAccess = ''; // the account and role whose Admin commands are switched on
                 this.admin = new Admin({ game: this, scene: this.scene, player: this, entities: null });
@@ -1522,38 +1557,11 @@ import './ui/admin-terminal.css';
                 this.canvas.addEventListener('touchend', endTouchLook);
                 this.canvas.addEventListener('touchcancel', endTouchLook);
 
-                // In-game party chat: press T, then type /close chat to close it.
+                // T opens the chat, also while you lie on the floor and wait for help.
                 window.addEventListener('keydown', (e) => {
-                    if (e.code !== 'KeyT' || e.repeat || !this.isAlive || this.chatInputOverlay || this.admin.opened || this.isMenuOpen() || e.ctrlKey || e.metaKey) return;
+                    if (e.code !== 'KeyT' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
                     if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-                    e.preventDefault();
-                    const overlay = document.createElement('form');
-                    overlay.id = 'legacy-chat-overlay';
-                    overlay.innerHTML = '<input maxlength="120" autocomplete="off" placeholder="Type a message, or / for a command. Esc closes." aria-label="Party chat">';
-                    document.body.appendChild(overlay);
-                    this.chatInputOverlay = overlay;
-                    const input = overlay.querySelector('input');
-                    input.focus();
-                    const close = () => {
-                        if (this.chatInputOverlay !== overlay) return;
-                        this.chatInputOverlay = null;
-                        overlay.remove();
-                    };
-                    // Clicking away closes the box; switching windows keeps a half-typed message.
-                    input.addEventListener('blur', () => { if (document.hasFocus()) close(); });
-                    overlay.addEventListener('submit', (event) => {
-                        event.preventDefault();
-                        const text = input.value.trim();
-                        close(); // first, so a command that opens the terminal keeps the keyboard
-                        if (text.toLowerCase() !== '/close chat' && text) this.multiplayer.sendChat(text);
-                    });
-                    input.addEventListener('keydown', (event) => {
-                        event.stopPropagation();
-                        if (event.code === 'Escape' || (event.code === 'Enter' && input.value.trim().toLowerCase() === '/close chat')) {
-                            event.preventDefault();
-                            close();
-                        }
-                    });
+                    if (this.chat.open()) e.preventDefault();
                 }, true);
 
                 // Keyboard Controls (ignore while typing in chat/name inputs)
@@ -2171,6 +2179,7 @@ import './ui/admin-terminal.css';
 
             /** Returns whether anything was added: false when the stack or the bag is full. */
             addItem(newItem) {
+                if (isStacked(newItem.id)) newItem = { ...newItem, maxCharges: MOST_OF_A_KIND };
                 const existing = this.inventory.find(i => i.id === newItem.id);
                 let added = true;
                 if (existing?.id === 'key' && existing.door !== newItem.door) {

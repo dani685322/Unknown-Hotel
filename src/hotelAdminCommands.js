@@ -2,7 +2,7 @@
 // is decided by Secret Folder/UsernameAdmin.js, and the server checks it again before anything reaches another player.
 import { LAST_ROOM, ROOM_KEYWORDS, resolveRoomTarget } from './core/roomTarget.js';
 import { splitPlayers } from './core/adminTargets.js';
-import { roomKey } from './core/runRules.js';
+import { roomKey, MOST_OF_A_KIND, isStacked } from './core/runRules.js';
 import { SPECIAL_ROOMS } from './world/specialRooms.js';
 import { FLOORS, doorName, floorOfRun, seedForFloor } from './world/floors.js';
 import { loadHouseRules, saveHouseRules } from './data/houseRules.js';
@@ -246,16 +246,19 @@ export function registerHotelCommands(admin) {
   });
 
   // ---- Items ----
-  addAimed('Items', 'give', `give <${Object.keys(ITEMS).join('|')}> [player|all]  add an item`, inRun((args) => {
+  addAimed('Items', 'give', `give <${Object.keys(ITEMS).join('|')}> [how many] [player|all]  add an item`, inRun((args) => {
     const id = String(args[0] ?? '').toLowerCase();
-    if (!Object.hasOwn(ITEMS, id)) return `Usage: give <${Object.keys(ITEMS).join('|')}> [player|all]`;
-    const [name, icon, charges] = ITEMS[id];
+    if (!Object.hasOwn(ITEMS, id)) return `Usage: give <${Object.keys(ITEMS).join('|')}> [how many] [player|all]`;
+    const [name, icon, usual] = ITEMS[id];
+    const many = args[1] === undefined ? null : Number(args[1]);
+    if (many !== null && !(isStacked(id) && Number.isInteger(many) && many >= 1 && many <= MOST_OF_A_KIND)) return isStacked(id) ? `Give 1 to ${MOST_OF_A_KIND} of them.` : `You can only carry one ${name}.`;
+    const charges = many ?? usual;
     const door = game.currentRoomNum + 1; // a key fits one door: the next one
     const held = game.inventory.find((item) => item.id === id && (id !== 'key' || item.door === door));
-    if (held && held.charges >= held.maxCharges) return `Already carrying a full ${name}.`;
+    if (held && held.charges >= (isStacked(id) ? MOST_OF_A_KIND : held.maxCharges)) return `Already carrying a full ${name}.`;
     if (!held && game.inventory.length >= 6) return 'The inventory is full.';
     game.addItem(id === 'key' ? roomKey(door, game.sessionSeed) : { id, name, icon, charges, maxCharges: charges });
-    return `Added ${name}.`;
+    return isStacked(id) ? `Added ${charges} × ${name}.` : `Added ${name}.`;
   }), (index) => (index === 0 ? Object.keys(ITEMS) : []));
   addAimed('Items', 'fuel', 'fuel [player|all]  recharge every lighter and flashlight', inRun(() => {
     const lights = game.inventory.filter((item) => ['lighter', 'flashlight'].includes(item.id));

@@ -21,6 +21,7 @@ test('slots show fuel, door numbers and counts', () => {
   assert.equal(fuelLevel({ id: 'crucifix', charges: 1, maxCharges: 1 }), null);
   assert.equal(slotNote(roomKey(52)), '052');
   assert.equal(slotNote({ id: 'vitamins', charges: 2, maxCharges: 3 }), '×2');
+  assert.equal(slotNote({ id: 'lockpick', charges: 50, maxCharges: 50 }), '×50');
   assert.equal(slotNote({ id: 'lighter', charges: 80, maxCharges: 100 }), '');
 });
 

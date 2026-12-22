@@ -50,7 +50,7 @@ Open the local URL printed in the terminal in a web browser
 | `F` | Light on or off |
 | `1` to `6` | Choose an item |
 | `G` | Gestures, then a number. In the chat: `/e dance` |
-| `T` | Party chat |
+| `T` | Chat. `Tab` changes the tab: everything, your party, or a whisper to one teammate |
 | `O` | Options (pauses a solo run) |
 | `/` | Admin terminal (with a role that has commands) |
 | `X` | Give up while you lie on the floor |
@@ -315,6 +315,17 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-22: 1.1.9.3, a chat that pops up
+
+- **The chat is a window at the top left**, under your health. It pops up by itself when somebody writes and goes away again after a few seconds. `T` opens it with the keyboard in it, `Enter` sends, `Esc` closes.
+- **The chat button** beside your gold keeps the window open while you play, and shows how many messages you have not read.
+- **Tabs**: everything, your party, and one for every teammate. What you type in the tab of a teammate is a whisper that only they can read. The `Tab` key changes tabs while you type.
+- What a teammate says also hangs over their head for a moment, on a slip of note paper.
+- `/` opens the chat for everybody who has no admin terminal. You can also write while you lie on the floor and wait for help.
+- **You can carry 50 of the same thing** in one slot: lockpicks, vitamins and crucifixes, whether you find them, buy them or get them from Mister Lost. The shop packs up to 50 of each for a run. Owners can type `/give lockpick 50`.
+- Fixed: a second message sent right after the first one got lost.
+- 281 tests.
 
 ### 2026-12-22: 1.1.9.2, guest accounts
 
