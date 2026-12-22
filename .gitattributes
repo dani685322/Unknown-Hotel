@@ -1,0 +1,2 @@
+# Built by npm run build:chromebook: kept byte for byte, and not shown as a change line by line
+chromebook/*.html -text -diff linguist-generated=true

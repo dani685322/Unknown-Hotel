@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  // Only the real page: chromebook/ holds the whole game as one big page, which must not be searched through.
+  optimizeDeps: { entries: ['index.html'] },
   server: {
     host: '0.0.0.0',
     port: 5173,

@@ -59,6 +59,18 @@ At the padlock, type the digits or use the arrow keys; `E` steps back. Any key s
 
 ## Play on a Chromebook or another device
 
+### As one file, without a server or internet
+
+[`chromebook/Unknown-Halls.html`](chromebook/Unknown-Halls.html) is the whole game in a single page of about 41 MB. Download it with the **Download raw file** button, then open it from the Files app; it opens in Chrome.
+
+- It is for playing alone. Parties, chat, accounts and the admin terminal need the server, so their buttons are not in this copy.
+- Settings and saved runs stay in the browser of that device.
+- Unpacking the project ZIP and opening `index.html` does not work: a browser does not let a page that was opened from a file load its other files.
+
+Make it again after every change of the game with `npm run build:chromebook`.
+
+### From your PC, over Wi-Fi
+
 The game runs on your PC, and other devices on the same Wi-Fi open it in Chrome:
 
 1. On the PC, run `npm run dev` and keep it open. It prints a **Network** address, for example `http://192.168.68.68:5173`.
@@ -294,6 +306,12 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-22: 1.1.8.0 as one file, for Chromebooks
+
+- **The whole game in one HTML file**: `chromebook/Unknown-Halls.html`. It needs no server and no internet; both floors, saved runs and all options work in it. It is a copy for playing alone.
+- New: `npm run build:chromebook` makes that file from the current game. The game itself has not changed.
+- Checked in Chrome on Windows with the internet switched off. Not yet tried on a real Chromebook.
 
 ### 2026-12-22: 1.1.8.0, three more big rooms
 
