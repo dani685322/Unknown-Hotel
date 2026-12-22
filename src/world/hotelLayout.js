@@ -31,6 +31,17 @@ export function throughDoor({ x, z }, { entranceX, originZ }) {
   return { x: Math.max(entranceX - 0.6, Math.min(entranceX + 0.6, x)), z: originZ - 1.2 };
 }
 
+/** Where a teammate stands. They tell their distance from the start of the room they have reached, which need not be the one we have reached. */
+export function whereTheyStand(rooms, roomNum, distance, ownStart) {
+  return (rooms?.[roomNum]?.originZ ?? ownStart) + distance;
+}
+
+/** Whether z lies in the rooms standing open to us, from `first` to `last`. */
+export function withinReach(rooms, first, last, z) {
+  const [from, to] = [rooms?.[first], rooms?.[Math.min(last, (rooms?.length ?? 1) - 1)]];
+  return Boolean(from && to) && z <= from.originZ + 1 && z >= to.endZ - 1;
+}
+
 /** The room a point is in. `rooms` follow each other without gaps; outside them the nearest end counts. */
 export function roomAt(rooms, z) {
   return rooms.find((room) => z > room.endZ) ?? rooms[rooms.length - 1];

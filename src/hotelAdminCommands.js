@@ -328,22 +328,23 @@ export function registerHotelCommands(admin) {
     game.accountMenu.ws.promoteUser(username, role);
     return `Asking the server to make ${username} ${role}…`;
   };
-  add('Roles', 'role', 'role <player> <role>  give a role, for example: role Claude Owner', (args) => {
-    const last = args.length - 1;
+  add('Roles', 'role', 'role <player> [Owner|Player]  make somebody an Owner, or an ordinary player again', (args) => {
     const word = (value) => String(value ?? '').replace(/^@/, '');
-    // "role Claude Super Admin" and "role Super Admin Claude" both work.
-    if (findRole(args.slice(1).join(' '))) return setRole(word(args[0]), findRole(args.slice(1).join(' ')));
-    if (last > 0 && findRole(args.slice(0, last).join(' '))) return setRole(word(args[last]), findRole(args.slice(0, last).join(' ')));
-    return `Usage: role <player> <role>\nRoles: ${ASSIGNABLE_ROLES.join(', ')}`;
+    if (!args[0] || args.length > 2) return 'Usage: role <player> [Owner|Player]';
+    // "role Claude Owner" and "role Owner Claude" both work, and "role Claude" is enough.
+    if (args.length === 1) return findRole(args[0]) ? 'Usage: role <player> [Owner|Player]' : setRole(word(args[0]), 'Owner');
+    if (findRole(args[1])) return setRole(word(args[0]), findRole(args[1]));
+    if (findRole(args[0])) return setRole(word(args[1]), findRole(args[0]));
+    return 'There is only one role: Owner. "Player" takes it away again.';
   }, (index) => (index === 0 ? others() : ASSIGNABLE_ROLES));
-  add('Roles', 'promote', 'promote <player> <role>  same as role', (args) => admin.commands.role.run(args), (index) => admin.commands.role.complete(index), { needs: 'role' });
-  add('Roles', 'demote', 'demote <player>  take a player\'s role away', (args) => (args[0]
+  add('Roles', 'promote', 'promote <player>  make somebody an Owner', (args) => admin.commands.role.run(args), (index) => admin.commands.role.complete(index), { needs: 'role' });
+  add('Roles', 'demote', 'demote <player>  make an Owner an ordinary player again', (args) => (args[0]
     ? setRole(args[0].replace(/^@/, ''), 'Player') : 'Usage: demote <player>'), others, { needs: 'role' });
   add('Roles', 'invite', 'invite <name>  let a friend from the Owner list sign up within the next hour', (args) => {
     if (!args[0]) return 'Usage: invite <name>';
     return game.accountMenu.ws?.inviteUser(args[0].replace(/^@/, '')) ? 'Asking the server…' : 'Open Play with friends first, so that you are connected.';
   }, null, { needs: 'role' });
-  add('Roles', 'roles', 'roles  list the roles and what each one can do', () => ASSIGNABLE_ROLES
+  add('Roles', 'roles', 'roles  what an Owner can do', () => ASSIGNABLE_ROLES
     .map((role) => `${role.padEnd(19)} ${ROLE_COMMANDS[role]?.join(' ') ?? 'no commands'}`).join('\n'));
 
   // ---- System ----

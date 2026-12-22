@@ -46,7 +46,7 @@ import { installRoomSounds, soundsOf } from './audio/roomSounds.js';
 import { CHASE_STAMINA } from './entities/chase.js';
 import { HIDE, hideClock } from './entities/smallOnes.js';
 import { CONCIERGE } from './entities/conciergeRules.js';
-import { LAST_ROOM, keepInside, layOutHotel, roomAt, throughDoor } from './world/hotelLayout.js';
+import { LAST_ROOM, keepInside, layOutHotel, roomAt, throughDoor, whereTheyStand, withinReach } from './world/hotelLayout.js';
 import { PostFX } from './graphics/PostFX.js';
 import { createDustField, updateDustField } from './graphics/DustField.js';
 import { createHalo, createLightShaft } from './graphics/Glow.js';
@@ -281,18 +281,19 @@ import './ui/admin-terminal.css';
                 });
             }
 
-            playHeartbeat() {
+            /** `gap`: seconds until the next beat, `level`: how loud (0 to 1). */
+            playHeartbeat({ gap = 0.75, level = 0.8 } = {}) {
                 if (!this.ctx) return;
                 const now = this.ctx.currentTime;
                 if (now < (this.nextHeart ?? 0)) return; // one heart, however many reasons to be afraid
-                this.nextHeart = now + 0.75;
-                [0, 0.18].forEach(offset => {
+                this.nextHeart = now + gap;
+                [0, Math.min(0.18, gap * 0.4)].forEach(offset => {
                     const osc = this.ctx.createOscillator();
                     const gain = this.ctx.createGain();
                     osc.type = 'sine';
                     osc.frequency.setValueAtTime(60, now + offset);
                     osc.frequency.exponentialRampToValueAtTime(28, now + offset + 0.12);
-                    gain.gain.setValueAtTime(0.36, now + offset);
+                    gain.gain.setValueAtTime(0.45 * level, now + offset);
                     gain.gain.exponentialRampToValueAtTime(0.005, now + offset + 0.14);
                     osc.connect(gain);
                     gain.connect(this.masterGain);
@@ -784,7 +785,7 @@ import './ui/admin-terminal.css';
                     if (pid === this.myId) return;
                     const state = [msg.x, msg.y, msg.z, msg.yaw, msg.hp, msg.roomNum].map(Number);
                     if (!state.every(Number.isFinite)) return;
-                    if (this.party && Number.isFinite(msg.rz) && this.game.currentRoomData) state[2] = this.game.currentRoomData.origin.z + msg.rz;
+                    if (this.party && Number.isFinite(msg.rz) && this.game.currentRoomData) state[2] = whereTheyStand(this.game.hotel, Math.trunc(state[5]), msg.rz, this.game.currentRoomData.origin.z);
                     let avatar = this.remotePlayers.get(pid);
                     if (!avatar) {
                         avatar = this.createRemoteAvatar(pid, msg.name || 'Teammate');
@@ -978,9 +979,10 @@ import './ui/admin-terminal.css';
                 this.updateCoopHUD();
             }
 
-            /** Whether a party member has been teleported to another room than ours. */
+            /** Whether a party member is somewhere we cannot walk to: teleported away, or behind a door that has shut. */
             isApart(avatar) {
-                return Boolean(this.party) && avatar.id !== this.botId && avatar.roomNum !== this.game.currentRoomNum;
+                if (!this.party || avatar.id === this.botId || avatar.roomNum === this.game.currentRoomNum) return false;
+                return !withinReach(this.game.hotel, this.game.firstOpenRoom, this.game.currentRoomNum, avatar.targetPos.z);
             }
 
             /**

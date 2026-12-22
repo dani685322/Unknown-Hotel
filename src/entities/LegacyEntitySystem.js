@@ -15,6 +15,7 @@ import { steamMethods } from './steam.js';
 import { chooseEntityEncounter } from '../world/legacyRoomGeneration.js';
 import { castOf } from '../world/floors.js';
 import { createHalo } from '../graphics/Glow.js';
+import { heartOf } from '../audio/monsterSounds.js';
 import { RoomLight } from '../graphics/LightPool.js';
 
 let gloamTexture = null;
@@ -770,7 +771,8 @@ export const legacyEntityMethods = {
                     }
 
                     const dist = f.mesh.position.distanceTo(this.playerPos);
-                    if (dist < 6.5) this.sound.playHeartbeat();
+                    const heart = heartOf(dist);
+                    if (heart) this.sound.playHeartbeat(heart);
                     // Horizontal reach: the entity stands at floor level while playerPos is at eye level.
                     if (Math.hypot(f.mesh.position.x - this.playerPos.x, f.mesh.position.z - this.playerPos.z) < 1.3 && !this.isHiding && !this.godmode && !(this.mercy > 0)
                         && lineClear(this.currentRoomData.colliders, f.mesh.position, this.playerPos)) { // not through a shelf

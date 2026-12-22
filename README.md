@@ -14,7 +14,7 @@ A procedural horror-survival game and creator platform built with Three.js and a
 - Five difficulties, Easy to Hell, and nine house rules that make a run harder or kinder, for more or less gold.
 - Hats and coats for your guest, seen by your friends.
 - A guest register with a painted portrait of everybody you have met, and badges.
-- Admin terminal and chat commands, with roles the owner can give to other players.
+- Admin terminal and chat commands for Owners. The main owner can make other players Owners.
 - All sounds and music are made while you play; there is not one sound file.
 - Original discovery launcher that opens every game in the current app tab, and a Creator Studio with owner-approved scenes and no executable uploads.
 - Autosave for solo runs, with Resume on the title screen.
@@ -55,7 +55,7 @@ Open the local URL printed in the terminal in a web browser
 | `/` | Admin terminal (with a role that has commands) |
 | `X` | Give up while you lie on the floor |
 
-At the padlock, type the digits or use the arrow keys; `E` steps back. Any key skips the ride in the lift at the start. Playing needs a keyboard; touch gestures can still turn the camera.
+At the padlock, type the digits or use the arrow keys; `Enter` tries the lock, `E` steps back. Any key skips the ride in the lift at the start. Playing needs a keyboard; touch gestures can still turn the camera.
 
 ## Play on a Chromebook or another device
 
@@ -274,10 +274,10 @@ Useful commands:
 /fuel [player|all]
 /gold [amount] [player|all]
 /speed <0 to 4>       for the whole party
-/role <player> <role> owners only, for example: /role Claude Owner
-/demote <player>      take a role away
+/role <player> [Owner|Player]  the main owner only, for example: /role Claude Owner
+/demote <player>      make an Owner an ordinary player again
 /invite <name>        the main owner only: lets a friend from the Owner list sign up within the next hour
-/roles                what each role can do
+/roles                what an Owner can do
 /stats
 /close
 ```
@@ -286,7 +286,7 @@ The strip along the top shows the live room, vitality, stamina and active entiti
 
 Prefixing commands with `/` is optional. Press `Escape` or use `/close` or `/terminal` to dismiss the terminal.
 
-Roles: Owner, Co-Owner, Super Admin, Admin, Server Maintenance, Owner GF, Owner Brother, Princess, Server Booster and Player (no commands). The commands of each role are in one table, `ROLE_COMMANDS` in `Secret Folder/UsernameAdmin.js`. Roles are saved on the account. Only the main owner can give or take away Owner.
+There is one role: **Owner**, with every command. Everybody else is an ordinary player without commands. The role is saved on the account, and only the main owner can give it or take it away.
 
 ## Updating the Changelog
 
@@ -306,6 +306,16 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-22: 1.1.9.0, wishes from playing together
+
+- **A heartbeat instead of the monster noise** in the library, the boiler house and the power houses. It starts when he comes near, and beats faster and louder the closer he is.
+- **The books in the library stand on the bookshelves**, between the other books, no longer on ledges and tables.
+- **The padlock answers.** When all five wheels are set and it stays shut, it says why: the note with the order is missing, books are missing, or a digit is wrong. `Enter` tries the lock.
+- **One role is left: Owner.** All other roles are gone. Only the main owner can make somebody an Owner.
+- The FPS strip sits in the top right corner of the screen.
+- Fixed: when a teammate went back to an earlier door, your screen showed them in the wrong place, or not at all although they stood beside you.
+- 271 tests.
 
 ### 2026-12-22: 1.1.8.0 as one file, for Chromebooks
 

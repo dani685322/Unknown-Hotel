@@ -37,6 +37,11 @@ export function padlockNotes({ books, order }, taken, paper) {
 export const turnWheel = (digits, wheel, by) => digits.map((digit, i) => (i === wheel ? (digit + by + 10) % 10 : digit));
 export const padlockOpens = ({ code }, digits) => code.every((digit, i) => digit === digits[i]);
 
+/** What to say when all five wheels are set and the lock stays shut. */
+export const lockAnswer = (books, paper) => (!paper ? 'It stays shut. The signs are not in the right order yet: look for the note on a table.'
+  : books < WHEELS ? `It stays shut. ${WHEELS - books} of the books are still missing.`
+    : 'It stays shut. Compare each wheel with the sign above it.');
+
 /** Where the paper may lie: on the reading tables, away from the books that can lie there too. */
 export const PAPER_SPOTS = [
   { x: -4.95, y: 0.785, z: -26.05, rotY: 0.2 }, { x: 5.0, y: 0.785, z: -20.05, rotY: -0.3 },

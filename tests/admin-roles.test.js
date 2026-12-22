@@ -10,19 +10,16 @@ test('commands follow the signed-in account, and ordinary players get none', () 
   assert.equal(commandsFor('Claude', 'constructor').size, 0);
   assert.ok(commandsFor('HuNao', '').has('role'));
   assert.ok(commandsFor('Claude', 'owner').has('role'), 'the role stored in the database');
-  assert.ok(commandsFor('Claude', 'Admin').has('tp'));
-  assert.ok(!commandsFor('Claude', 'Admin').has('god'));
-  assert.ok(!commandsFor('Claude', 'Server Booster').has('tp'));
+  for (const old of ['Admin', 'Super Admin', 'Co-Owner', 'Princess', 'Server Booster', 'Player']) assert.equal(commandsFor('Claude', old).size, 0, `${old} is no role any more`);
 });
 
-test('only owners can hand out roles, and every role has a command list', () => {
-  for (const role of ASSIGNABLE_ROLES) {
-    if (role === 'Player') continue;
-    assert.ok(ROLE_COMMANDS[role]?.length, role);
-    assert.equal(ROLE_COMMANDS[role].includes('role'), role === 'Owner', role);
-  }
-  assert.equal(findRole(' super admin '), 'Super Admin');
-  assert.equal(findRole('boss'), null);
+test('there is one role, Owner, and it has every command', () => {
+  assert.deepEqual(ASSIGNABLE_ROLES, ['Owner', 'Player']);
+  assert.deepEqual(Object.keys(ROLE_COMMANDS), ['Owner']);
+  for (const command of ['tp', 'god', 'heal', 'give', 'spawn', 'speed', 'seed', 'role']) assert.ok(commandsFor('Claude', 'Owner').has(command), command);
+  assert.equal(findRole(' owner '), 'Owner');
+  assert.equal(findRole('PLAYER'), 'Player');
+  for (const none of ['super admin', 'boss', '', undefined]) assert.equal(findRole(none), null);
 });
 
 test('players can be named anywhere in a command', () => {

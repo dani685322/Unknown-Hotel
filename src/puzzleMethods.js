@@ -6,7 +6,7 @@ import { createHalo } from './graphics/Glow.js';
 import { RoomLight } from './graphics/LightPool.js';
 import { turnBetween } from './core/closeUp.js';
 import { readIndexes } from './core/runRules.js';
-import { FUSES, FUSE_BOX, SYMBOLS, WHEELS, chooseFuseSpots, choosePaperSpot, liftRide, makePadlock, padlockNotes, padlockOpens, turnWheel } from './core/puzzles.js';
+import { FUSES, FUSE_BOX, SYMBOLS, WHEELS, chooseFuseSpots, choosePaperSpot, liftRide, makePadlock, lockAnswer, padlockNotes, padlockOpens, turnWheel } from './core/puzzles.js';
 
 const smooth = (t) => { const p = Math.max(0, Math.min(1, t)); return p * p * (3 - 2 * p); };
 const STEP = Math.PI / 5; // from one digit of a wheel to the next
@@ -182,7 +182,7 @@ export const puzzleMethods = {
     document.getElementById('puzzle-title').textContent = `Padlock on Door ${this.doorNo(51)}`;
     const left = WHEELS - this.booksFound;
     const books = left > 0 ? `${this.booksFound} of ${WHEELS} books` : 'All books found';
-    document.getElementById('library-books-found').textContent = this.paperFound ? `${books}. Stay crouched!` : `${books}. A note on a table tells the order.`;
+    document.getElementById('library-books-found').textContent = this.paperFound ? `${books}. Stay crouched!` : `${books}. ${this.booksFound ? 'This is not the order yet: a note on a table tells it.' : 'A note on a table tells the order.'}`;
   },
 
   openLockView() {
@@ -202,7 +202,13 @@ export const puzzleMethods = {
   lockKey(code) {
     const view = this.lockView;
     if (!view || view.leaving) return false;
-    if (/^(Digit|Numpad)\d$/.test(code)) { this.setWheel(view.wheel, Number(code.at(-1))); view.wheel = Math.min(WHEELS - 1, view.wheel + 1); return true; }
+    if (/^(Digit|Numpad)\d$/.test(code)) {
+      const last = view.wheel === WHEELS - 1;
+      this.setWheel(view.wheel, Number(code.at(-1)));
+      if (last) this.checkPadlock(); else view.wheel += 1;
+      return true;
+    }
+    if (code === 'Enter' || code === 'NumpadEnter') { this.checkPadlock(); return true; }
     if (code === 'ArrowLeft' || code === 'KeyA') view.wheel = (view.wheel + WHEELS - 1) % WHEELS;
     else if (code === 'ArrowRight' || code === 'KeyD') view.wheel = (view.wheel + 1) % WHEELS;
     else if (code === 'ArrowUp' || code === 'KeyW') this.setWheel(view.wheel, null, 1);
@@ -221,6 +227,14 @@ export const puzzleMethods = {
     padlock.turned[wheel] += turn;
     if (turn) this.sound.playLockClick();
     if (padlockOpens(padlock, padlock.digits)) this.openPadlock();
+  },
+
+  /** All five wheels are set, but it stays shut: say so, and say what is missing. */
+  checkPadlock() {
+    if (this.padlockSolved || !this.lockView) return;
+    this.lockView.wheel = 0;
+    this.sound.playLockClick(0.9);
+    this.showBanner(`🔒 ${lockAnswer(this.booksFound, this.paperFound)}`, 4200);
   },
 
   openPadlock() {

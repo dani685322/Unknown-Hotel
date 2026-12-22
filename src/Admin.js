@@ -1,4 +1,4 @@
-import { CHAT_ROLES, commandsFor, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
+import { ASSIGNABLE_ROLES, commandsFor, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
 import { activeEntities, registerHotelCommands } from './hotelAdminCommands.js';
 
 const HISTORY_KEY = 'unknown-hotel-admin-history';
@@ -98,13 +98,13 @@ export class Admin {
       const removed = this.entities?.kill(args[0]);
       return removed ? `Removed ${args[0]}` : `No active entity matched ${args[0]}`;
     });
-    this.register('promote', `promote <username> <role>  roles: ${CHAT_ROLES.join(', ')}`, (args) => {
+    this.register('promote', `promote <username> <${ASSIGNABLE_ROLES.join('|')}>`, (args) => {
       const username = args[0];
       const requestedRole = args.slice(1).join(' ').toLowerCase();
-      const role = CHAT_ROLES.find((candidate) => candidate.toLowerCase() === requestedRole);
+      const role = ASSIGNABLE_ROLES.find((candidate) => candidate.toLowerCase() === requestedRole);
       if (!username || !requestedRole) return 'Usage: promote <username> <role>';
       if (username.toLowerCase() === 'hunao') return 'HuNao is the Owner and cannot be promoted.';
-      if (!role) return `Choose a role from: ${CHAT_ROLES.join(', ')}`;
+      if (!role) return `Choose from: ${ASSIGNABLE_ROLES.join(', ')}`;
       const sent = this.game.multiplayer?.ws?.promoteUser(username, role);
       return sent ? `Promotion request sent for ${username}.` : 'Connect to the party server first.';
     });

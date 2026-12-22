@@ -9,15 +9,13 @@ const at = (x, z) => ({ mesh: { position: { x, z } } });
 const voice = (game, kind) => voicesOf({ playerPos: { x: 0, z: 0 }, ...game }).find((one) => one.kind === kind);
 
 test('every monster is louder the closer it comes', () => {
-  for (const [slot, kind] of [['rushEntity', 'rush'], ['figureEntity', 'figure'], ['seekEntity', 'seek'], ['eyesEntity', 'eyes']]) {
+  for (const [slot, kind] of [['rushEntity', 'rush'], ['seekEntity', 'seek'], ['eyesEntity', 'eyes']]) {
     const levels = [16, 9, 3].map((z) => voice({ [slot]: { delayTimer: 0, ...at(0, z) } }, kind)?.level ?? 0);
     assert.ok(levels[0] < levels[1] && levels[1] < levels[2] && levels[2] <= 1, `${kind}: ${levels}`);
   }
   assert.ok(voice({ rushEntity: { delayTimer: 2, ...at(0, 60) } }, 'rush').level > 0.05, 'Rush is announced before he can be seen');
   assert.equal(voice({ rushEntity: { delayTimer: 0, isAmbush: true, ...at(0, 5) } }, 'ambush').kind, 'ambush');
   assert.ok(voice({ rushEntity: { delayTimer: 0, kind: 'clatter', ...at(0, 5) } }, 'clatter').level > 0.5);
-  assert.ok(voice({ figureEntity: { kind: 'stoker', ...at(0, 5) } }, 'stoker').level > 0.5);
-  assert.ok(voice({ figureEntity: { hunting: true, ...at(0, 5) } }, 'figure').strain === 1);
   assert.deepEqual(voicesOf({ playerPos: { x: 0, z: 0 } }), []);
 });
 

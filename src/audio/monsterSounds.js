@@ -4,18 +4,26 @@
 const near = (distance, reach, floor = 0) => Math.max(floor, 1 - distance / reach);
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
+/** From how far away you feel your heart, and from where on it beats as fast as it can (metres). */
+export const HEART = { from: 14, full: 2, slow: 1.15, fast: 0.34 };
+/** Your heart while somebody hunts you: nothing when he is far away, slow and soft at first, fast and loud when he is close. */
+export function heartOf(distance) {
+  if (!(distance < HEART.from)) return null;
+  const fear = Math.min(1, (HEART.from - distance) / (HEART.from - HEART.full));
+  return { gap: HEART.slow + (HEART.fast - HEART.slow) * fear, level: 0.35 + 0.65 * fear };
+}
+
 /**
  * Which voices are to be heard now, how loud (0 to 1) and how strained (0 calm, 1 furious).
  * Takes the game only to look at its monsters, so it can be tested with plain objects.
  */
-export function voicesOf({ playerPos: me, rushEntity: rush, figureEntity: figure, seekEntity: seek, eyesEntity: eyes, gloamEntity: gloam, screechEntity: screech }) {
+export function voicesOf({ playerPos: me, rushEntity: rush, seekEntity: seek, eyesEntity: eyes, gloamEntity: gloam, screechEntity: screech }) {
   const voices = [];
   if (rush) {
     const waiting = rush.delayTimer > 0;
     const level = waiting ? 0.12 : 0.16 + near(flat(rush.mesh.position, me), 52) ** 1.7 * 0.84;
     voices.push({ kind: rush.isAmbush ? 'ambush' : rush.kind === 'clatter' ? 'clatter' : 'rush', level, strain: waiting ? 0 : near(flat(rush.mesh.position, me), 30) });
   }
-  if (figure) voices.push({ kind: figure.kind === 'stoker' ? 'stoker' : 'figure', level: near(flat(figure.mesh.position, me), 20) ** 1.4, strain: figure.hunting ? 1 : 0 });
   if (seek) voices.push({ kind: 'seek', level: 0.3 + near(flat(seek.mesh.position, me), 24) * 0.7, strain: near(flat(seek.mesh.position, me), 12) });
   if (eyes) voices.push({ kind: 'eyes', level: near(flat(eyes.mesh.position, me), 17), strain: 0.3 });
   if (gloam) voices.push({ kind: 'gloam', level: near(Math.abs((gloam.front ?? me.z) - me.z), 22, 0.12), strain: 0 });
@@ -107,35 +115,6 @@ const VOICES = {
     w.osc('sine', 2093).connect(w.gain(0.035)).connect(shiver);
     return (strain, set) => { set(wind.frequency, 1000 + strain * 1700); set(a.frequency, 134 + strain * 70); set(b.frequency, 141 + strain * 86); };
   },
-  // Wet breath through a brass horn, and under it a growl.
-  figure(w, out) {
-    const breath = w.filter('bandpass', 420, 2.4);
-    const lung = w.gain(0.45);
-    const pace = w.wobble(lung.gain, 0.42, 0.42);
-    w.hiss().connect(breath).connect(w.gain(1.4)).connect(lung).connect(out);
-    const throat = w.osc('sawtooth', 43);
-    const horn = w.filter('bandpass', 260, 3.2);
-    w.wobble(throat.frequency, 21, 5);
-    throat.connect(w.grit(2.4)).connect(horn).connect(w.gain(0.8)).connect(lung);
-    return (strain, set) => { set(pace.frequency, 0.42 + strain * 1.5); set(throat.frequency, 43 + strain * 24); set(horn.frequency, 260 + strain * 330); set(breath.frequency, 420 + strain * 500); };
-  },
-  // A fire that draws breath through a stovepipe, and a grate that rattles with it.
-  stoker(w, out) {
-    const fire = w.filter('lowpass', 520, 1.1);
-    const draught = w.gain(0.5);
-    const pace = w.wobble(draught.gain, 0.36, 0.42);
-    w.wobble(fire.frequency, 7.4, 150);
-    w.hiss().connect(fire).connect(w.gain(1.9)).connect(draught).connect(out);
-    const pipe = w.filter('bandpass', 196, 9);
-    w.hiss().connect(pipe).connect(w.gain(4.2)).connect(draught);
-    const grate = w.gain(0.02);
-    w.wobble(grate.gain, 5.6, 0.02, 'square');
-    [913, 1327].forEach((pitch) => w.osc('triangle', pitch).connect(grate));
-    grate.connect(out);
-    const belly = w.osc('sawtooth', 38);
-    belly.connect(w.grit(2)).connect(w.filter('lowpass', 150, 1)).connect(w.gain(0.5)).connect(draught);
-    return (strain, set) => { set(pace.frequency, 0.36 + strain * 1.7); set(fire.frequency, 520 + strain * 900); set(pipe.frequency, 196 + strain * 90); set(belly.frequency, 38 + strain * 20); };
-  },
   // Something thick that boils along the floor, with a thin alarm above it.
   seek(w, out) {
     const mud = w.filter('lowpass', 170, 5);
@@ -189,7 +168,7 @@ const VOICES = {
   },
 };
 /** Balanced by measuring each one at full strength: Rush about -15 dB, the others 5 to 12 dB below. */
-const LOUDNESS = { clatter: 0.48, stoker: 0.52, rush: 0.62, ambush: 1.4, figure: 1.7, seek: 0.9, eyes: 1.2, gloam: 0.3, screech: 0.7 };
+const LOUDNESS = { clatter: 0.48, rush: 0.62, ambush: 1.4, seek: 0.9, eyes: 1.2, gloam: 0.3, screech: 0.7 };
 
 /** The blow when one of them has got you: a burst of noise, a chord that bends, and what makes it theirs. */
 const SCARES = {

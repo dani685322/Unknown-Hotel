@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { WebSocketServer, WebSocket } from 'ws';
-import { CHAT_ROLES, commandsFor, findRole, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
+import { commandsFor, findRole, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
 import { normalizeBlueprint } from '../src/core/BlueprintGraph.js';
 import { readRules } from '../src/data/houseRules.js';
 import { readFloor, seedForFloor } from '../src/world/floors.js';
@@ -464,8 +464,7 @@ function rememberAccountAddress(username, ipAddress) {
 function chatRole(username) {
   if (isOwnerUsername(username)) return 'Owner';
   const user = database.prepare('SELECT role FROM users WHERE lower(username) = lower(?)').get(username);
-  if (user?.role === 'owner') return 'Owner';
-  return CHAT_ROLES.includes(user?.role) ? user.role : '';
+  return user?.role === 'owner' ? 'Owner' : ''; // a role of an earlier version counts for nothing
 }
 
 /** Admin commands this account may use, worked out from the login and the stored role, never from a message. */
@@ -1597,7 +1596,7 @@ websocketServer.on('connection', (socket) => {
       if (!target) return refuse(`There is no account called ${username.slice(0, 24)}.`);
       // Only the main owner can make or unmake another Owner, so nobody can lock them out or pass the role around.
       if (!isOwnerUsername(socket.user) && (role === 'Owner' || target.role === 'owner')) return refuse(`Only ${ownerUsername} can give or take away the Owner role.`);
-      const storedRole = role === 'Owner' ? 'owner' : role === 'Player' ? 'user' : role;
+      const storedRole = role === 'Owner' ? 'owner' : 'user';
       database.prepare('UPDATE users SET role = ? WHERE lower(username) = lower(?)').run(storedRole, target.username);
       for (const session of sessions.values()) {
         if (session.username.toLowerCase() === target.username.toLowerCase()) session.role = storedRole;

@@ -9,42 +9,23 @@ export function isAdminUsername(username) {
 	return typeof username === 'string' && /^[\x20-\x7E]+$/.test(username) && ADMIN_USERNAMES.has(username.trim().toLowerCase());
 }
 
-export const CHAT_ROLES = [
-	'Owner GF',
-	'Owner Brother',
-	'Co-Owner',
-	'Princess',
-	'Server Maintenance',
-	'Server Booster',
-	'Admin',
-	'Super Admin',
-];
+/** What /role can give. There is one role: whoever is no Owner is an ordinary player. "Player" takes the role away again. */
+export const ASSIGNABLE_ROLES = ['Owner', 'Player'];
 
-/** Every role that /role can give. "Player" takes a role away again. */
-export const ASSIGNABLE_ROLES = ['Owner', ...CHAT_ROLES, 'Player'];
-
-const TRAVEL = ['tp', 'bring', 'open'];
-const PLAYER = ['god', 'noclip', 'heal', 'damage', 'revive'];
-const ITEMS = ['give', 'fuel', 'gold', 'inventory'];
-const ENTITIES = ['spawn', 'kill', 'entities'];
-const EVERYTHING = [...TRAVEL, ...PLAYER, ...ITEMS, ...ENTITIES, 'speed', 'stats', 'seed', 'restart'];
-/** Harmless commands that come with any role. */
+/** What an Owner can do. Ordinary players have no commands. */
+export const ROLE_COMMANDS = {
+	Owner: [
+		'tp', 'bring', 'open',
+		'god', 'noclip', 'heal', 'damage', 'revive',
+		'give', 'fuel', 'gold', 'inventory',
+		'spawn', 'kill', 'entities',
+		'speed', 'stats', 'seed', 'restart', 'role',
+	],
+};
+/** Harmless commands that come with the role. */
 const BASIC = ['help', 'roles', 'rooms', 'where', 'clear', 'close', 'terminal'];
 
-/** Edit this table to change what a role can do. Only owners can hand out roles. */
-export const ROLE_COMMANDS = {
-	Owner: [...EVERYTHING, 'role'],
-	'Co-Owner': EVERYTHING,
-	'Super Admin': [...TRAVEL, ...PLAYER, ...ITEMS, ...ENTITIES, 'speed', 'stats'],
-	Admin: [...TRAVEL, 'heal', 'revive', ...ITEMS, ...ENTITIES],
-	'Server Maintenance': ['stats', 'seed', 'restart', 'speed', 'kill', 'entities'],
-	'Owner GF': ['open', ...PLAYER, ...ITEMS],
-	'Owner Brother': ['open', ...PLAYER, ...ITEMS],
-	Princess: ['open', ...PLAYER, ...ITEMS],
-	'Server Booster': ['heal', 'fuel', 'inventory', 'stats'],
-};
-
-/** Finds a role however it was typed: "co-owner", "Owner GF", "player". */
+/** Finds a role however it was typed: "owner", "Player". Roles of earlier versions are no roles any more. */
 export function findRole(text) {
 	const wanted = String(text ?? '').trim().toLowerCase();
 	return ASSIGNABLE_ROLES.find((role) => role.toLowerCase() === wanted) ?? null;

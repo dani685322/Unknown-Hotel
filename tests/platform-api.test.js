@@ -374,7 +374,7 @@ test('a party can start, share a run, and hand over the lead without trusting it
   late.socket.close();
 });
 
-test('roles are given by owners only, and the server decides what each one may do in a party', async () => {
+test('the Owner role is given by the main owner only, and the server decides what an Owner may do in a party', async () => {
   const join = async (username, token) => {
     const player = connectPlayer(token, 'unknown-halls');
     await player.connected;
@@ -404,10 +404,15 @@ test('roles are given by owners only, and the server decides what each one may d
   await guest.refused('not allowed');
   await assert.rejects(owner.waitFor((message) => message.type === 'coop', 200));
 
-  // Admin may teleport and heal, but not use god mode, send unknown commands or pass roles on.
-  owner.send({ type: 'promote_user', username: 'guest', role: 'admin' });
-  await guest.role('Admin');
-  guest.admin('god', ['on']);
+  // The roles of earlier versions cannot be given any more.
+  for (const role of ['Admin', 'Super Admin', 'Princess']) owner.send({ type: 'promote_user', username: 'Guest', role });
+  await owner.refused('Choose a player and a role');
+  guest.admin('heal', ['25']);
+  await assert.rejects(owner.waitFor((message) => message.type === 'coop', 200));
+
+  // An Owner may teleport and heal, but not send unknown commands.
+  owner.send({ type: 'promote_user', username: 'guest', role: 'owner' });
+  await guest.role('Owner');
   guest.admin('constructor');
   guest.admin('heal', ['x'.repeat(500)]);
   guest.send({ type: 'coop', data: { type: 'warp', room: 12 } });
@@ -415,17 +420,13 @@ test('roles are given by owners only, and the server decides what each one may d
   guest.admin('heal', ['25']);
   const healed = await owner.waitFor((message) => message.type === 'coop' && message.data.type === 'admin');
   assert.deepEqual([healed.from, healed.data.command, healed.data.args], ['Guest', 'heal', ['25']]);
-  assert.equal((await api('/api/me', { token: guestToken })).data.role, 'Admin');
+  assert.equal((await api('/api/me', { token: guestToken })).data.role, 'owner');
 
   // A new Owner cannot touch the main owner, or make and unmake other Owners.
-  owner.send({ type: 'promote_user', username: 'Guest', role: 'Owner' });
-  await guest.role('Owner');
   guest.send({ type: 'promote_user', username: 'HuNao', role: 'Player' });
   await guest.refused('main owner');
   guest.send({ type: 'promote_user', username: 'Rival', role: 'Owner' });
   await guest.refused('Only HuNao');
-  guest.send({ type: 'promote_user', username: 'Rival', role: 'Princess' });
-  await rival.role('Princess');
 
   owner.send({ type: 'promote_user', username: 'Guest', role: 'Player' });
   await guest.role('Player');
@@ -651,7 +652,7 @@ test('the speed of a party survives a short break of the connection, but not the
   };
   const owner = await join('HuNao', ownerPassword, '/api/auth/login');
   const [lena, milo] = [await join('Lena'), await join('Milo')];
-  owner.send({ type: 'promote_user', username: 'Milo', role: 'Super Admin' });
+  owner.send({ type: 'promote_user', username: 'Milo', role: 'Owner' });
   await owner.waitFor((message) => message.type === 'role_updated' && message.username === 'Milo');
   lena.send({ type: 'create_party', name: 'Breaks', visibility: 'private' });
   const { code } = await lena.party(() => true);
