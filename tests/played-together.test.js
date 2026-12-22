@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { HEART, heartOf, voicesOf } from '../src/audio/monsterSounds.js';
+import { chooseTarget } from '../src/core/closeUp.js';
 import { lockAnswer } from '../src/core/puzzles.js';
 import { layOutHotel, whereTheyStand, withinReach } from '../src/world/hotelLayout.js';
 
@@ -29,6 +30,22 @@ test('a heartbeat instead of a monster noise: it starts when he comes near and g
   beats.slice(1).forEach((beat, i) => assert.ok(beat.gap <= beats[i].gap && beat.level >= beats[i].level));
   assert.ok(beats[0].gap > 1 && beats.at(-1).gap < 0.4 && beats.at(-1).level === 1);
   for (const kind of ['figure', 'stoker']) assert.deepEqual(voicesOf({ playerPos: { x: 0, z: 0 }, figureEntity: { kind, hunting: true, mesh: { position: { x: 0, z: 3 } } } }), [], kind);
+});
+
+test('E takes the thing in an open drawer, and closes it only when you look at its front', () => {
+  const eyes = { x: 0, y: 1.7, z: 1.4 };
+  const look = ({ x, y, z }) => { const d = Math.hypot(x - eyes.x, y - eyes.y, z - eyes.z); return { x: (x - eyes.x) / d, y: (y - eyes.y) / d, z: (z - eyes.z) / d }; };
+  const find = { near: true, reach: 2.6, worldPos: { x: 0, y: 1.02, z: 0.32 } }; // where closeUpMethods.js puts them: the thing 0.32 m out, the front 0.98 m
+  const drawer = { near: true, reach: 2.6, worldPos: { x: 0, y: 1.0, z: 0.98 } };
+  assert.equal(chooseTarget(eyes, look(find.worldPos), [drawer, find]), find);
+  assert.equal(chooseTarget(eyes, look({ x: 0.06, y: 1.0, z: 0.38 }), [drawer, find]), find, 'a little beside it as well');
+  assert.equal(chooseTarget(eyes, look(drawer.worldPos), [drawer, find]), drawer);
+});
+
+test('nobody reaches a book through the bookcase from behind', () => {
+  const book = { front: { x: 0, z: 1 }, worldPos: { x: 0, y: 1.4, z: 0 } };
+  assert.equal(chooseTarget({ x: 0.4, y: 1.7, z: 1.5 }, { x: -0.25, y: -0.18, z: -0.95 }, [book]), book);
+  assert.equal(chooseTarget({ x: 0.4, y: 1.7, z: -1.5 }, { x: -0.25, y: -0.18, z: 0.95 }, [book]), null);
 });
 
 test('the lock says why it stays shut', () => {

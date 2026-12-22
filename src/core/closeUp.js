@@ -101,6 +101,7 @@ export function findLabel(find, seed = 0) {
 /**
  * What E would use: the thing you look at, among those within reach. Things close together, such as drawers,
  * are told apart by the direction of your eyes; a door or wardrobe right beside you still counts without looking straight at it.
+ * `front` ({ x, z }) says to which side a thing on a shelf faces: nobody reaches it through the bookcase from behind.
  */
 export function chooseTarget(eyes, look, items, reach = 3.25) {
   let best = null;
@@ -114,6 +115,7 @@ export function chooseTarget(eyes, look, items, reach = 3.25) {
     if (away > (item.reach ?? reach)) continue;
     const angle = Math.acos(Math.max(-1, Math.min(1, (dx * look.x + dy * look.y + dz * look.z) / (away || 1))));
     if (item.near && angle > 0.9) continue; // small things must be looked at
+    if (item.front && dx * item.front.x + dz * item.front.z > -0.15) continue;
     const score = away * 0.5 + angle * 2.4;
     if (score < lowest) { lowest = score; best = item; }
   }

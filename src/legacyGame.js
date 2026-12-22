@@ -3283,6 +3283,7 @@ import './ui/admin-terminal.css';
                         type: 'book',
                         bookIndex: idx,
                         worldPos: new THREE.Vector3(at.x, at.y + 0.25, at.z).add(originVec),
+                        front: { x: Math.sin(at.rotY), z: Math.cos(at.rotY) },
                         title: 'Glowing book',
                         desc: 'It holds a sign and a digit for the padlock',
                         markCollected: () => {

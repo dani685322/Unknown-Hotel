@@ -10,6 +10,7 @@ import {
 
 const smooth = (t) => t * t * (3 - 2 * t);
 const SWING_SECONDS = 0.8;
+const FIND_AT = -0.1; // how far out in a drawer the thing lies, from the middle of the dresser
 const REACH_SECONDS = 0.5;
 const shoulder = new THREE.Vector3(-0.34, -0.44, 0.06);
 const goal = new THREE.Vector3();
@@ -108,9 +109,11 @@ export const closeUpMethods = {
     const drawers = (this.difficulty.rules?.includes('empty_drawers') ? thinOut(filled, roomNum, index) : filled).map(({ find, junk }, i) => {
       const { part, x, y } = DRAWERS[i];
       const slider = dresser.getObjectByName(part) ?? null;
+      const [shut, pulled] = [at(x, y, 0.56), at(x, y, 0.56 + DRAWER_SLIDE)]; // its front, which is what you look at to close it again
       const drawer = {
+        shut, pulled,
         type: 'drawer', near: true, reach: 2.6, drawerIndex: index * DRAWERS.length + i, looted: false,
-        worldPos: at(x, y, 0.56), title: 'Drawer', desc: 'Open', find, junk, slider, slide: 0, open: false, filled: false,
+        worldPos: shut, title: 'Drawer', desc: 'Open', find, junk, slider, slide: 0, open: false, filled: false,
         markLooted: () => {
           // The key to the next door is never remembered: whoever dies with it has to find it again.
           if (drawer.find?.kind !== 'roomkey') this.noteTaken(roomNum, `drawer-${drawer.drawerIndex}`);
@@ -120,7 +123,7 @@ export const closeUpMethods = {
       // The drawer with the key does not close properly: a small hint for those who look.
       if (find?.kind === 'roomkey') { drawer.ajar = 0.05; drawer.slide = drawer.ajar; if (slider) slider.position.z = drawer.ajar; }
       drawer.loot = {
-        type: 'loot', near: true, reach: 2.6, done: true, worldPos: at(x, y + 0.02, 0.62 + DRAWER_SLIDE * 0.45), title: '', desc: 'Take', drawer,
+        type: 'loot', near: true, reach: 2.6, done: true, worldPos: at(x, y + 0.02, DRAWER_SLIDE + FIND_AT), title: '', desc: 'Take', drawer, // where the thing lies when the drawer is open
         onInteract: () => this.takeFind(drawer),
       };
       interactables.push(drawer, drawer.loot);
@@ -145,7 +148,7 @@ export const closeUpMethods = {
       return thing;
     };
     drawer.junk.forEach(({ kind, x, z, turn }) => lay(kind, x, z - 0.08, turn)); // a little back, where the front does not hide them
-    if (drawer.find && drawer.find.kind !== 'spider') drawer.thing = lay(drawer.find.kind === 'battery' && !this.hasItem('flashlight') ? 'lighterfuel' : drawer.find.kind, 0, -0.1, 0.35);
+    if (drawer.find && drawer.find.kind !== 'spider') drawer.thing = lay(drawer.find.kind === 'battery' && !this.hasItem('flashlight') ? 'lighterfuel' : drawer.find.kind, 0, FIND_AT, 0.35);
   },
 
   pullDrawer(drawer, drawers) {
@@ -165,6 +168,7 @@ export const closeUpMethods = {
   setDrawer(drawer, open) {
     drawer.open = open;
     drawer.desc = open ? 'Close' : 'Open';
+    if (drawer.shut) drawer.worldPos = open ? drawer.pulled : drawer.shut;
     (this.movingDrawers ??= new Set()).add(drawer);
     drawer.loot.title = findLabel(drawer.find, this.sessionSeed);
     drawer.loot.done = !open || !drawer.find || drawer.find.kind === 'spider';

@@ -20,6 +20,13 @@ export default defineConfig({
       },
     },
   },
+  // `npm run friends`: the finished game for guests from outside. Only this PC can reach it, until its owner forwards the port.
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
+    strictPort: true,
+    allowedHosts: ['.devtunnels.ms', '.app.github.dev'],
+  },
   build: {
     // Three.js and its post-processing shaders fit within the agreed 1 MiB budget.
     chunkSizeWarningLimit: 1024,

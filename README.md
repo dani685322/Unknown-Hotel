@@ -69,6 +69,15 @@ At the padlock, type the digits or use the arrow keys; `Enter` tries the lock, `
 
 Make it again after every change of the game with `npm run build:chromebook`.
 
+### With a friend somewhere else
+
+The game stays on your PC, and VS Code gives it an address on the internet for as long as you play:
+
+1. Keep `npm run dev` running. In a second terminal, run `npm run friends`. It serves only the finished game, none of your files.
+2. In VS Code open the **Ports** tab, choose **Forward a Port**, type `4173`, and sign in with GitHub.
+3. Right-click the row, **Port Visibility**, **Public**. Copy the **Forwarded Address**, add `?play=1`, and send it to your friend.
+4. When you have finished playing, right-click the row and choose **Stop Forwarding Port**. While it is on, everybody who has the link can open the game.
+
 ### From your PC, over Wi-Fi
 
 The game runs on your PC, and other devices on the same Wi-Fi open it in Chrome:
@@ -306,6 +315,13 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-22: 1.1.9.1, picking things up
+
+- Fixed: `E` closed an open drawer instead of taking what lies in it. It takes the thing you look at now, and closes the drawer only when you look at its front.
+- Fixed: books could be taken through a bookcase from behind.
+- New: `npm run friends` serves the finished game for a friend somewhere else. The guide is above.
+- 273 tests.
 
 ### 2026-12-22: 1.1.9.0, wishes from playing together
 

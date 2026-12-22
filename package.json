@@ -1,7 +1,7 @@
 {
   "name": "unknown-hotel",
   "private": true,
-  "version": "1.1.9.0",
+  "version": "1.1.9.1",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -13,6 +13,7 @@
     "build:chromebook": "node scripts/offline/build.mjs . scripts/offline/styles.css chromebook/Unknown-Halls.html",
     "test": "node --test",
     "preview": "vite preview",
+    "friends": "vite build && vite preview",
     "server": "node --env-file-if-exists=.env.owner server/index.js",
     "dev:all": "node scripts/dev.mjs"
   },
