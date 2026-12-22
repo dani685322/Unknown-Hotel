@@ -18,13 +18,14 @@ export class HouseRules {
     this.root.tabIndex = -1;
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
-    this.root.setAttribute('aria-label', 'House rules');
+    this.root.setAttribute('aria-label', 'Difficulty');
     const panel = element('div', 'opt-panel rules-panel');
     const head = element('div', 'opt-head');
     this.shut = element('button', 'opt-close', '×');
     this.shut.type = 'button';
-    this.shut.setAttribute('aria-label', 'Close the house rules');
-    head.append(element('h2', '', 'House rules'), this.shut);
+    this.shut.setAttribute('aria-label', 'Close');
+    this.title = element('h2', '', 'Difficulty');
+    head.append(this.title, this.shut);
     this.body = element('div', 'rules-body');
     this.floors = element('div', 'desk-levels rules-floors');
     this.floors.setAttribute('role', 'group');
@@ -58,6 +59,7 @@ export class HouseRules {
   /** `withLevels` is off in a party, where the difficulty has its own place on the desk. `onChange` hears of every click. */
   open({ difficulty, rules, floor = 1, withLevels = true, onChange }) {
     Object.assign(this, { difficulty, rules: readRules(rules), floor: readFloor(floor), onChange });
+    this.title.textContent = withLevels ? 'Difficulty' : 'House rules';
     this.levels.hidden = !withLevels;
     this.floors.hidden = !withLevels;
     this.root.classList.remove('hidden');

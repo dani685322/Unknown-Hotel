@@ -293,16 +293,17 @@
             <h1>Unknown<br>Halls</h1>
             <p class="title-line">Two hundred doors, no two rooms alike, and you are not the only guest.</p>
             <button id="btn-start-game" class="title-plate"><span>Enter the hotel</span></button>
+            <button type="button" class="title-again" id="btn-new-run" hidden>New run</button>
             <p id="game-start-status" role="status" aria-live="polite" hidden></p>
             <nav class="title-keys" aria-label="Menu">
-                <button type="button" class="title-key" id="btn-new-run" hidden>New run</button>
-                <button type="button" class="title-key" id="btn-open-coop-start">Play with friends</button>
-                <button type="button" class="title-key" id="old-menu-rules">House rules<small id="old-menu-rules-now"></small></button>
-                <button type="button" class="title-key" id="old-menu-shop">Cloakroom<small id="old-menu-bank"></small></button>
-                <button type="button" class="title-key" id="old-menu-register">Guest register</button>
-                <button type="button" class="title-key" id="old-menu-options">Options</button>
+                <button type="button" class="title-key" id="btn-open-coop-start">Party</button>
+                <button type="button" class="title-key" id="old-menu-rules">Difficulty<small id="old-menu-rules-now"></small></button>
+                <button type="button" class="title-key" id="old-menu-shop">Shop<small id="old-menu-bank"></small></button>
+                <button type="button" class="title-key" id="old-menu-login">Account</button>
+                <button type="button" class="title-key only-alone" id="old-menu-register">Guest register</button><!-- in the copy without a server; otherwise it lies in Account -->
+                <button type="button" class="title-key" id="old-menu-options">Game Options</button>
             </nav>
-            <p class="title-foot">W A S D to walk, mouse to look, Shift to run, C to crouch, E to use, F for your light, T to chat, G for gestures<br>UNKNOWN HALLS · UPDATE 1.1.9.1</p>
+            <p class="title-foot">W A S D to walk, mouse to look, Shift to run, C to crouch, E to use, F for your light, T to chat, G for gestures<br>UNKNOWN HALLS · UPDATE 1.1.9.2</p>
         </div>
     </div>
 
@@ -310,7 +311,7 @@
     <div id="options-modal" class="opt-window hidden" role="dialog" aria-modal="true" aria-label="Options">
         <div class="opt-panel">
             <div class="opt-head">
-                <h2>Options</h2>
+                <h2>Game Options</h2>
                 <button id="close-options-modal" type="button" class="opt-close" aria-label="Close options">&times;</button>
             </div>
             <div class="opt-body">
@@ -346,6 +347,7 @@
             </div>
             <div class="opt-foot">
                 <span>W A S D to walk, mouse to look, Shift to run, C to crouch, E to use, F for your light, Q to use an item</span>
+                <button id="options-abandon" type="button" class="opt-btn opt-abandon hidden">Abandon run</button>
                 <button id="options-leave-party" type="button" class="opt-btn hidden">Leave party</button>
                 <button id="options-account" type="button" class="opt-btn hidden">Account</button>
                 <button id="options-reset" type="button" class="opt-btn">Reset defaults</button>
@@ -354,11 +356,11 @@
     </div>
 
     <!-- CLOAKROOM SHOP -->
-    <div id="shop-modal" class="opt-window hidden" role="dialog" aria-modal="true" aria-label="Cloakroom">
+    <div id="shop-modal" class="opt-window hidden" role="dialog" aria-modal="true" aria-label="Shop">
         <div class="opt-panel">
             <div class="opt-head">
-                <h2>The Cloakroom</h2>
-                <button id="close-shop-modal" type="button" class="opt-close" aria-label="Close the Cloakroom">&times;</button>
+                <h2>Shop</h2>
+                <button id="close-shop-modal" type="button" class="opt-close" aria-label="Close the shop">&times;</button>
             </div>
             <div class="shop-bank"><strong id="shop-bank">0</strong><span>gold in the bank. What you buy is waiting for you in your next run.</span></div>
             <div class="opt-seg shop-tabs" role="group" aria-label="What to look at">
@@ -385,8 +387,8 @@
                 <button id="btn-revive" type="button">Revive here (free)</button>
                 <button id="btn-restart" type="button">Back to Reception</button>
                 <button id="btn-end-down" type="button" hidden>Down to the Cellars</button>
-                <button id="btn-death-shop" type="button">Cloakroom</button>
-                <button id="btn-end-rules" type="button">House rules</button>
+                <button id="btn-death-shop" type="button">Shop</button>
+                <button id="btn-end-rules" type="button">Difficulty</button>
             </div>
         </section>
     </div>

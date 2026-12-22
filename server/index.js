@@ -5,6 +5,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { WebSocketServer, WebSocket } from 'ws';
 import { commandsFor, findRole, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
+import { GUESTS, createGuestDoor, guestName, isGuestName } from './guests.js';
 import { normalizeBlueprint } from '../src/core/BlueprintGraph.js';
 import { readRules } from '../src/data/houseRules.js';
 import { readFloor, seedForFloor } from '../src/world/floors.js';
@@ -315,6 +316,7 @@ function broadcastParty(code) {
     visibility: party.visibility,
     leader: party.leader,
     members: partySockets(code).map((socket) => socket.user),
+    guests: partySockets(code).filter((socket) => socket.isGuest).map((socket) => socket.user), // who has no account
     bots: party.bots,
     difficulty: party.difficulty ?? 'Normal',
     rules: party.rules ?? [],
@@ -356,6 +358,7 @@ const DOOR_MS = 700;
 /** Names with Owner powers that may sign up just now: name in small letters → until when. */
 const invitedNames = new Map();
 const INVITE_MS = 60 * 60 * 1000;
+const guestDoor = createGuestDoor();
 const coopRate = new WeakMap();
 
 function allowCoopMessage(socket) {
@@ -509,6 +512,10 @@ function requireSession(request, response) {
   const session = sessionFor(request);
   if (!session) {
     sendJson(response, 401, { error: 'Authentication required.' });
+    return null;
+  }
+  if (session.role === 'guest') { // everything behind this door is kept on an account
+    sendJson(response, 403, { error: 'Guests can play in parties. Sign up for an account to use this.' });
     return null;
   }
   return session;
@@ -747,8 +754,10 @@ async function handleRequest(request, response) {
         return sendJson(response, 403, { error: `"${cleanName}" is kept for a friend of the owner. The owner can let you in with: invite ${cleanName}` });
       }
       if (typeof password !== 'string' || password.length < 6 || password.length > 64) return sendJson(response, 400, { error: 'Password must be 6 to 64 characters.' });
+      if (isGuestName(cleanName)) return sendJson(response, 400, { error: 'Names that begin with "Guest-" are kept for guests.' });
       const existing = database.prepare('SELECT id FROM users WHERE lower(username) = lower(?)').get(cleanName);
       if (existing) return sendJson(response, 409, { error: 'That username is already registered.' });
+      if ([...sessions.values()].some((session) => session.role === 'guest' && session.username.toLowerCase() === cleanName.toLowerCase())) return sendJson(response, 409, { error: 'A guest is playing under that name just now.' });
       const salt = crypto.randomBytes(16).toString('hex');
       database.prepare('INSERT INTO users (username, password_salt, password_hash, role) VALUES (?, ?, ?, ?)')
         .run(cleanName, salt, hashPassword(password, salt), 'user');
@@ -758,6 +767,25 @@ async function handleRequest(request, response) {
       invitedNames.delete(cleanName.toLowerCase());
       rememberAccountAddress(cleanName, requestIp(request));
       return sendJson(response, 201, { token, username: cleanName, role: 'user' });
+    } catch (error) {
+      return sendJson(response, 400, { error: error.message });
+    }
+  }
+
+  if (request.url === '/api/auth/guest' && request.method === 'POST') {
+    try {
+      const { name } = await readJson(request);
+      const connected = new Set([...sockets].map((socket) => socket.user).filter(Boolean));
+      for (const [token, session] of sessions) if (session.role === 'guest' && session.since < Date.now() - GUESTS.staysMs && !connected.has(session.username)) sessions.delete(token);
+      const inUse = new Set([...sessions.values()].map((session) => session.username.toLowerCase()));
+      const guests = [...sessions.values()].filter((session) => session.role === 'guest').length;
+      if (!guestDoor.mayEnter(requestIp(request), guests)) return sendJson(response, 429, { error: 'Too many guests are coming in just now. Try again in a few minutes, or sign up.' });
+      const taken = (username) => inUse.has(username.toLowerCase()) || Boolean(database.prepare('SELECT 1 FROM users WHERE lower(username) = lower(?)').get(username));
+      const username = guestName(name, taken, isOwnerUsername);
+      if (!username) return sendJson(response, 503, { error: 'No room for another guest just now.' });
+      const token = crypto.randomBytes(32).toString('base64url');
+      sessions.set(token, { username, role: 'guest', since: Date.now() });
+      return sendJson(response, 201, { token, username, role: 'guest' });
     } catch (error) {
       return sendJson(response, 400, { error: error.message });
     }
@@ -802,6 +830,7 @@ async function handleRequest(request, response) {
   if (request.url === '/api/me' && request.method === 'GET') {
     const session = sessionFor(request);
     if (!session) return sendJson(response, 401, { error: 'Authentication required.' });
+    if (session.role === 'guest') return sendJson(response, 200, { username: session.username, role: 'guest', coins: 0 }); // no wallet, nothing is stored
     ensureWallet(session.username);
     const wallet = database.prepare('SELECT coins FROM wallets WHERE username = ?').get(session.username);
     return sendJson(response, 200, { username: session.username, role: session.role, coins: wallet?.coins ?? 0 });
@@ -1285,6 +1314,7 @@ websocketServer.on('connection', (socket) => {
         return;
       }
       socket.user = session.username;
+      socket.isGuest = session.role === 'guest';
       const requestedGame = normalizeSlug(message.gameSlug || 'unknown-halls');
       const publishedGame = database.prepare("SELECT slug, scene_json FROM games WHERE slug = ? AND status = 'published'").get(requestedGame);
       const selectedGame = publishedGame ?? database.prepare("SELECT slug, scene_json FROM games WHERE slug = 'unknown-halls' AND status = 'published'").get();
@@ -1638,6 +1668,11 @@ websocketServer.on('connection', (socket) => {
         text,
         sentAt: Date.now(),
       };
+      if (socket.isGuest) { // heard in their party, stored nowhere
+        if (socket.partyCode) broadcastChat(socket, payload);
+        else socket.send(JSON.stringify({ type: 'error', message: 'Guests can chat in a party. Join one first.' }));
+        return;
+      }
       if (socket.partyCode) {
         const stored = database.prepare('INSERT INTO chat_messages (scope, scope_id, username, text, created_at) VALUES (?, ?, ?, ?, ?)')
           .run('party', socket.partyCode, socket.user, text, payload.sentAt);
@@ -1652,6 +1687,7 @@ websocketServer.on('connection', (socket) => {
 
     if (message.type === 'game_chat') {
       if (!socket.user || !socket.gameSlug) return;
+      if (socket.isGuest) { socket.send(JSON.stringify({ type: 'error', message: 'Guests can chat in a party. Sign up to write here.' })); return; }
       if (!allowChatMessage(socket)) {
         socket.send(JSON.stringify({ type: 'error', message: 'Please slow down before sending another message.' }));
         return;

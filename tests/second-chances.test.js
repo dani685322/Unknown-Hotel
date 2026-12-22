@@ -65,6 +65,12 @@ test('a run counts once, however often somebody got up again in it', () => {
   assert.equal(isSettled(undefined), false);
 });
 
+test('a run that somebody gives up is a run, but no death and no escape', () => {
+  store[KEY] = '{}';
+  const { stats } = recordRunResult({ door: 12, gold: 40, abandoned: true });
+  assert.deepEqual([stats.runs, stats.deaths, stats.escapes, stats.bestDoor], [1, 0, 0, 12]);
+});
+
 test('a file is asked for three times before the game does without it', async () => {
   let asked = 0;
   assert.equal(await patiently(async () => { asked += 1; if (asked < 3) throw new Error('away'); return 'here'; }, [1, 1]), 'here');

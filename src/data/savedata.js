@@ -61,7 +61,7 @@ export function loadRunStats() {
 }
 
 /** Records the end of a run and returns the updated stats plus whether a new best door was set. */
-export function recordRunResult({ door = 0, gold = 0, escaped = false, below = false, again = false } = {}) {
+export function recordRunResult({ door = 0, gold = 0, escaped = false, below = false, again = false, abandoned = false } = {}) {
   const best = below ? 'bestBelow' : 'bestDoor';
   const stats = loadRunStats();
   const safeDoor = Math.max(0, Math.min(100, Math.floor(Number(door) || 0)));
@@ -69,7 +69,7 @@ export function recordRunResult({ door = 0, gold = 0, escaped = false, below = f
   stats[best] = Math.max(stats[best], safeDoor);
   stats.bestGold = Math.max(stats.bestGold, Math.max(0, Math.floor(Number(gold) || 0)));
   if (!again) stats.runs += 1; // one run, however often you got up again in it
-  if (escaped) stats.escapes += 1; else stats.deaths += 1;
+  if (escaped) stats.escapes += 1; else if (!abandoned) stats.deaths += 1;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({ ...loadSaveData(), stats, savedAt: Date.now() }));
   } catch {

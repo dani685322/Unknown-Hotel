@@ -324,7 +324,7 @@ export function registerHotelCommands(admin) {
 
   // ---- Roles ----
   const setRole = (username, role) => {
-    if (!game.accountMenu.ws?.authenticated) return 'Connect first: open Multiplayer Beta, so the server can save the role.';
+    if (!game.accountMenu.ws?.authenticated) return 'Connect first: open Party on the title screen, so the server can save the role.';
     game.accountMenu.ws.promoteUser(username, role);
     return `Asking the server to make ${username} ${role}…`;
   };
@@ -342,7 +342,7 @@ export function registerHotelCommands(admin) {
     ? setRole(args[0].replace(/^@/, ''), 'Player') : 'Usage: demote <player>'), others, { needs: 'role' });
   add('Roles', 'invite', 'invite <name>  let a friend from the Owner list sign up within the next hour', (args) => {
     if (!args[0]) return 'Usage: invite <name>';
-    return game.accountMenu.ws?.inviteUser(args[0].replace(/^@/, '')) ? 'Asking the server…' : 'Open Play with friends first, so that you are connected.';
+    return game.accountMenu.ws?.inviteUser(args[0].replace(/^@/, '')) ? 'Asking the server…' : 'Open Party on the title screen first, so that you are connected.';
   }, null, { needs: 'role' });
   add('Roles', 'roles', 'roles  what an Owner can do', () => ASSIGNABLE_ROLES
     .map((role) => `${role.padEnd(19)} ${ROLE_COMMANDS[role]?.join(' ') ?? 'no commands'}`).join('\n'));

@@ -1258,6 +1258,7 @@ import './ui/admin-terminal.css';
                     },
                     onPartyLeft: () => { this.callOffStart(); this.multiplayer.endParty(); },
                     onStart: () => this.startParty(),
+                    onRegister: () => this.openGuestRegister(),
                     onParty: (party) => {
                         const below = readFloor(party.floor) === 2;
                         if (below && !this.isAlive) this.loadCellars(); // while everybody still stands at the desk
@@ -1635,6 +1636,7 @@ import './ui/admin-terminal.css';
                 document.getElementById('btn-restart').addEventListener('click', () => this.pressRestart());
                 document.getElementById('btn-end-rules').addEventListener('click', () => this.openRulesForNextRun());
                 document.getElementById('btn-end-down').addEventListener('click', () => this.goDown());
+                document.getElementById('options-abandon')?.addEventListener('click', () => this.askToAbandon());
                 document.getElementById('options-leave-party')?.addEventListener('click', () => {
                     this.closeOptions();
                     this.accountMenu.ws?.leaveParty();
@@ -2074,9 +2076,9 @@ import './ui/admin-terminal.css';
 
             /** Shows the end-of-run panel with run stats and whether the one-time revive is still available. */
             /** Writes the run into the statistics and brings its gold to the bank: only what an earlier death in it has not brought there already. */
-            settleRun(escaped) {
+            settleRun(escaped, abandoned = false) {
                 const spent = this.bankedSpent || 0; // banked at an earlier death and then paid to Mister Lost: found all the same
-                const { stats, isNewBest } = recordRunResult({ door: Math.min(LAST_ROOM, this.currentRoomNum), below: this.floorNow === 2, gold: this.gold, escaped, again: isSettled(this.runId) });
+                const { stats, isNewBest } = recordRunResult({ door: Math.min(LAST_ROOM, this.currentRoomNum), below: this.floorNow === 2, gold: this.gold, escaped, abandoned, again: isSettled(this.runId) });
                 const factor = goldFactor(this.difficulty.label, this.difficulty.rules);
                 const { amount: toBank, wallet } = bankRun({ id: this.runId, gold: this.gold + spent, banked: (this.goldBanked || 0) + spent, known: this.paidRun === this.runId, bonus: escaped ? 100 : 0, factor });
                 this.goldBanked = this.gold;
@@ -2638,7 +2640,7 @@ import './ui/admin-terminal.css';
                         packed.push(item.name);
                     }
                 }
-                if (packed.length) this.showBanner(`🧳 From the Cloakroom: ${packed.join(', ')}.`, 5000);
+                if (packed.length) this.showBanner(`🧳 From the shop: ${packed.join(', ')}.`, 5000);
                 this.renderShop();
             }
 
@@ -2647,11 +2649,69 @@ import './ui/admin-terminal.css';
                 if (document.pointerLockElement) document.exitPointerLock();
                 this.syncSettingsPanel();
                 document.getElementById('options-leave-party')?.classList.toggle('hidden', !this.multiplayer.party);
+                document.getElementById('options-abandon')?.classList.toggle('hidden', !this.inARun());
+                this.armAbandon(false);
                 // Changing account closes the party connection, so leave the party first.
                 document.getElementById('options-account')?.classList.toggle('hidden', Boolean(this.multiplayer.party));
                 Object.assign(this.moveState, { forward: false, backward: false, left: false, right: false });
                 this.isSprinting = false;
                 this.optionsModal.classList.remove('hidden');
+            }
+
+            /** Whether there is a run to give up: also while you lie on the floor and wait for help. */
+            inARun() { return Boolean(this.currentRoomData && (this.isAlive || this.down)); }
+
+            armAbandon(armed) {
+                const button = document.getElementById('options-abandon');
+                if (!button) return;
+                clearTimeout(this.abandonTimer);
+                button.dataset.armed = armed ? 'yes' : '';
+                button.textContent = armed ? `${this.multiplayer.party ? 'Leave the party and the run' : `Give up at Door ${this.doorNo(this.currentRoomNum)}`}? Click again` : 'Abandon run';
+                if (armed) this.abandonTimer = setTimeout(() => this.armAbandon(false), 4000);
+            }
+
+            /** A run cannot be brought back, so it takes two clicks. */
+            askToAbandon() {
+                if (document.getElementById('options-abandon')?.dataset.armed === 'yes') this.abandonRun();
+                else this.armAbandon(true);
+            }
+
+            /** Gives the run up and goes back to the title screen. The gold goes to the bank as it does at the end of any run; the rest of a party plays on. */
+            abandonRun() {
+                this.armAbandon(false);
+                this.closeOptions();
+                if (!this.inARun()) return;
+                const door = this.doorNo(Math.min(LAST_ROOM, this.currentRoomNum));
+                const { toBank } = this.settleRun(false, true);
+                this.settlement = null;
+                this.isAlive = false;
+                this.forgetSavedRun();
+                if (this.multiplayer.party) {
+                    this.accountMenu.ws?.leaveParty();
+                    this.multiplayer.endParty();
+                }
+                this.arrival = null;
+                this.sound.stopLiftDown();
+                this.sound.setMusic(null);
+                this.forgetCloset();
+                this.dropCarried();
+                this.resetPuzzles();
+                this.clearDown();
+                this.clearAllEntities();
+                this.entityHazard = null;
+                this.closeHotel();
+                this.currentRoomData = null; // as before the first run: there is no room to stand in
+                if (document.pointerLockElement) document.exitPointerLock();
+                for (const id of ['death-modal', 'hud-layer']) document.getElementById(id).classList.add('hidden');
+                const title = document.getElementById('title-modal');
+                title.classList.remove('hidden');
+                title.removeAttribute('aria-hidden');
+                this.updateStartButton();
+                this.renderShop();
+                const status = document.getElementById('game-start-status');
+                delete status.dataset.kind;
+                status.textContent = `You gave up at Door ${door}.${toBank ? ` ${toBank} gold went to your bank.` : ''}`;
+                status.hidden = false;
             }
 
             closeOptions() {
@@ -4148,7 +4208,7 @@ import './ui/admin-terminal.css';
                 if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
                 else document.exitFullscreen?.();
             });
-            document.getElementById('old-menu-account')?.addEventListener('click', () => window.doorsGame?.accountMenu?.openAccount());
+            for (const id of ['old-menu-account', 'old-menu-login']) document.getElementById(id)?.addEventListener('click', () => window.doorsGame?.accountMenu?.openAccount());
 
             try {
                 if (typeof THREE === 'undefined') throw new Error('Three.js did not load');
@@ -4164,7 +4224,7 @@ import './ui/admin-terminal.css';
                     status.textContent = message;
                 }
                 // Without the engine these buttons would silently do nothing; tell the player why instead.
-                for (const id of ['btn-start-game', 'old-menu-options', 'old-menu-shop', 'btn-open-coop-start', 'old-menu-account']) {
+                for (const id of ['btn-start-game', 'old-menu-options', 'old-menu-shop', 'btn-open-coop-start', 'old-menu-account', 'old-menu-login']) {
                     document.getElementById(id)?.addEventListener('click', () => {
                         if (status) { status.hidden = false; status.dataset.kind = 'error'; status.textContent = message; }
                     });

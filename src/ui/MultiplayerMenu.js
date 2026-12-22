@@ -38,7 +38,7 @@ function rulesLine(party, isLeader) {
 }
 
 export class MultiplayerMenu {
-  constructor({ onClose, onSession, onChat, onPartyStarted, onPartyLeft, onPlayerState, onRoomState, onRoleUpdate, onServerError, onCoop, onRules, onStart, onParty }) {
+  constructor({ onClose, onSession, onChat, onPartyStarted, onPartyLeft, onPlayerState, onRoomState, onRoleUpdate, onServerError, onCoop, onRules, onStart, onParty, onRegister }) {
     this.onClose = onClose;
     this.onSession = onSession;
     this.onChat = onChat;
@@ -52,6 +52,7 @@ export class MultiplayerMenu {
     this.onRules = onRules;
     this.onStart = onStart; // begins the run instead of the plain message to the server
     this.onParty = onParty;
+    this.onRegister = onRegister; // opens the guest register
     this.preparing = null; // the code of a party whose building is still being loaded
     this.root = document.createElement('section');
     this.root.className = 'opt-window desk-screen';
@@ -103,14 +104,16 @@ export class MultiplayerMenu {
 
   renderAccount() {
     const { username, role } = this.session;
-    const roleName = role && role !== 'user' ? role : 'Player';
+    const roleName = role && role !== 'user' && role !== 'guest' ? role : 'Player';
     this.root.innerHTML = `
       <div class="opt-panel is-small">
         <div class="opt-head"><h2>${escapeHtml(username)}</h2></div>
         <div class="desk-body">
           <p>${escapeHtml(roleName.charAt(0).toUpperCase() + roleName.slice(1))} of the hotel</p>
+          <p class="desk-note">${role === 'guest' ? 'Signed in with a guest account' : 'Signed in with an account'}</p>
           <div class="desk-choices">
-            <button type="button" data-account="lobby">Play with friends</button>
+            <button type="button" data-account="lobby">Party</button>
+            <button type="button" data-account="register">Guest register</button>
             <button type="button" data-account="change">Change account</button>
             <button type="button" data-account="signout" class="is-bad">Sign out</button>
             <button type="button" data-account="back">Back</button>
@@ -119,6 +122,7 @@ export class MultiplayerMenu {
       </div>`;
     const actions = {
       lobby: () => this.renderLobby(),
+      register: () => this.openRegister(),
       change: () => this.renderAuth(`${username} stays signed in until the other account signs in.`),
       signout: () => this.signOut(),
       back: () => { this.root.hidden = true; },
@@ -127,6 +131,11 @@ export class MultiplayerMenu {
       button.addEventListener('click', actions[button.dataset.account]);
     });
     this.root.querySelector('[data-account="back"]').focus();
+  }
+
+  openRegister() {
+    this.root.hidden = true;
+    this.onRegister?.();
   }
 
   signOut() {
@@ -160,6 +169,7 @@ export class MultiplayerMenu {
   /** The server decides roles. An owner can change one while the player is signed in. */
   setRole(role) {
     if (!this.session || typeof role !== 'string') return;
+    if (this.session.role === 'guest' && !role) return; // still a guest
     this.session.role = role === 'Player' ? '' : role;
     this.onSession?.(this.session);
   }
@@ -209,9 +219,16 @@ export class MultiplayerMenu {
             <details><summary class="desk-note">Server</summary><label class="desk-field"><input name="server" value="${escapeHtml(this.getApiUrl())}" aria-label="Server address" required></label></details>
             <button type="submit" class="desk-plate" name="mode" value="${mode}">${joining ? 'Create account' : 'Log in'}</button>
           </form>
+          <form class="desk-guest">
+            <span>No account? No problem.</span>
+            <div class="desk-row"><input name="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Your name" aria-label="Your name as a guest"><button type="submit" class="opt-btn">Play as guest</button></div>
+          </form>
           <p class="desk-note" role="status">${escapeHtml(message)}</p>
+          <button type="button" class="desk-link" data-register>Open the guest register</button>
         </div>
       </div>`;
+    this.root.querySelector('[data-register]').addEventListener('click', () => this.openRegister());
+    this.root.querySelector('.desk-guest').addEventListener('submit', (event) => this.enterAsGuest(event));
     this.root.querySelector('.opt-close').addEventListener('click', () => (this.session ? this.renderAccount() : this.close()));
     this.root.querySelectorAll('[data-auth-mode]').forEach((button) => {
       button.addEventListener('click', () => this.renderAuth('', button.dataset.authMode));
@@ -246,13 +263,7 @@ export class MultiplayerMenu {
         this.renderAuth(result.error ?? 'Login failed.', mode, username);
         return;
       }
-      const previous = this.session;
-      if (previous) {
-        this.leaveServer();
-        this.endSession(previous);
-      }
-      this.account = result.username;
-      this.session = { token: result.token, role: result.role, username: result.username, server };
+      this.takeSession(result, server);
       tab.set(SESSION_ACCOUNT_KEY, result.username);
       saveAccountData(result.username);
       rememberAccountForDevice(result.username);
@@ -270,10 +281,39 @@ export class MultiplayerMenu {
     }
   }
 
+  /** A new login takes the place of the one before it. */
+  takeSession({ token, role, username }, server) {
+    const previous = this.session;
+    if (previous) {
+      this.leaveServer();
+      this.endSession(previous);
+    }
+    this.account = username;
+    this.session = { token, role, username, server };
+  }
+
+  /** In without an account. It lasts as long as this tab; nothing about a guest is remembered. */
+  async enterAsGuest(event) {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
+    try {
+      const response = await fetch(`${location.origin}/api/auth/guest`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+      const result = await response.json().catch(() => ({ error: `Server returned HTTP ${response.status}` }));
+      if (!response.ok) { this.renderAuth(result.error ?? 'That did not work.'); return; }
+      this.takeSession(result, location.origin);
+      device.set(SERVER_KEY, `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`);
+      tab.set(LOGIN_KEY, JSON.stringify({ token: result.token, username: result.username, role: result.role }));
+      this.onSession?.(this.session);
+      this.renderLobby(`You are ${result.username}. Pick a party from the list, or type its code.`);
+    } catch (error) {
+      this.renderAuth(`Could not reach the server: ${error instanceof Error ? error.message : 'network request failed'}`);
+    }
+  }
+
   renderLobby(message = '') {
     this.root.innerHTML = `
       <div class="opt-panel">
-        <div class="opt-head"><h2 id="party-title">Play with friends</h2><button type="button" id="beta-close" class="opt-close" aria-label="Back">&times;</button></div>
+        <div class="opt-head"><h2 id="party-title">Party</h2><button type="button" id="beta-close" class="opt-close" aria-label="Back">&times;</button></div>
         <div class="desk-body">
           <div class="desk-two" id="party-doors">
             <section>
@@ -460,7 +500,7 @@ export class MultiplayerMenu {
     const { party } = this;
     view.hidden = !party;
     this.root.querySelector('#party-doors').hidden = Boolean(party);
-    this.root.querySelector('#party-title').textContent = party ? party.name : 'Play with friends';
+    this.root.querySelector('#party-title').textContent = party ? party.name : 'Party';
     if (!party) { view.innerHTML = ''; return; }
     const isLeader = party.leader === this.me;
     const guests = [party.leader, ...party.members.filter((member) => member !== party.leader)];
@@ -468,7 +508,7 @@ export class MultiplayerMenu {
     const hooks = guests.map((member, i) => {
       const name = escapeHtml(member);
       const tools = isLeader && member !== this.me ? `<div><button type="button" class="desk-link" data-leader="${name}">Make leader</button><button type="button" class="desk-link" data-kick="${name}">Send away</button><button type="button" class="desk-link is-bad" data-ban="${name}">Ban</button></div>` : '';
-      return `<div class="party-guest" style="--guest:${member === this.me ? COATS[0] : COATS[1 + (i % 3)]}"><b>${name}</b><em>${member === party.leader ? 'Leads the party' : 'Guest'}${member === this.me ? ' (you)' : ''}</em>${tools}</div>`;
+      return `<div class="party-guest" style="--guest:${member === this.me ? COATS[0] : COATS[1 + (i % 3)]}"><b>${name}</b><em>${member === party.leader ? 'Leads the party' : 'Party member'}${member === this.me ? ' (you)' : ''}</em><small>${(party.guests ?? []).includes(member) ? 'Signed in with a guest account' : 'Signed in with an account'}</small>${tools}</div>`;
     });
     hooks.push(...bots.map((bot) => `<div class="party-guest" style="--guest:#a5d6a0"><b>${escapeHtml(bot)}</b><em>Hotel buddy</em>${isLeader ? `<div><button type="button" class="desk-link" data-remove-bot="${escapeHtml(bot)}">Send away</button></div>` : ''}</div>`));
     while (hooks.length < PLACES) hooks.push(`<div class="party-guest is-empty">Free place${isLeader && !bots.length && hooks.length === guests.length ? '<button type="button" id="party-add-bot" class="desk-link" style="justify-self:center">Call a hotel buddy</button>' : ''}</div>`);

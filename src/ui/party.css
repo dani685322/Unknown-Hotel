@@ -54,6 +54,7 @@
 .party-guest::before { content: ''; position: absolute; left: 50%; top: -14px; width: 26px; height: 44px; margin-left: -13px; background: var(--guest, #57493a); clip-path: polygon(50% 0, 100% 24%, 100% 100%, 0 100%, 0 24%); }
 .party-guest b { font-size: 17px; line-height: 1.25; color: #fff6e0; text-align: center; overflow-wrap: anywhere; }
 .party-guest em { font-size: 13px; text-align: center; color: var(--brass-light); }
+.party-guest small { font-size: 11.5px; line-height: 1.3; text-align: center; color: var(--cream-dim); }
 .party-guest div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: auto; }
 .party-guest .desk-link { padding: 3px 0; font-size: 13px; }
 .party-guest.is-empty { place-content: center; padding-top: 24px; border-style: dashed; background: none; color: var(--cream-dim); font-size: 14px; text-align: center; }
@@ -65,6 +66,9 @@
 .desk-tabs button { min-height: 42px; border: 0; background: none; color: var(--cream-dim); font: 16px/1 Georgia, serif; cursor: pointer; }
 .desk-tabs button.active { background: var(--plate); color: #23140a; font-weight: 700; }
 .desk-form { display: grid; gap: 12px; }
+.desk-guest { display: grid; gap: 8px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; color: var(--cream-dim); }
+.desk-guest input { flex: 1 1 140px; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: 0; background: #0b0705; color: #fff6e0; font: 16px/1 Georgia, serif; }
+.desk-guest .opt-btn { min-height: 42px; }
 .desk-choices { display: grid; gap: 8px; }
 .desk-choices button { min-height: 46px; padding: 8px 16px; border: 1px solid var(--line); background: rgba(199, 154, 75, 0.08); color: var(--cream); font: 16px/1.2 Georgia, serif; text-align: left; cursor: pointer; }
 .desk-choices button:hover { border-color: var(--brass-light); color: #fff; }

@@ -95,7 +95,7 @@ The first time, the game picks lighter graphics on Chromebooks and other modest 
 
 ## Multiplayer
 
-1. Press **Play with friends** on the title screen and log in or sign up.
+1. Press **Party** on the title screen and log in, sign up, or choose **Play as guest**: a name is enough, without an account or password.
 2. Open a party: give it a name, choose a difficulty, and decide whether it appears in the list.
 3. Tell your friends the code on the brass plate, or let them pick the party from the list.
 4. The leader chooses the floor, the difficulty and the house rules, and with two guests or more (a hotel buddy counts) presses **Enter the hotel**.
@@ -131,7 +131,7 @@ In the Cellars you also meet:
 
 ### The way down
 
-Choose the floor on the title screen under **House rules**, or at the party desk. Whoever has escaped from the hotel finds a button **Down to the Cellars** on the last page.
+Choose the floor on the title screen under **Difficulty**, or at the party desk. Whoever has escaped from the hotel finds a button **Down to the Cellars** on the last page.
 
 ## Getting Started
 
@@ -182,7 +182,7 @@ To stop the servers, press `Ctrl+C` in the terminal running `dev:all`. Restart w
 
 ### 4. Start a multiplayer party
 
-1. Open the game and select **Play with friends**.
+1. Open the game and select **Party**.
 2. Sign up for a new account or log in.
 3. Open a party with a name and a difficulty.
 4. Share the code, or let friends pick the party from the list.
@@ -315,6 +315,15 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-22: 1.1.9.2, guest accounts
+
+- **Play as guest**: join or open a party with just a name, without an account or password. It lasts as long as the browser tab, and nothing about a guest is stored.
+- The party desk says **Party member** now, and in small letters under every name whether somebody signed in with an account or with a guest account.
+- The title menu has new names: **Party**, **Difficulty**, **Shop**, **Account** and **Game Options**. **New run** stands under the big button when there is a saved run, and the guest register lies in **Account**.
+- **Abandon run** in the options of a running game: two clicks take you back to the title screen. Your gold goes to the bank, and in a party the others play on.
+- Guests have no commands and chat only in their party. Friends, the shop and the Creator Studio still need an account. Nobody can come in as a guest under the name of an account or of an Owner.
+- 277 tests.
 
 ### 2026-12-22: 1.1.9.1, picking things up
 
