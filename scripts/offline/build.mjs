@@ -82,6 +82,9 @@ globalThis.openPacked = async (name, use) => {
 };`;
 
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const forward = /^[ \t]*<script id="opened-from-a-folder">.*<\/script>\r?\n/m; // it leads to this very file, so it must not be inside
+if (!forward.test(html)) throw new Error('index.html no longer leads to the packed game');
+html = html.replace(forward, '');
 html = once(html, '<link rel="stylesheet" href="/src/ui/title.css">', style('title-styles', title), 'title.css');
 html = once(html, '<script src="https://cdn.tailwindcss.com"></script>', '', 'Tailwind');
 html = html.replace(/<link href="(https:\/\/fonts\.googleapis\.com[^"]+)" rel="stylesheet">/, (all, link) => `<link href="${link}" rel="stylesheet" media="print" onload="this.media='all'">`);
