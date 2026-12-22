@@ -1,4 +1,5 @@
-import { CHAT_ROLES, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
+import { CHAT_ROLES, commandsFor, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
+import { activeEntities, registerHotelCommands } from './hotelAdminCommands.js';
 
 const HISTORY_KEY = 'unknown-hotel-admin-history';
 const MAX_HISTORY = 50;
@@ -22,18 +23,27 @@ export class Admin {
     this.root.className = 'admin';
     this.root.hidden = true;
     this.root.setAttribute('aria-label', 'Developer console');
-    this.root.innerHTML = '<header class="admin__header"><span>HOTEL SERVICE TERMINAL</span><button class="admin__close" type="button" aria-label="Close console">×</button></header><div class="admin__output" role="log" aria-live="polite"></div><form class="admin__form"><label for="admin-command">&gt;</label><input id="admin-command" class="admin__input" type="text" autocomplete="off" spellcheck="false" aria-label="Console command"><span class="admin__hint">ENTER TO RUN</span></form>';
+    this.root.innerHTML = '<header class="admin__header"><span>HOTEL SERVICE TERMINAL</span><button class="admin__close" type="button" aria-label="Close console">×</button></header><div class="admin__status" aria-label="Run status"></div><div class="admin__output" role="log" aria-live="polite"></div><div class="admin__suggest"></div><form class="admin__form"><label for="admin-command">&gt;</label><input id="admin-command" class="admin__input" type="text" autocomplete="off" spellcheck="false" aria-label="Console command"><span class="admin__hint">ENTER TO RUN</span></form>';
     document.body.append(this.root);
 
     this.output = this.root.querySelector('.admin__output');
     this.form = this.root.querySelector('.admin__form');
     this.input = this.root.querySelector('.admin__input');
+    this.status = this.root.querySelector('.admin__status');
+    this.suggestions = this.root.querySelector('.admin__suggest');
+    this.input.addEventListener('input', () => this._renderSuggestions());
     this.root.querySelector('.admin__close').addEventListener('click', () => this.close());
+    // Clicking the log must not leave the keyboard nowhere; selecting text to copy still works.
+    this.root.addEventListener('click', (event) => {
+      if (this.opened && !event.target.closest('button') && getSelection()?.isCollapsed !== false) this.input.focus();
+    });
     this.form.addEventListener('submit', (event) => {
       event.preventDefault();
       const line = this.input.value;
       this.input.value = '';
       this.exec(line);
+      this._renderSuggestions();
+      this._renderStatus();
     });
     this._toggleHandler = (event) => this._onGlobalKey(event);
     document.addEventListener('keydown', this._toggleHandler, true);
@@ -43,16 +53,20 @@ export class Admin {
     this.write('Developer console ready. Type /help or help for commands.', 'system');
   }
 
-  register(name, help, run) {
+  /**
+   * `needs` names the permission when it differs from the command itself (promote needs "role").
+   * `remote` is what runs here when another party member aims the command at this player.
+   */
+  register(name, help, run, { group = 'Commands', complete = null, needs = name, remote = null } = {}) {
     const key = String(name).trim().toLowerCase();
     if (!key || typeof run !== 'function') throw new TypeError('Command requires a name and run function');
-    this.commands[key] = { help: String(help), run };
+    this.commands[key] = { help: String(help), run, group, complete, needs, remote };
     return this;
   }
 
   _registerBuiltins() {
     if (this.game.isLegacyGame) {
-      this._registerLegacyBuiltins();
+      registerHotelCommands(this);
       return;
     }
     this.register('help', 'list available commands', () =>
@@ -131,119 +145,40 @@ export class Admin {
     });
   }
 
-  _registerLegacyBuiltins() {
-    this.register('help', 'list available commands', () =>
-      Object.entries(this.commands).map(([name, command]) => `${name.padEnd(12)} ${command.help}`).join('\n'));
-    this.register('rooms', 'list the 100 generated hotel rooms', () => {
-      const plans = Array.from({ length: 100 }, (_, index) =>
-        this.game.legacyRoomPlan(index + 1));
-      return plans.map((room) => `${String(room.roomNum).padStart(3, '0')}  ${room.roomType.padEnd(10)} ${room.subtitle}`).join('\n');
-    });
-    this.register('tp', 'tp <roomId>  teleport to a room (001–100)', (args) => {
-      const roomNum = this._roomIndex(args[0]);
-      if (roomNum < 0) return 'Room not found. Use rooms to list generated rooms.';
-      if (!this.game.isAlive) return 'Start a run before teleporting.';
-      this.game.warpToRoom(roomNum);
-      return `Teleported to Room ${String(roomNum).padStart(3, '0')}.`;
-    });
-    this.register('spawn', 'spawn <chaser|rush|ambush> [room]', (args) => {
-      const type = String(args[0] ?? '').toLowerCase();
-      if (!['chaser', 'rush', 'ambush'].includes(type)) return 'Usage: spawn <chaser|rush|ambush> [room]';
-      if (args[1]) {
-        const roomNum = this._roomIndex(args[1]);
-        if (roomNum < 0) return 'Room not found. Use rooms to list generated rooms.';
-        if (!this.game.isAlive) return 'Start a run before changing rooms.';
-        if (roomNum !== this.game.currentRoomNum) this.game.warpToRoom(roomNum);
-      }
-      if (!this.game.isAlive || !this.game.currentRoomData) return 'Start a run before spawning an encounter.';
-      if (type === 'rush') this.game.spawnRushOrAmbush(false);
-      else if (type === 'ambush') this.game.spawnRushOrAmbush(true);
-      else this.game.spawnSeekChase(this.game.currentRoomData);
-      const entity = type === 'rush' || type === 'ambush' ? this.game.rushEntity : this.game.seekEntity;
-      return entity ? `Spawned ${type}: ${entity.id}` : `Could not spawn ${type}; an encounter may already be active.`;
-    });
-    this.register('kill', 'kill <entityId|entityType|all>', (args) => {
-      if (!args[0]) return 'Usage: kill <entityId|entityType|all>';
-      return this.game.removeLegacyEntity(args[0]);
-    });
-    this.register('noclip', 'toggle room boundary collision', () => {
-      this.game.noclip = !this.game.noclip;
-      return `noclip ${this.game.noclip ? 'enabled' : 'disabled'}`;
-    });
-    this.register('god', 'toggle player invulnerability', () => {
-      this.game.godmode = !this.game.godmode;
-      return `godmode ${this.game.godmode ? 'enabled' : 'disabled'}`;
-    });
-    this.register('timescale', 'timescale <n>  set simulation speed (0 to 4)', (args) => {
-      const value = Number(args[0]);
-      if (!Number.isFinite(value) || value < 0 || value > 4) return 'Timescale must be between 0 and 4.';
-      this.game.timeScale = value;
-      return `timescale ${value}`;
-    });
-    this.register('stats', 'toggle FPS and draw-call statistics', () => {
-      this.game.statsElement.hidden = !this.game.statsElement.hidden;
-      return `stats ${this.game.statsElement.hidden ? 'disabled' : 'enabled'}`;
-    });
-    this.register('heal', 'heal [amount]  restore vitality', (args) => {
-      const amount = args[0] === undefined ? 100 : Number(args[0]);
-      if (!Number.isFinite(amount) || amount < 0) return 'Usage: heal [amount]';
-      this.game.hp = Math.min(100, this.game.hp + amount);
-      this.game.updateHUD();
-      return `Vitality: ${Math.ceil(this.game.hp)} / 100`;
-    });
-    this.register('damage', 'damage <amount>  test damage and death effects', (args) => {
-      const amount = Number(args[0]);
-      if (!Number.isFinite(amount) || amount < 0) return 'Usage: damage <amount>';
-      this.game.damagePlayer(amount, 'Admin', 'Administrative damage test.');
-      return `Applied ${amount} damage.`;
-    });
-    this.register('gold', 'gold [amount]  add or set gold', (args) => {
-      const amount = Number(args[0]);
-      if (!Number.isFinite(amount)) return `Gold: ${this.game.gold}`;
-      this.game.gold = Math.max(0, Math.floor(amount));
-      this.game.updateHUD();
-      return `Gold: ${this.game.gold}`;
-    });
-    this.register('where', 'show current room and player coordinates', () => {
-      const p = this.game.playerPos;
-      return `Room ${String(this.game.currentRoomNum).padStart(3, '0')} · ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}`;
-    });
-    this.register('inventory', 'list current inventory', () =>
-      this.game.inventory.length
-        ? this.game.inventory.map((item, index) => `${index + 1}. ${item.name} (${item.charges ?? 0})`).join('\n')
-        : 'Inventory is empty.');
-    this.register('give', 'give <lighter|flashlight|vitamins|lockpick|crucifix>', (args) => {
-      const id = String(args[0] ?? '').toLowerCase();
-      const items = {
-        lighter: ['Lighter', '🔥', 100], flashlight: ['Flashlight', '🔦', 100],
-        vitamins: ['Vitamins', '💊', 3], lockpick: ['Lockpick', '🗝️', 3], crucifix: ['Crucifix', '✝️', 1],
-      };
-      const item = items[id];
-      if (!item) return 'Usage: give <lighter|flashlight|vitamins|lockpick|crucifix>';
-      this.game.addItem({ id, name: item[0], icon: item[1], charges: item[2], maxCharges: item[2] });
-      return `Added ${item[0]}.`;
-    });
-    this.register('revive', 'revive the player and clear death state', () => {
-      this.game.revivePlayer();
-      return 'Player revived.';
-    });
-    this.register('restart', 'restart the current run from Reception', () => {
-      this.game.startNewRun();
-      return 'Run restarted at Reception.';
-    });
-    this.register('close', 'close the developer console', () => {
-      queueMicrotask(() => this.close());
-      return 'Closing developer console.';
-    });
-    this.register('terminal', 'close the developer console', () => {
-      queueMicrotask(() => this.close());
-      return 'Closing developer console.';
-    });
+  /** What the signed-in account may run. Only the login and the role the server sent count, never a nickname. */
+  _permissions() {
+    const session = this.game.ownerSession;
+    if (this.game.isLegacyGame) return commandsFor(session?.username, session?.role);
+    return new Set(isAdminUsername(session?.username) ? Object.values(this.commands).map(({ needs }) => needs) : []);
   }
 
-  _isOwner() {
-    const username = this.game.ownerSession?.username;
-    return isAdminUsername(username);
+  hasAccess() {
+    return this._permissions().size > 0;
+  }
+
+  can(name) {
+    return Object.hasOwn(this.commands, name) && this._permissions().has(this.commands[name].needs);
+  }
+
+  /** Names of the commands this account may run. */
+  available() {
+    const allowed = this._permissions();
+    return Object.keys(this.commands).filter((name) => allowed.has(this.commands[name].needs));
+  }
+
+  /** Aims a command at one party member, or at every other one when `player` is undefined. */
+  sendTo(player, command, args) {
+    return this.game.multiplayer.party?.send({ type: 'admin', command, args: args.map(String) }, player) === true;
+  }
+
+  /** Another party member aimed a command here. The server has already checked that their role allows it. */
+  receive(from, { command, args }) {
+    const known = typeof command === 'string' && Object.hasOwn(this.commands, command) ? this.commands[command] : null;
+    if (!known?.remote || !Array.isArray(args)) return;
+    const result = known.remote(args.map(String));
+    if (['god', 'noclip', 'speed'].includes(command)) this.game.effectsFrom?.set(command, from); // it ends when they go
+    if (result) this.game.showBanner(`${from} used ${command}: ${result}`);
+    this._renderStatus();
   }
 
   _readHistory() {
@@ -277,6 +212,13 @@ export class Admin {
     let commandLine = String(line ?? '').trim();
     if (commandLine.startsWith('/')) commandLine = commandLine.slice(1).trim();
     if (!commandLine) return '';
+    // The keyboard shortcut already checks this, but commands can also be reached by calling exec() directly,
+    // so the check lives here too. Display names never count; only the signed-in account does.
+    if (!this.hasAccess()) {
+      const refusal = this.game.ownerSession ? 'This account has no Admin commands. The owner can give it a role.' : 'Sign in first to use Admin commands.';
+      this.write(refusal, 'error');
+      return refusal;
+    }
     this.write(`> ${commandLine}`, 'command');
     if (this.history.at(-1) !== commandLine) {
       this.history.push(commandLine);
@@ -287,10 +229,16 @@ export class Admin {
 
     const [name, ...args] = commandLine.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
     const cleanArgs = args.map((arg) => arg.replace(/^("|')|("|')$/g, ''));
-    const command = this.commands[name.toLowerCase()];
+    const command = Object.hasOwn(this.commands, name.toLowerCase()) ? this.commands[name.toLowerCase()] : null;
     if (!command) {
-      this.write(`Unknown command: ${name}. Type help for a list.`, 'error');
-      return '';
+      const unknown = `Unknown command: ${name}. Type help for a list.`;
+      this.write(unknown, 'error');
+      return unknown;
+    }
+    if (!this.can(name.toLowerCase())) {
+      const refusal = `Your role cannot use ${name}. Type help for your commands.`;
+      this.write(refusal, 'error');
+      return refusal;
     }
     try {
       const result = command.run(cleanArgs);
@@ -299,16 +247,11 @@ export class Admin {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.write(message, 'error');
-      return '';
+      return message;
     }
   }
 
   _roomIndex(id) {
-    if (this.game.isLegacyGame) {
-      const text = String(id ?? '').trim().toLowerCase();
-      const number = Number(text.replace(/^(room|door)\s*0*/, ''));
-      return Number.isInteger(number) && number >= 1 && number <= 100 ? number : -1;
-    }
     const rooms = this.game.run?.rooms ?? [];
     if (!rooms.length || !id) return -1;
     const text = String(id).trim().toLowerCase();
@@ -348,41 +291,58 @@ export class Admin {
 
   _onGlobalKey(event) {
     if (!this.enabled) return;
-    const editing = event.target?.closest?.('input, textarea, [contenteditable="true"]');
+    const editing = event.target?.closest?.('textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"])');
     if (editing && !(this.opened && editing === this.input)) return;
-    const shortcut = event.code === 'Backquote' || (event.code === 'Slash' && !this.opened) || (event.code === 'KeyA' && event.ctrlKey && event.shiftKey);
+    // Match the typed character as well as the US key position: "/" sits elsewhere on many keyboard layouts.
+    const slash = event.code === 'Slash' || event.key === '/';
+    const shortcut = event.code === 'Backquote' || event.key === '`' || (slash && !this.opened) || (event.code === 'KeyA' && event.ctrlKey && event.shiftKey);
     if (event.type === 'keydown' && shortcut && !event.repeat) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!this._isOwner()) {
-        this.game.showBanner?.('The Admin terminal is restricted to owner accounts.');
-        return;
-      }
-      this.toggle();
+      if (!this.hasAccess()) this._refuse();
+      else this.toggle();
       return;
     }
-    if (this.opened && !this._isOwner()) {
+    if (this.opened && !this.hasAccess()) {
       this.close();
       return;
     }
     if (this.opened) this._trap(event);
   }
 
+  /** Says why the terminal will not open. The game's own banner is hidden behind the title, Options and death screens. */
+  _refuse() {
+    if (!this.notice) {
+      this.notice = document.createElement('p');
+      this.notice.className = 'admin-notice';
+      this.notice.setAttribute('role', 'status');
+      document.body.append(this.notice);
+    }
+    this.notice.textContent = this.game.ownerSession
+      ? 'This account has no Admin commands. The owner can give it a role.'
+      : 'Sign in to use the Admin terminal: Account on the title screen, or Options during a solo run.';
+    this.notice.hidden = false;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => { this.notice.hidden = true; }, 5000);
+  }
+
   _trap(event) {
     event.stopImmediatePropagation();
     if (event.type !== 'keydown') return;
-    if (event.code === 'Escape') {
+    const modifier = event.ctrlKey || event.metaKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(event.key);
+    if (!modifier && document.activeElement !== this.input) this.input.focus();
+    if (event.key === 'Escape') {
       event.preventDefault();
       this.close();
-    } else if (event.code === 'Tab') {
+    } else if (event.key === 'Tab') {
       event.preventDefault();
       this._complete();
-    } else if (event.code === 'ArrowUp') {
+    } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       this.historyIndex = Math.max(0, this.historyIndex - 1);
       this.input.value = this.history[this.historyIndex] ?? '';
       this.input.setSelectionRange(this.input.value.length, this.input.value.length);
-    } else if (event.code === 'ArrowDown') {
+    } else if (event.key === 'ArrowDown') {
       event.preventDefault();
       this.historyIndex = Math.min(this.history.length, this.historyIndex + 1);
       this.input.value = this.history[this.historyIndex] ?? '';
@@ -390,30 +350,86 @@ export class Admin {
     }
   }
 
-  _complete() {
-    const tokens = this.input.value.split(/\s+/);
-    const prefix = tokens.at(-1).toLowerCase().replace(/^\//, '');
-    let candidates = [];
-    if (tokens.length === 1) {
-      candidates = Object.keys(this.commands).filter((name) => name.startsWith(prefix));
-    } else if ((tokens[0].toLowerCase() === 'tp' && tokens.length >= 2) || (tokens[0].toLowerCase() === 'spawn' && tokens.length >= 3)) {
-      const rooms = this.game.isLegacyGame
-        ? Array.from({ length: 100 }, (_, index) => String(index + 1).padStart(3, '0'))
-        : (this.game.run?.rooms ?? []).map((room, index) => String(index + 1).padStart(3, '0'));
-      candidates = rooms.filter((id) => id.startsWith(prefix));
+  /** Candidates for the word being typed, plus the words before it. */
+  _candidates() {
+    const tokens = this.input.value.replace(/^\s*\//, '').trimStart().split(/\s+/);
+    const prefix = tokens.at(-1).toLowerCase();
+    let pool = [];
+    if (tokens.length === 1) pool = this.available();
+    else if (this.can(tokens[0].toLowerCase())) {
+      pool = this.commands[tokens[0].toLowerCase()].complete?.(tokens.length - 2) ?? [];
     }
-    if (candidates.length === 1) {
-      tokens[tokens.length - 1] = candidates[0];
-      this.input.value = tokens.join(' ') + (tokens.length === 1 ? ' ' : ' ');
-    } else if (candidates.length > 1) {
-      this.write(candidates.join('  '), 'system');
-    }
+    return { tokens, matches: pool.filter((item) => item.toLowerCase().startsWith(prefix)) };
   }
 
+  _complete() {
+    const { tokens, matches } = this._candidates();
+    if (!matches.length) return;
+    // Fill in as much as every match agrees on, then add a space once only one is left.
+    let shared = matches[0];
+    for (const match of matches) while (!match.startsWith(shared)) shared = shared.slice(0, -1);
+    tokens[tokens.length - 1] = matches.length === 1 ? `${matches[0]} ` : shared;
+    this.input.value = tokens.join(' ');
+    this._renderSuggestions();
+  }
+
+  _renderSuggestions() {
+    if (!this.suggestions) return;
+    const { tokens, matches } = this._candidates();
+    const typed = this.input.value.trim();
+    if (!typed) {
+      this.suggestions.replaceChildren(document.createTextNode('Tab completes · ↑ ↓ history · Esc closes · try "tp library" or "help"'));
+      return;
+    }
+    const isCommand = tokens.length === 1;
+    const shown = matches.filter((match) => match !== tokens.at(-1).toLowerCase() || isCommand).slice(0, 6);
+    if (!shown.length) {
+      const known = Object.hasOwn(this.commands, tokens[0].toLowerCase());
+      this.suggestions.textContent = known ? this.commands[tokens[0].toLowerCase()].help : 'No matching command.';
+      return;
+    }
+    // Suggestions only fill in the input. Nothing runs until the owner presses Enter.
+    this.suggestions.replaceChildren(...shown.map((match) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'admin__chip';
+      chip.textContent = match;
+      if (isCommand) chip.title = this.commands[match].help;
+      chip.addEventListener('click', () => {
+        this.input.value = `${[...tokens.slice(0, -1), match].join(' ')} `;
+        this.input.focus();
+        this._renderSuggestions();
+      });
+      return chip;
+    }));
+  }
+
+  _renderStatus() {
+    if (!this.status) return;
+    const { game } = this;
+    const cells = game.currentRoomData
+      ? [
+        ['Room', game.doorNo?.(game.currentRoomNum) ?? String(game.currentRoomNum).padStart(3, '0')],
+        ['Type', game.currentRoomData.roomType],
+        ['Vitality', game.isAlive ? Math.ceil(game.hp) : 'dead'],
+        ['Stamina', Math.round(game.stamina)],
+        ['Entity', activeEntities(game).map(({ type }) => type).join(', ') || 'clear'],
+      ] : [['Room', 'no run']];
+    if (game.godmode) cells.push(['God', 'on']);
+    if (game.noclip) cells.push(['Noclip', 'on']);
+    if (game.timeScale !== 1) cells.push(['Speed', `${game.timeScale}x`]);
+    this.status.replaceChildren(...cells.map(([label, value]) => {
+      const cell = document.createElement('span');
+      const strong = document.createElement('b');
+      strong.textContent = value;
+      cell.append(`${label} `, strong);
+      return cell;
+    }));
+  }
   open() {
     if (this.opened) return;
-    if (!this._isOwner()) {
-      this.game.showBanner?.('The Admin terminal is restricted to owner accounts.');
+    if (!this.hasAccess()) {
+      this._refuse();
       return;
     }
     this.opened = true;
@@ -421,7 +437,6 @@ export class Admin {
     if (movement) Object.assign(movement, { forward: false, back: false, backward: false, left: false, right: false });
     if (this.game.isLegacyGame) {
       this.game.isSprinting = false;
-      this.game.isCrouching = false;
     }
     if (this.game.input) {
       this.game.input.sprint = false;
@@ -429,12 +444,17 @@ export class Admin {
     }
     this.root.hidden = false;
     if (document.pointerLockElement) document.exitPointerLock();
+    this._renderStatus();
+    this._renderSuggestions();
+    clearInterval(this.statusTimer);
+    this.statusTimer = setInterval(() => this._renderStatus(), 250);
     this.input.focus();
   }
 
   close() {
     if (!this.opened) return;
     this.opened = false;
+    clearInterval(this.statusTimer);
     this.root.hidden = true;
     const movement = this.game.isLegacyGame ? this.game.moveState : this.game.input?.keys;
     if (movement) Object.assign(movement, { forward: false, back: false, backward: false, left: false, right: false });
@@ -447,7 +467,7 @@ export class Admin {
     }
     this.input.blur();
     if (this.game.state === 'playing') this.game.requestLock?.();
-    else if (this.game.isLegacyGame && this.game.isAlive) {
+    else if (this.game.isLegacyGame && this.game.isAlive && !document.querySelector('#options-modal:not(.hidden), .desk-screen:not([hidden])')) {
       try {
         const lockRequest = this.game.canvas.requestPointerLock?.();
         lockRequest?.catch?.(() => {});
@@ -466,6 +486,7 @@ export class Admin {
     document.removeEventListener('keydown', this._toggleHandler, true);
     document.removeEventListener('keyup', this._toggleHandler, true);
     this.root.remove();
+    this.notice?.remove();
     this.opened = false;
   }
 }

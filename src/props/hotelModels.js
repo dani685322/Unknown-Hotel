@@ -1,0 +1,131 @@
+// Furniture and whole rooms modelled in Blender (see blender/furniture_*.py, library.py, courtyard.py and exit_room.py).
+// Everything is loaded once on the title screen. Every copy shares geometry and materials with the original.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { addSky } from '../graphics/weather.js';
+import { patiently } from './patiently.js';
+
+const FILES = {
+  wood: new URL('../assets/rooms/furniture-wood.glb', import.meta.url).href,
+  decor: new URL('../assets/rooms/furniture-decor.glb', import.meta.url).href,
+  live: new URL('../assets/rooms/furniture-live.glb', import.meta.url).href, // opens and holds things, and replaces its older namesakes
+  arrival: new URL('../assets/rooms/arrival.glb', import.meta.url).href, // the lift you come in
+  items: new URL('../assets/rooms/items.glb', import.meta.url).href, // hands, and the pieces of the puzzles
+  library: new URL('../assets/rooms/library.glb', import.meta.url).href,
+  courtyard: new URL('../assets/rooms/courtyard.glb', import.meta.url).href,
+  exit: new URL('../assets/rooms/exit.glb', import.meta.url).href,
+  seek: new URL('../assets/rooms/seek.glb', import.meta.url).href,
+  hall: new URL('../assets/rooms/hall.glb', import.meta.url).href,
+  lobby: new URL('../assets/rooms/lobby.glb', import.meta.url).href,
+  dining: new URL('../assets/rooms/dining.glb', import.meta.url).href,
+  kitchen: new URL('../assets/rooms/kitchen.glb', import.meta.url).href,
+  hats: new URL('../assets/creatures/hats.glb', import.meta.url).href,
+  dawn: new URL('../assets/rooms/dawn.glb', import.meta.url).href,
+  parts: new URL('../assets/rooms/parts.glb', import.meta.url).href,
+  service: new URL('../assets/rooms/service.glb', import.meta.url).href,
+  lostproperty: new URL('../assets/rooms/lostproperty.glb', import.meta.url).href,
+  longhall: new URL('../assets/rooms/longhall.glb', import.meta.url).href,
+  bedrooms: new URL('../assets/rooms/bedrooms.glb', import.meta.url).href,
+  laundry: new URL('../assets/rooms/laundry.glb', import.meta.url).href,
+  bath: new URL('../assets/rooms/bath.glb', import.meta.url).href,
+  ballroom: new URL('../assets/rooms/ballroom.glb', import.meta.url).href,
+  theatre: new URL('../assets/rooms/theatre.glb', import.meta.url).href,
+  glasshouse: new URL('../assets/rooms/glasshouse.glb', import.meta.url).href,
+};
+/** The second floor. Loaded when somebody wants to go down there, so the hotel starts as fast as before. */
+const CELLAR_FILES = {
+  vault: new URL('../assets/rooms/vault.glb', import.meta.url).href,
+  works: new URL('../assets/rooms/works.glb', import.meta.url).href,
+  mine: new URL('../assets/rooms/mine.glb', import.meta.url).href,
+  lowerlobby: new URL('../assets/rooms/lowerlobby.glb', import.meta.url).href,
+  winehall: new URL('../assets/rooms/winehall.glb', import.meta.url).href,
+  cistern: new URL('../assets/rooms/cistern.glb', import.meta.url).href,
+  icehouse: new URL('../assets/rooms/icehouse.glb', import.meta.url).href,
+  cavern: new URL('../assets/rooms/cavern.glb', import.meta.url).href,
+  workshop: new URL('../assets/rooms/workshop.glb', import.meta.url).href,
+  lake: new URL('../assets/rooms/lake.glb', import.meta.url).href,
+  railway: new URL('../assets/rooms/railway.glb', import.meta.url).href,
+  boilerhouse: new URL('../assets/rooms/boilerhouse.glb', import.meta.url).href,
+  winder: new URL('../assets/rooms/winder.glb', import.meta.url).href,
+};
+const SETS = [...Object.keys(CELLAR_FILES), 'library', 'courtyard', 'exit', 'seek', 'hall', 'lobby', 'bath', 'ballroom', 'theatre', 'dining', 'kitchen', 'lostproperty', 'dawn', 'hats', 'longhall', 'bedrooms', 'laundry', 'glasshouse', 'parts', 'service']; // these keep their own names apart, as "exit:lift"
+const pieces = new Map();
+const loading = new Map(); // floor → promise
+const arrived = new Set(); // files
+
+/**
+ * Loads every piece of a floor once. A file that fails to load only means the simpler built-in props are used.
+ * Tells whether everything has arrived; if not, the next call asks again for what is missing.
+ */
+export function loadHotelModels(level = 1) {
+  const files = Object.entries(level === 2 ? CELLAR_FILES : FILES);
+  if (!loading.has(level)) loading.set(level, Promise.all(files.filter(([file]) => !arrived.has(file)).map(async ([file, url]) => {
+    try {
+      const { scene } = await patiently(() => new GLTFLoader().loadAsync(url));
+      scene.updateMatrixWorld(true);
+      scene.traverse((part) => {
+        if (!part.isMesh) return;
+        const glows = part.material.name.startsWith('glow');
+        part.castShadow = !glows;
+        part.receiveShadow = !glows;
+        part.geometry.userData.shared = true;
+        part.material.userData.shared = true;
+        if (glows) part.material.emissiveIntensity = 2.2;
+        if (/^glow-(moon|sky|night)/.test(part.material.name)) addSky(part.material);
+      });
+      [...scene.children].forEach((piece) => {
+        const name = SETS.includes(file) ? `${file}:${piece.name}` : piece.name;
+        if (file === 'live' || !pieces.get(name)?.userData.opens) pieces.set(name, piece);
+        if (file === 'live') piece.userData.opens = true;
+      });
+      arrived.add(file);
+    } catch (error) {
+      console.error(`The ${file} models could not be loaded:`, error);
+    }
+  })).then(() => {
+    const complete = files.every(([file]) => arrived.has(file));
+    if (!complete) loading.delete(level);
+    return complete;
+  }));
+  return loading.get(level);
+}
+
+/** A new copy of a piece, or null when it is not there (then the caller builds the simple version). */
+export const copyPiece = (name) => pieces.get(name)?.clone(true) ?? null;
+const setPieces = (file) => [...pieces.keys()].filter((name) => name.startsWith(`${file}:`));
+export const hasSetPieces = (file) => setPieces(file).length > 0;
+
+const spot = new THREE.Matrix4();
+const place = new THREE.Vector3();
+const turn = new THREE.Quaternion();
+const size = new THREE.Vector3(1, 1, 1);
+const up = new THREE.Vector3(0, 1, 0);
+
+/** Draws many copies of a room's pieces at once. `placements` is [{ piece, x, y, z, rotY, sx, sz }] in room coordinates; sx and sz stretch a piece. */
+export function placeSetPieces(file, placements) {
+  const group = new THREE.Group();
+  const byPiece = new Map();
+  placements.forEach((at) => byPiece.set(at.piece, [...(byPiece.get(at.piece) ?? []), at]));
+  byPiece.forEach((spots, name) => {
+    pieces.get(`${file}:${name}`)?.traverse((part) => {
+      if (!part.isMesh) return;
+      const copies = new THREE.InstancedMesh(part.geometry, part.material, spots.length);
+      spots.forEach(({ x, y = 0, z, rotY = 0, sx = 1, sz = 1 }, i) => {
+        spot.compose(place.set(x, y, z), turn.setFromAxisAngle(up, rotY), size.set(sx, 1, sz));
+        copies.setMatrixAt(i, spot.multiply(part.matrixWorld));
+      });
+      copies.castShadow = part.castShadow;
+      copies.receiveShadow = part.receiveShadow;
+      copies.frustumCulled = false; // three.js r128 would judge all copies by the place of the first one
+      group.add(copies);
+    });
+  });
+  return group;
+}
+
+/** One of everything for the warm-up on the title screen, so no piece has to be prepared during a run. `sets` names the scenes, or all that are there. */
+export const CELLAR_SETS = Object.keys(CELLAR_FILES);
+export const hotelModelSamples = (sets = null) => [
+  ...[...pieces].filter(([name]) => !sets || sets.includes(name.split(':')[0])).map(([, piece]) => piece.clone(true)),
+  ...(sets ?? SETS).map((file) => placeSetPieces(file, setPieces(file).map((name) => ({ piece: name.slice(file.length + 1), x: 0, z: 0 })))),
+];

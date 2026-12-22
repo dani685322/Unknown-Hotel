@@ -4,18 +4,20 @@ A procedural horror-survival game and creator platform built with Three.js and a
 
 ## Features
 
-- Procedurally generated 100-door runs with reproducible shared seeds.
-- Public and private multiplayer parties with party codes.
-- Party leader, bots, member moderation, difficulty selection, and live chat.
-- Five difficulties: Easy, Normal, Hard, Extreme, and Hell.
-- Shared movement, room progression, and party start synchronization.
-- Rush and Ambush encounters with hide warnings and spectator mode.
-- Owner-only Admin terminal with runtime commands.
-- Lockers, crouching, sprinting, loot, medkits, lamps, doors, and hiding spots.
-- Roblox-inspired original discovery launcher that opens every game in the current app tab.
-- Owner-approved Creator Studio scene submissions with no executable uploads.
-- Persistent game listings, verified visits, friends, moderated game chat, and original cosmetics.
-- Local and server-backed Creator Studio autosaves, plus resumable hotel runs with visible autosave status.
+- Two floors: **the Hotel**, Doors 1 to 100, and under it **the Cellars**, Doors 101 to 200, with rooms, lamps, sounds and residents of their own.
+- One hundred doors on each floor in one building, laid out from a seed and built completely at the start of a run, so no door has anything to load.
+- Hallways in five coloured wings and nine shapes: corridors, arches, screens, colonnades, sitting rooms with a fire, service corridors behind the scenes, alcoves and galleries. Between them lie the big rooms: dining hall, kitchen, winter garden, laundry and connecting rooms, besides the library, Seek's hall, the courtyard, the Long Corridor, the Lost Property shop and the power house. Every one is modelled in Blender.
+- Seventeen residents, each with its own way to survive it (see **Who lives here**).
+- Puzzles: keys in drawers, a padlock with five wheels, iron gates with levers, fuses and a main switch, niches behind pictures.
+- Closets to climb into, drawers to search, held things, and hands that reach for what you use.
+- Public and private parties of up to four, with codes, difficulty, live chat, gestures, and helping up whoever has fallen.
+- Five difficulties, Easy to Hell, and nine house rules that make a run harder or kinder, for more or less gold.
+- Hats and coats for your guest, seen by your friends.
+- A guest register with a painted portrait of everybody you have met, and badges.
+- Admin terminal and chat commands, with roles the owner can give to other players.
+- All sounds and music are made while you play; there is not one sound file.
+- Original discovery launcher that opens every game in the current app tab, and a Creator Studio with owner-approved scenes and no executable uploads.
+- Autosave for solo runs, with Resume on the title screen.
 
 ## Setup Details
 Create a clean, ready-to-publish README.md so players can immediately understand what the game is and start playing right away. Format with clear Markdown headings and code blocks, avoid unnecessary placeholders, and include two easy launch options:
@@ -39,39 +41,76 @@ Open the local URL printed in the terminal in a web browser
 
 | Key | Action |
 | --- | ------ |
-| `W` `A` `S` `D` | Move |
-| Mouse | Look and aim |
-| `L Shift` | Sprint |
-| `L Ctrl` | Crouch |
-| `E` | Interact, enter a locker, or leave a locker |
-| `Q` | Use the selected item |
-| `F` | Toggle the lamp |
-| `T` or `Enter` | Open party chat |
-| `Escape` | Close party chat or Admin |
-| `Space` | Drop item |
-| `/` | Open the owner Admin terminal (If Admin) |
+| `W` `A` `S` `D` | Move. Unlocked doors open when you walk into them |
+| Mouse | Look |
+| `Shift` | Run |
+| `C` | Crouch (press again to stand) |
+| `E` | Use: doors, drawers, wardrobes, books, levers, the padlock, and helping a fallen teammate |
+| `Q` | Use the item in your hand |
+| `F` | Light on or off |
+| `1` to `6` | Choose an item |
+| `G` | Gestures, then a number. In the chat: `/e dance` |
+| `T` | Party chat |
+| `O` | Options (pauses a solo run) |
+| `/` | Admin terminal (with a role that has commands) |
+| `X` | Give up while you lie on the floor |
 
-The virtual joystick and on-screen crouch, item, and interact buttons have been removed. Movement and actions require a keyboard; touch gestures can still rotate the camera.
+At the padlock, type the digits or use the arrow keys; `E` steps back. Any key skips the ride in the lift at the start. Playing needs a keyboard; touch gestures can still turn the camera.
+
+## Play on a Chromebook or another device
+
+The game runs on your PC, and other devices on the same Wi-Fi open it in Chrome:
+
+1. On the PC, run `npm run dev` and keep it open. It prints a **Network** address, for example `http://192.168.68.68:5173`.
+2. Let the game through the Windows firewall once. In PowerShell opened **as administrator**:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Unknown Halls game" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow -Profile Private -RemoteAddress LocalSubnet
+   ```
+
+3. On the Chromebook, open that address with `/?play=1` at the end, and sign in with an account of its own.
+
+The first time, the game picks lighter graphics on Chromebooks and other modest machines; the lightest preset is **Lowest**. If it still runs slowly it turns them down by itself; **Options** has a switch for that, and choosing a preset yourself keeps your choice.
 
 ## Multiplayer
 
-1. Start the backend and browser app.
-2. Create an account or log in.
-3. Connect to the lobby.
-4. Create a public or private party.
-5. Share a private party code or use a public party's Join button.
-6. Add bots or wait for party members.
-7. The party leader starts the hotel.
+1. Press **Play with friends** on the title screen and log in or sign up.
+2. Open a party: give it a name, choose a difficulty, and decide whether it appears in the list.
+3. Tell your friends the code on the brass plate, or let them pick the party from the list.
+4. The leader chooses the floor, the difficulty and the house rules, and with two guests or more (a hotel buddy counts) presses **Enter the hotel**.
 
-Public parties and private party codes both support up to four human or bot slots.
+Everyone walks through the same hotel. Books, fuses, levers and doors count for the whole party; what lies in the drawers is there for each of you. Whoever loses all health lies on the floor for up to 28 seconds, less each time: stand beside them, press `E` and keep still to help them up.
 
-## Rush and Ambush
+## Who lives here
 
-- **Rush:** Red entity that starts at a distance and runs toward visible players.
-- **Ambush:** Green entity that stalks or retreats based on the player's lamp and hiding state.
-- When an entity arrives, the lights flicker three times.
-- Players have five seconds to enter a locker or crouch.
-- A player who fails to hide enters spectator mode and can follow another player.
+| Name | From door | How to survive |
+| --- | --- | --- |
+| Rush | 4 | The lamps flicker: climb into a wardrobe until it has passed |
+| Ambush | 12 | The same, but it turns round up to three times. Stay hidden |
+| Screech | dark rooms | "Psst!" Turn round and look at it |
+| Eyes | 5 | Look at the floor while you pass |
+| Gloam | 8 | Keep your light burning, or hide |
+| Dupe | 4 | It copies doors. The next door has the next number |
+| Hide | wardrobes | Do not stay longer than you must. It waits while something hunts you |
+| Timothy | drawers | He bites a little. It is his drawer |
+| The Porter | 14 | Keep walking while his wheels squeak. Do not hide |
+| The Concierge | the Long Corridor | Walk away from his blue light. When the bell rings twice, turn round |
+| Linen | 22 | Put your light out until she has crawled past |
+| The Sitter | 30 | Keep your eyes on her and walk backwards |
+| Seek | 35 | Run, and follow the pale blue lamps |
+| The Figure | 50 and 100 | It is blind. Crouch, and hide when it comes near |
+
+In the Cellars you also meet:
+
+| Name | From door | How to survive |
+| --- | --- | --- |
+| Clatter | 104 | Iron rattles far away: climb into a wardrobe until it has passed |
+| The Drip | 104 | Water falls from it. Walk round it, stop when it twitches, and if it gets you press `E` again and again |
+| The Stoker | 150 and 200 | He is blind. Crouch, and hide when he comes near |
+
+### The way down
+
+Choose the floor on the title screen under **House rules**, or at the party desk. Whoever has escaped from the hotel finds a button **Down to the Cellars** on the last page.
 
 ## Getting Started
 
@@ -122,13 +161,12 @@ To stop the servers, press `Ctrl+C` in the terminal running `dev:all`. Restart w
 
 ### 4. Start a multiplayer party
 
-1. Open the game and select **Multiplayer Beta**.
+1. Open the game and select **Play with friends**.
 2. Sign up for a new account or log in.
-3. Press **Connect** if the lobby is not already connected.
-4. Create a party with a name, public/private visibility, and difficulty.
-5. Share the party code for a private party. Public parties can be joined from **Public Parties**.
-6. The leader can add bots or wait for one to three players.
-7. Press **Start Hotel** when at least two human or bot slots are present.
+3. Open a party with a name and a difficulty.
+4. Share the code, or let friends pick the party from the list.
+5. The leader can call a hotel buddy or wait for one to three players.
+6. Press **Enter the hotel** when at least two are there.
 
 Refresh both browser tabs after restarting the backend or applying source changes.
 
@@ -163,26 +201,80 @@ node --check server/index.js
 git diff --check
 ```
 
+## Creatures
+
+Everything you see is modelled and animated in Blender by the scripts in `blender/`: `hotel_kit.py` holds the shared tools, `moves.py` the first animations, and every newer creature and room has a script of its own. To rebuild one after changing it:
+
+```powershell
+blender --background --factory-startup --python blender/figure.py
+```
+
+This writes the `.glb` for the game, a scene to open in Blender, and preview pictures. Finished scenes for looking around are on the Desktop in **Unknown Hotel Monsters** and **Unknown Hotel Map**; press `Space` there to play the animations.
+
+| In the game | Script and model |
+| --- | --- |
+| Rush, Ambush, Screech | `rosace`, `girandole`, `latchling` |
+| Eyes, Figure, Seek | `eyes`, `figure`, `latchkey` |
+| The Porter, Linen, The Sitter, The Concierge | `porter`, `linen`, `sitter`, `concierge` |
+| Mister Lost, small frights, hats | `keeper`, `frights`, `hats` |
+| Timothy, Dupe, Hide, Gloam | `small_ones` |
+| Clatter, The Drip, The Stoker | `clatter`, `drip`, `stoker` |
+| Players and their gestures | `explorer`, `explorer_gestures` |
+| Rooms | `library`, `seek_hall`, `courtyard`, `exit_room`, `dining_room`, `kitchen_room`, `glasshouse_room`, `laundry_room`, `bedrooms_room`, `lostproperty_room`, `longhall_room`, `dawn_room`, `arrival` |
+| The Cellars | `vault_kit`, `works_kit`, `mine_kit`, `winehall_room`, `cistern_room`, `icehouse_room`, `cavern_room`, `workshop_room`, `railway_room`, `boilerhouse_room`, `lake_room`, `winder_room` |
+| Hallway kits, furniture, hands and puzzles | `hall_kit`, `hall_parts`, `service_kit`, `furniture_wood`, `furniture_decor`, `furniture_live`, `items` |
+| Title picture and portraits | `title_art`, `portraits` |
+
+A big room is one `.glb` with its pieces and one `-layout.json` that says where they stand, what you bump into, and where wardrobes, dressers and lamps are. `src/world/setRooms.js` puts it together, and the tests check that every one can be crossed.
+
 ## Admin
 
-The Admin terminal is available only after signing in with a username listed in `Secret Folder/UsernameAdmin.js`. A display name alone does not grant Admin access. Open it with `/`, a backtick, or `Ctrl+Shift+A`.
+Admin commands need a signed-in account that is listed in `Secret Folder/UsernameAdmin.js` or has been given a role. The names in that file can only sign up after the main owner has typed `/invite <name>`, so nobody can take one of them first. A display name never grants access, and the server checks the account again before a command reaches another player. Open the terminal with `/`, a backtick, or `Ctrl+Shift+A`, or press `T` and type a command such as `/heal all` in chat.
+
+Most commands can be aimed at a player: add a name, `@name` or `all`. Without one they affect only you.
 
 Useful commands:
 
 ```text
-/help
-/rooms
-/tp <roomId>
-/spawn <chaser|rush|ambush> [room]
-/kill <entityId|entityType>
-/noclip
-/god
-/timescale <n>
+/help [command]
+/rooms [all|dark|locked|dupe|...]
+/tp <room> [player|all]   012, +5, -3, next, prev, back, lobby, seek, library, shop, courtyard, finale, dark, locked, dupe,
+                          dining, kitchen, glasshouse, laundry, bedrooms, longhall,
+                          narrow, arches, screens, columns, salon, service, alcove, gallery.
+                          In the Cellars: 101 to 200, winehall, cistern, icehouse, cavern, workshop, railway,
+                          boilerhouse, lake, winder, drift
+/tp <player>          go to a player
+/tp all               bring everyone to you
+/bring <player|all>
+/open                 unlock and open the way to the next room
+/seed [number]        show the run seed, or restart on a chosen one
+/floor [1|2]          1 is the hotel, 2 are the Cellars: starts a new run there
+/restart
+/spawn <rush|ambush|screech|eyes|gloam|figure|seek|porter|linen|sitter|concierge|clatter|stoker> [room]
+/kill <type|id|all>   for the whole party
+/entities
+/god [on|off] [player|all]
+/noclip [on|off] [player|all]
+/heal [player|all] [amount]
+/damage <amount> [player|all]
+/revive [player|all]
+/give <lighter|flashlight|vitamins|lockpick|crucifix|key> [player|all]
+/fuel [player|all]
+/gold [amount] [player|all]
+/speed <0 to 4>       for the whole party
+/role <player> <role> owners only, for example: /role Claude Owner
+/demote <player>      take a role away
+/invite <name>        the main owner only: lets a friend from the Owner list sign up within the next hour
+/roles                what each role can do
 /stats
 /close
 ```
 
+The strip along the top shows the live room, vitality, stamina and active entities. Suggestions appear while typing; `Tab` completes and the arrow keys recall earlier commands.
+
 Prefixing commands with `/` is optional. Press `Escape` or use `/close` or `/terminal` to dismiss the terminal.
+
+Roles: Owner, Co-Owner, Super Admin, Admin, Server Maintenance, Owner GF, Owner Brother, Princess, Server Booster and Player (no commands). The commands of each role are in one table, `ROLE_COMMANDS` in `Secret Folder/UsernameAdmin.js`. Roles are saved on the account. Only the main owner can give or take away Owner.
 
 ## Updating the Changelog
 
@@ -203,14 +295,282 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
-<<<<<<< HEAD
+### 2026-12-22: 1.1.8.0, three more big rooms
+
+- **The Swimming Bath**, twice in a run: a dark pool under a glass roof, and something very large has fallen through it.
+- **The Ballroom**, once in the first half: evening clothes that go on dancing without their people. Look into the mirrors.
+- **The Little Theatre**, once in the second half: you come in on the stage, and the house is full.
+- A run in the hotel meets about 14 big rooms now instead of 11. In the admin terminal: `tp bath`, `tp ballroom`, `tp theatre`.
+- Because of the new rooms, a hotel run that was saved before this update goes on in a building whose rooms are arranged differently. The Cellars have not changed.
+### 2026-12-22: 1.1.7.0, the grand lobby
+
+- Door 0 is a real hotel lobby now, modelled in Blender: a marble floor with the keyhole emblem, a curved front desk with its key rack, two staircases up to galleries, a glass dome, a fire with armchairs and a revolving door that is chained shut and turns by itself. Look up.
+- The Cellars begin in a Lower Reception of their own (Door 100): the same lobby, rebuilt under the ground by somebody who only remembered it.
+- Runs that were saved behind Door 0 go on as before; the rooms after it have not changed.
+### 2026-12-22: 1.1.6.0, a third bug hunt
+
+**Playing together**
+- The leader waits until their own building is loaded before the party starts, so nobody runs ahead of the leader. The desk shows "The lift is going down…" meanwhile, and a second press cannot start another run.
+- Whoever joins a party that has just escaped waits for the next run and keeps what they packed in the Cloakroom.
+- God mode, noclip and speed that an admin gave to others end when that admin leaves. Newcomers get the speed of the party.
+- Walking into a room where the leader already stands brings its monster along, for example the chase behind Door 35 or 135.
+- Blocked players are not heard in the chat during a run. Linen crawls on the same side for everybody.
+
+**On your own**
+- "Revive here" in the library, the boiler house and the power houses brings the Figure or the Stoker back.
+- Door 100 and Door 200 are saved, so a run can be resumed there.
+- You get your breath back in a wardrobe and at the padlock.
+- The first click on an item takes it into your hand, the next one uses it.
+- Gold found after a visit to Mister Lost is paid in full, also after a reload. A run with a revive counts as one run in the guest register.
+
+**Picture and loading**
+- Two lamps of the same strength no longer flicker against each other.
+- Browsers that stop at 30 frames a second keep their graphics. The picture stays sharp when the window moves to another screen.
+- Models that do not arrive are asked for again. The game also starts when the browser forbids storage.
+- Small pictures on the padlock and the price tags are released after a run.
+### 2026-12-22: 1.1.5.0, logbooks for the Stoker
+
+- The Boiler House behind Door 150 has glowing logbooks of its own instead of the library's books, and the Ice House is in its final version.
+### 2026-12-22: 1.1.4.0, last touches on the Cellars
+
+- Deep water is clearer: in the Cistern you can see what stands below the surface.
+- Final versions of the Cavern, the Cistern and the Boiler House, and freshly painted portraits of Clatter and the Drip.
+- The title page speaks of two hundred doors.
+### 2026-12-22: 1.1.3.0, the second floor: the Cellars, Doors 101 to 200
+
+- **A second floor.** The lift has another button, and it goes down. Under the hotel lie **the Cellars**: one hundred more doors, from 101 to 200, through six depths that look and sound different: **the Vaults** of old brick, **the Waterworks** full of pipes, **the Diggings** of a mine the hotel was built over, **the Drowned Cellars**, **the Deep** and **the Engine Floor**. Choose the floor under **House rules** on the title screen or at the party desk, or press "Down to the Cellars" after you have escaped from the hotel.
+- **Big rooms** down there: the Great Cellar, the Cistern, the Ice House, the Cavern and the Workshop, each up to twice in a run.
+- **Landmarks:** Seek hunts you along the Old Railway behind Door 135. Behind Door 150 lies the Boiler House with five logbooks and a padlock. Behind Door 190 an underground lake in which an older hotel has sunk. Behind Door 200 the Winding House, whose cage goes up to daylight. Mister Lost has opened a branch behind Door 152.
+- **Three new residents**, each with a page in the guest register:
+  - **Clatter**, a runaway ore cart with a throat full of room keys. Hide in a wardrobe when iron rattles far away.
+  - **The Stoker**, blind like the butler upstairs, with a furnace in his chest. Crouch.
+  - **The Drip** hangs under the ceiling and looks like stone. Water falls from it: walk round it. When it twitches, stop: it falls where you were going. If it gets you, press E again and again.
+- **Leaking steam pipes** in the Waterworks and on the Engine Floor: wait until the steam stops, or crouch and go under it. The Drowned Cellars stand ankle-deep in black water.
+- Badges **Below Stairs**, **Night Shift** and **Daylight**.
+- Admin terminal: `floor 2` starts a run in the Cellars, `floor 1` one in the hotel. `tp 150`, `tp boilerhouse`, `tp cistern` and so on work down there.
+- The Cellars are only loaded when somebody goes there, so the hotel starts as fast as before.
+- Eyes no longer hurt you through the walls of arches and screens, the Porter walks round columns, and Linen keeps out of the low service corridors.
+- A run that was saved before a rebuild of the hotel no longer wakes up inside a piece of furniture.
+- Everything down there is modelled in Blender: three building kits with 84 pieces, nine big rooms and three monsters. The scripts are in the folder `blender`.
+- 247 tests. The computer player went from Door 101 to 200 with every monster on, and two players built exactly the same Cellars.
+### 2026-12-21: 1.1.2.0, hallways with character
+
+- **Nine shapes of hallways** instead of nearly always the same straight one, and never the same twice in a row: long and narrow corridors, halls divided by **arches**, halls with carved **screens** to look round, **colonnades** with marble columns, **sitting rooms** with an open fire, a billiard table, a piano, club chairs or a stuffed bear in a porter's cap, and **service corridors** behind the scenes with tiled walls, pipes, staff doors, servants' bells, a dumbwaiter, a laundry chute and bare bulbs. The alcoves and galleries are still there.
+- Parquet floors with long rugs in the colours of the wing, Persian rugs in the colonnades and galleries, cement tiles in the service corridors.
+- Wardrobes and dressers stand in different places from room to room. One is never more than 12 metres away.
+- Fewer rooms with fake doors: about 8 in a run instead of 14.
+- The service corridors and sitting rooms have sounds of their own: steam, pipes, a servants' bell that rings by itself, a crackling fire.
+- The monsters know the new halls: the Porter walks round the furniture and leaves through the real door, Linen avoids the arches, and the Sitter never comes where no portrait can hang.
+- **New graphics setting "Lowest"** for weak Chromebooks: twice as fast as Low, and it only loses the shine on floors and brass. The game chooses it by itself on a computer that needs it. "Simple surfaces" in the options does the same for any other setting.
+- `rooms salon`, `tp service`, `tp arches` and so on find the new halls in the admin terminal.
+- New Blender files: `hall_parts.py` and `service_kit.py`, 38 pieces.
+- 204 tests, among them every hallway of 100 hotels: every exit, wardrobe, dresser and lever can be reached, and the way from door to door is free for whoever has to run.
+### 2026-12-21: 1.1.1.0, the Long Corridor, house rules, hats and the morning after
+
+- **The Long Corridor**, once in every run between Door 20 and Door 98, and in it **the Concierge**: a tailcoat with a brass reception bell for a head and a blue lantern. Walk away from his light. When the bell rings twice he is on your other side: turn round. After a few turns he bows and lets you pass. He has a page in the guest register, and there is a badge for getting past him untouched.
+- **The morning after:** the last lift no longer ends in white. You step out of the front door into the sunrise, walk down the drive, may turn round and look at the whole hotel, and leave through the gate. Whoever got out with you is waiting there. Enter or Escape skips it.
+- **House rules** on the title screen: choose Easy to Hell for runs on your own as well (until now they were always Normal), and hang up rules that make a run harder or kinder: Lights Out, Full House, Thin Skin, Short Notice, Single Occupancy, Empty Drawers, Feather Bed, Running Shoes, Night Light. Harder means more gold to take home. In a party the leader chooses, and the server checks it.
+- **Hats and coats** in the Cloakroom, with a mirror in which your guest turns round. Twelve hats, from a fez to Timothy himself, and seven coats. Your friends see what you wear.
+- **Small frights:** pale rings of leaves in the winter garden close round your ankles (press E to tear loose), about one wardrobe in fifteen is occupied, and when lightning strikes somebody may be standing at the window.
+- Badge **By the Book** for leaving with three of the harder rules.
+- **Third bug hunt**, each finding checked twice. Fixed, among others:
+  - The gold of a run is in the bank the moment the lift leaves, also when the leader starts again early or the tab is closed. It is paid once, in however many tabs an old run is resumed.
+  - Rejoining the party no longer fills the drawers and niches you have emptied. The key to a locked door can always be found again.
+  - Clicking "Play Again" twice started two runs and threw away what everybody had packed in the Cloakroom.
+  - The leader can choose difficulty and house rules for the next run between two runs, but nobody can change a run that is going on.
+  - Whoever joined while the leader stood on the end page got a hotel without monsters.
+  - The walking grids of the monsters are worked out many times faster.
+- 198 tests, among them 1,800 walks past the Concierge at every speed of reaction.
+### 2026-12-21: 1.1.0.0, the lift, the Lost Property office and the guest register
+
+- **A run begins in the lift:** a cabin with red cushions rides down, the bell rings, the doors slide open, and you step into the lobby. Any key skips it.
+- **Lost Property, always behind Door 52:** a warm shop with a stove, a wall full of lost things, and **Mister Lost**, who wears all the hats nobody came back for. Six things are for sale for the gold you found, the stove heals you slowly, and nothing hunts you there. In a party everybody buys for themselves. Admins: `/tp shop`.
+- **Guest register** on the title screen: a book with a painted portrait of all thirteen residents and how to survive them. A page stays empty until you have met whoever lives there. The picture of whoever caught you hangs on the end screen.
+- **Fourteen badges**, from reaching Door 10 to leaving on Hell. A run with helping admin commands earns none.
+- **Rush can be seen coming** from the far end of the halls: a burning face that grows until it fills the door.
+- Every room has small sounds of its own: dripping taps, a creaking swing door, wind in the winter garden, and so on.
+- Timothy leaps at your face again instead of beside it.
+- The guide in this README is up to date: controls, multiplayer, who lives here, models and commands.
+- **Second bug hunt** through everything new, each finding checked twice. Fixed, among others:
+  - Thunder was never heard at all; now every flash has its clap.
+  - When a teammate opened Door 035, whoever stood beside the door landed behind the walls of Seek's hall and was stuck.
+  - Joining a party while the models were still loading threw you back to Reception, alone.
+  - The find behind a picture came back every time a run was resumed: endless gold and crucifixes.
+  - The chase music went on after Seek had gone, monsters went on roaring when the tab was hidden, and the heartbeat piled up into a rumble.
+  - Rain, hum and footsteps belong to the room you stand in, not to the door that was opened last.
+  - Eyes no longer hurt through the walls of the connecting rooms, and the Porter no longer comes through the wall beside a door.
+  - After the leader left, the next door brought a monster nine times out of ten.
+  - A lever that a teammate has pulled no longer asks to be pulled again.
+- **Server:** a door number sent as text could lock a whole party in; such messages are thrown away now. Puzzles can only be solved in the room the party is in.
+- 167 tests, among them the thunder at four picture rates, the shop, the party puzzles and the doors that slam shut.
+### 2026-12-21: 1.0.9.0, the laundry, the connecting rooms, the small horrors and a bug hunt
+
+- **Two more big rooms:** the laundry with its rows of hanging sheets, and the connecting rooms, three bedrooms that are the same room three times, almost.
+- **Timothy** jumps out of his drawer at your face, **Dupe** is a mouth of splintered doors behind the wrong door, **Hide** creeps up on you in the wardrobe, and **Gloam** has a body. All of them are models from Blender with their own movements.
+- **Balance:** Rush comes about 9 times in a run instead of 5, Screech less often, everybody else once or twice at every difficulty, and it is never quiet for more than about 11 doors. Crucifixes are rare now.
+- Hide waits while Rush, Ambush or Gloam is about. Before, Ambush took longer than Hide's patience, so hiding properly could still cost 35 health.
+- Pictures of the items in the bag and in the Cloakroom are rendered from their models.
+- You breathe harder when you are hurt or out of breath, and crouching lands softly.
+- **Bug hunt** through all the code with a second check of every finding. Fixed, among others:
+  - Resuming a saved run could empty the drawer with the key of a locked room.
+  - After escaping, "Play Again" started a run without health bar, bag and messages.
+  - A teammate who fell one room back could not be seen or helped up.
+  - Lying on the floor while the others left by the lift ended in "You died".
+  - Clicking "Enter the hotel" before all models had arrived left the whole hotel bare. It waits now.
+  - Whoever rejoined the party at Door 100 lost all fuses.
+  - Getting up beside the Figure or Seek meant falling again at once. They step back now.
+  - Rush came through the door that had slammed shut, and Screech could bite inside a wardrobe.
+  - Monster voices went on roaring on the end screen.
+  - Two lamps in a hall could strobe where their light was equally strong.
+- **Server:** no message or request of a single player can stop it any more. The names with Owner powers in `UsernameAdmin.js` can only sign up when HuNao has typed `invite <name>` in the terminal, and look-alike letters are refused. Doors cannot be opened faster than anyone could walk.
+- 148 tests, among them attacks on the server, lamps in long walks, and the monsters of 120 simulated runs at every difficulty.
+### 2026-12-21: 1.0.8.0, three new guests, puzzles, big rooms and a title screen
+
+- **Three new monsters**, each breaking a habit the others teach:
+  - **The Porter** (from Door 14) squeaks through the hall with his luggage cage and takes whoever stands still or hides. Keep walking.
+  - **Linen** (from Door 22) crawls along the ceiling toward any light in a hand. Put yours out with F until she has passed.
+  - **The Sitter** (from Door 30) has stepped out of her portrait and only moves while nobody looks at her. Walk backwards to the door.
+- **The library has a real padlock.** Every book shows a sign and a digit, a note on a table shows the order of the signs, and you turn five brass wheels on the door.
+- **The power house behind Door 100** needs five fuses for the box beside the lift. Throw the switch, keep away from the Figure until the lift has come, and ride up out of the hotel.
+- **Iron gates with a lever** and **niches behind pictures** in some halls.
+- **Big rooms** between the hallways, twice each in a run: the dining hall, the kitchen and the winter garden. `rooms kitchen` and `tp kitchen` find them.
+- **Playing together:** whoever falls in a party lies there for a while and can be helped up with E. Press G for gestures, or type `/e dance`.
+- **New title screen** with a picture of the hotel rendered in Blender, and Options, Cloakroom, sign-in and party screens in the same style.
+- **Hands and held things** are modelled in Blender: lighter with a lid, torch, key with the door's number on its tag, lockpicks, vitamins, crucifix.
+- Unlocked doors open when you walk into them. The camera moves with more weight, and hands follow a turn a little late.
+- Rain runs down the hallway windows, and lightning lights every pane.
+- Every monster has a voice of its own that swells as it comes closer, and its own scare. A limiter keeps many sounds at once from crackling.
+- New tests: names and imports in every file, puzzles, big rooms, teamwork, camera, monster rules and voices.
+### 2026-12-21 - 1.0.7.0: Five wings, real hallways and lamps that shatter
+
+- Ordinary hallways are built from a Blender kit: carved panels, pilasters, cornices, beams and coffered ceilings instead of flat painted walls. Along the walls stand guest-room doors with numbers, windows with moonlight, radiators, benches, trolleys, luggage, busts, mirrors, pictures and more, planned differently for every room.
+- The hotel has five wings: crimson, emerald, midnight, violet and amber, each with its own wallpaper, carpet and lamp light. Their order changes with every run.
+- The lobby has the lift you came in, a grand stair behind a chained gate, and the reception desk against the wall.
+- Lamps burst one after another when Rush or Ambush charges past, and stay dark.
+- Monsters get light before lamps do, so Rush can be seen coming on weaker machines too. Rooms behind your back are not drawn.
+- Hints appear on a slip of paper at the side instead of a blue box in the middle.
+- Validation: `node --test` (94 passing; the hallway planner is checked on more than a thousand rooms: every exit, wardrobe and dresser can be reached), production build, Door 0 to 100 opened with every key found.
+### 2026-12-21 - 1.0.6.0: Closets you climb into, drawers you search, and Seek's new hall
+
+- Hiding happens before your eyes: the doors swing open, you climb in between the old coats, turn round, and the doors close to a gap you peek through. Climbing out is the same backwards. Teammates see the doors move.
+- Every dresser has four drawers that open by themselves. You see what lies in them, your hand reaches in, and coins fly to the counter. Everyone in a party finds the same things, each for themselves.
+- Keys lie in a drawer now instead of floating on top. The drawer with the key does not close properly.
+- E uses what you look at, so things close together can be told apart.
+- Door 035 is a new winding hall of 92 metres, modelled in Blender: bends, toppled furniture to dodge, black ooze full of eyes, arms that grab from the walls and chandeliers that Seek tears down. Seek follows the hall instead of walking through walls. Sprinting costs less stamina during the chase. A steady runner gets away; whoever walks is caught.
+- New sounds for footsteps on carpet, wood, stone and metal, doors, drawers, closets, coins and thunder. Quiet music for each kind of room and chase music for Seek, with its own slider in Options.
+- Validation: `node --test` (87 passing, including a simulated chase), production build, Door 0 to 100 opened with every key found in a drawer, and a two-player test of closets, drawers and the chase.
+### 2026-12-21 - 1.0.5.0: The courtyard, the way out and new screens
+
+- Door 090 is a real courtyard, 30 by 38 metres, modelled in Blender: the hotel on all four sides, a fountain with a statue, hedges, lamps, a pavilion and porches with wardrobes. It rains, with sound, and lightning lights the sky softly now and then.
+- Door 100 is an old power house with turning flywheels, glowing coils and sparking lamps. You escape in a brass cage lift, whose gate slides open before the last screen.
+- New screens: a brass door plate, a wax-red health bar, drawn item icons, fuel meters on the lighter and flashlight, the door number on each key, and warnings that look like warnings. A run ends with a page of the guest register and a stamp.
+- The rooms before the library, the courtyard and the exit are never Dupe rooms, because their side doors led into a wall there.
+- Lightning and sparking lamps stay under three flashes a second.
+- Validation: `node --test` (77 passing), production build, both rooms seen and used in the running game, the screens checked at desktop, Chromebook and phone sizes.
+### 2026-12-21 - 1.0.4.0: The whole hotel, open doors, a massive library and Blender furniture
+
+- The whole hotel is laid out when a run starts, and all 101 rooms are built in the background during the first seconds. After that no door has anything left to load.
+- Doors stay open behind you, so you can walk back. Rooms keep what you did to them. Only rooms in sight are drawn. The doors to Seek and the library still slam shut.
+- Rush and Ambush start at the far end of the rooms open behind you, so you see them come down the hall. The lamps there go out ahead of them.
+- Door 050 is a new library, 34 by 46 metres and two storeys high: a maze of bookcases, galleries, reading tables and a globe, modelled in Blender. The five code books hide in different places each run.
+- The Figure walks round furniture instead of through it, and cannot grab you through a shelf.
+- New Blender furniture everywhere: wardrobes, dressers, doors and casings, the reception desk with its key rack, chandeliers, wall lamps, armchairs, tables, clocks, plants, vases and lamps.
+- New animations: monsters react to the crucifix, Screech flees when stared down, Eyes come down from the ceiling, Seek reaches for you when close. Teammates cower, reach, wave and fall.
+- A key only opens its own door, and leaves the bag once that door is open.
+- In a party, a teammate opening a door no longer pulls you along or out of a wardrobe, except into Seek and the library.
+- Fixed: books counted wrongly when two players took one at once, solo saves overwritten by a shared run, end screens with no way on, warnings hidden by other messages, party difficulty doing nothing, hidden lobby messages, game keys working behind menus, and more.
+- Validation: `node --test` (68 passing), production build, Door 0 to 100 opened in one run, and a two-player test of doors, hiding, books and a fallen teammate. Not tested on a real Chromebook.
+### 2026-12-21 - 1.0.3.0: Chromebooks and other modest machines
+
+- The game chooses a graphics preset to suit the machine on its first run, and turns graphics down by itself when it stays under 30 frames a second. New switch in Options.
+- The Low and Medium presets use fewer lights at once, the biggest cost on a weak graphics chip.
+- Accounts, passwords and server code can no longer be downloaded through the game's address by other devices on the network.
+- README: how to play on a Chromebook over Wi-Fi.
+- Validation: `node --test` (40 passing), production build, menu and game screens at Chromebook sizes, and automatic step-down tested with a simulated slow machine. Not tested on a real Chromebook.
+### 2026-12-21 - 1.0.2.9: 3D monsters, animations and jumpscares
+
+- Rush, Ambush, Screech, Eyes, the Figure and Seek are now original 3D models made in Blender, replacing flat pictures and simple shapes.
+- Every creature is animated. Seek claws itself up out of the floor before the chase. The Figure lopes on its long arms, charges at noise and sometimes stops dead to listen. The Eyes turn to follow you.
+- Jumpscares are 3D: the creature lunges at the camera. The death screen waits a moment so it can be seen. The Figure and Seek now have one too.
+- Other players are a 3D explorer with a lantern and a coat in their own colour, who walks, runs and sneaks.
+- Seek starts inside the room instead of behind the wall. It gives you the time it takes to rise, then runs faster than before.
+- Validation: `node --test` (38 passing, with new checks of every model file), production build, and each creature, animation and jumpscare viewed in the running game.
+### 2026-12-21 - 1.0.2.8: No more freezes, walls between rooms, roles and party commands
+
+- Fixed the freeze at every new door. Rooms used to change the number of lights, which made the graphics card rebuild every surface. The hotel now always uses the same few lights and prepares its shaders on the title screen.
+- Every room is closed off behind you by a wall and a shut door, so the previous room can no longer be seen.
+- Commands can be aimed at players: `heal all`, `tp 48` (just you), `tp 48 all` (everyone), `tp Claude`, `tp all` (bring everyone). `kill`, `speed` and every `spawn` now happen in the whole party's game. `timescale` is now called `speed`.
+- Players in a shared run can be in different rooms. The party list shows which door each one is at.
+- New roles with their own commands: `role <player> <role>`, `demote` and `roles`. The server checks every role and command.
+- Press `T` and type `/tp 10` to run a command from chat. Roles show next to names in chat.
+- Reloading the page keeps you signed in, and signing in on the launcher carries over to the hotel. Options has an **Account** button during solo runs.
+- The terminal no longer loses the keyboard when clicked, closes after a teleport or spawn, and explains why when it will not open. Seek waits a moment after a teleport.
+- Fixed encounters stopping after teleporting backwards, a dead teammate still looking alive, god mode replaying the jumpscare sound, `revive` after escaping, and `restart` from the title screen.
+- Validation: `node --test` (30 passing), production build, every command run with two signed-in browser players, and no shader built in 20 rooms of every type or by any monster after the title screen.
+### 2026-12-21 - Shared runs and account menu
+
+- **Start Hotel** now starts a shared run for the whole party. The game's own server passes the messages, so no outside matchmaking service is needed. The leader's game decides rooms and monsters; other members cannot spawn, teleport or pretend to be someone else.
+- Late joiners arrive in the room the party has reached. After a death, **Rejoin your party** brings a player back to the others. If the leader leaves, another member takes over. Options has a **Leave party** button.
+- The account button opens a menu with **Change account** and **Sign out**. Signing out ends that login on the server and switches off owner powers.
+- Fixed doors, side tables and clock pendulums lying on their side, and armchairs and plants rendering far too pale.
+- `npm run dev` now says so when the game is already running instead of failing with port errors.
+- Validation: `node --test` (26 passing, including a leader, a member and a late joiner on a real server) and two browser players sharing a run.
+### 2026-12-21 - 1.0.2.7: Admin terminal upgrade, working threats and a full playthrough
+
+- Admin terminal: live status strip, suggestions while typing, Tab completion for arguments, grouped `help`, and new commands (`open`, `seed`, `entities`, `fuel`, `where`, more `spawn` types). `tp` accepts names, relative moves and `back`. `/` now works on keyboard layouts where it is not on the US key. `revive` works after the run's own revive is used and clears the death screen.
+- Fixed Seek never catching anyone, and Seek following the player through every room after Door 35.
+- Fixed Rush and Ambush missing anyone standing near a wall; only a wardrobe is safe now. Their faces also point the way they charge.
+- Fixed the Figure snapping back to its route the moment the player went quiet; it walks back.
+- Fixed held keys repeating: holding `E` on a fake door no longer kills from full health, and wardrobes no longer flicker open and shut.
+- Crouch is now `C` only. `Ctrl` + `W` closes the browser tab and a page cannot prevent it.
+- The in-run Options button, fullscreen button and library code display are visible again. `O` opens Options and pauses a solo run; `Escape` always closes it.
+- Alcoves are open niches with a bench instead of solid blocks. Wardrobe panels are no longer orange.
+- Graphics: HiDPI screens no longer render far more pixels than chosen; changing one option keeps the preset's resolution cap; the shadow, dust and glow toggles do what they say; chandelier shadow maps are freed.
+- Cloakroom: purchases are capped at what one run can use and arrive in full. It opens from the end-of-run screen, and the title screen offers a new run when an autosave exists.
+- Validation: `node --test` (24 passing, with new tests for Seek, Rush, the Figure, room targets, shop and settings), production build, every admin command run as the owner, and an automated playthrough from Reception to the Door 100 ending using only player keys with god mode off.
+
+### 2026-12-18 - Fix nothing loading and silent title buttons
+
+- Fixed `npm run dev` on Windows: the old script (`node server/index.js & vite ...`) ran through `cmd.exe`, where `&` waits for the first command to finish. A working backend never finishes, so Vite never started and nothing loaded. `npm run dev` now runs `scripts/dev.mjs`, which starts the backend and Vite as separate processes on every platform. If the backend cannot start (for example without `OWNER_USERNAME` / `OWNER_PASSWORD`) it prints a hint and Vite keeps running so solo play still works.
+- The title screen now shows "Loading the 3D engine…" and a readable error if the game module fails to load or the engine cannot start; Options, Cloakroom, Multiplayer and Login show that error instead of silently doing nothing.
+- Engine startup retries simpler WebGL contexts and explains when WebGL is unavailable (some embedded previews do not support it). The settings panel and Cloakroom can no longer take the whole game down if they fail to initialise.
+- Admin: `exec()` now requires an owner account itself, not only the keyboard shortcut, so commands cannot be run by calling it from the browser console.
+- Validation: `npm run dev` started Vite with the backend unable to start; all five title buttons, Options, Cloakroom, Multiplayer and a real click on Enter were exercised on that server, at desktop and phone sizes.
+
+### 2026-12-18 - Original prop library and hotel decor
+
+- New `src/props/Props.js` replaces the plain box props with detailed, original Victorian-hotel pieces: panelled wardrobes with gilt trim, chests of drawers with brass pulls and lamps, vases or mirrors on top, crystal chandeliers, glass-shaded wall sconces, gilded picture frames with title plates, doors in moulded casings with hinges and kick plates, and a brass key pickup that spins and glows.
+- New decor placed in free wall slots (seeded separately so room layouts are unchanged): potted plants, armchair and side-table sets, floor lamps, grandfather clocks with a swinging pendulum, console tables with a mirror, and a rug in the Reception Lobby. Decor has collisions and avoids pillars, wardrobes, dressers, alcoves and wall paintings.
+- Prop geometry and materials are cached and shared; room disposal skips shared pieces and frees each door's number texture.
+- Playtest: confirmed hiding in a wardrobe with E lets Rush pass without damage and that E exits the wardrobe.
+- Validation: `vite build`, `node --test`, browser views of the Reception Lobby and a dark hallway.
+
+### 2026-12-18 - Full settings, Cloakroom shop, Gloam, Seek hazards and Guiding Light hints
+
+- Settings: the Options screen now has Low/Medium/High graphics presets plus toggles for bloom, film grain and colour grade, dust, light shafts and halos, and shadows; sliders for render scale, brightness, field of view, mouse sensitivity and master volume; head bob and FPS counter toggles; fullscreen; and reset to defaults. Everything is saved in `unknown-hotel.settings` (`src/data/settings.js`) and the HUD button now opens Options. Mouse sensitivity, FOV and volume finally take effect in the live game.
+- Cloakroom shop (`src/data/shop.js`): gold from each run is banked when the run ends (+100 for escaping). Spend it on the title screen on a Flashlight, Lockpicks, Vitamins, a Crucifix or a spare revive; purchases are packed into your next new run and never applied when resuming an autosave.
+- New entity Gloam: in lit rooms from Door 8 a bank of creeping darkness sweeps from the exit back toward the entrance, killing the lamps ahead of it. Keep a lit lighter/flashlight (it burns fuel faster nearby) or hide in a wardrobe; unprotected players are smothered. Available as `/spawn gloam`, synced in multiplayer.
+- Seek corridor hazards: grasping shadow arms reach from the walls (stay in the middle of the hall) and chandeliers can tear loose above the path.
+- Rush now dims the room lights as a warning before it charges.
+- Guiding Light hints: a one-time piece of advice the first time each room type, danger, low health, low fuel or exhaustion appears; seen hints are remembered.
+- HUD layout: the event banner, hint and interact prompt no longer stack on top of each other or on the crosshair.
+- Validation: `vite build`, `node --test` (14 passing), and browser checks of the options screen, presets, shop purchases, Gloam damage and light dimming, Seek arms, and the library, courtyard and finale rooms.
+
+### 2026-12-18 - HD graphics overhaul, stamina and a real startup fix
+
+- Fixed a startup crash: `Enter the hotel` failed with `this.clearAllEntities is not a function` because the extracted entity methods were only installed on `DOMContentLoaded`, which has already fired when `legacyGame.js` is imported. They are now installed right after the class is defined.
+- Fixed HD mode rendering far darker than Fast mode: the post-processing pipeline skipped the sRGB output conversion. The new `src/graphics/PostFX.js` renders into an MSAA target, adds bloom, then a final pass with sRGB encoding, colour grade, vignette, animated film grain and fear/damage chromatic aberration. The old CSS dot-grid grain overlay is removed.
+- Replaced square dust points with soft, depth-faded motes (`src/graphics/DustField.js`); added halos and soft light shafts for chandeliers and sconces (`src/graphics/Glow.js`); warmer fog and brighter lamps so rooms are readable.
+- New first-person lighter model with a hinged lid, teardrop flame and halo, plus a hand and sleeve for every held item.
+- Gameplay: sprinting now costs stamina (new HUD bar, exhausted jog when empty); smooth crouch, sprint FOV kick and strafe lean; the player can no longer walk through desks, wardrobes, dressers, benches, alcoves or library shelves.
+- Gameplay: lighter and flashlight drain more slowly, warn and flicker when low, and an empty lighter is kept on autosave resume so batteries can refill it; Seek now accelerates during the chase; the Guiding Light revive is limited to one per run; the end-of-run panel shows best door, deaths and escapes (stored locally).
+- Validation: `vite build`, `node --test` (14 passing), and browser playthrough of the lobby, Door 001/002, the Seek corridor, collisions, stamina, and the death/revive flow.
+
 ### 2026-11-25 - Restore hotel start-screen controls
 
 - Initialize the dynamically loaded hotel runtime whether the page is still loading or its load event has already fired, so the Enter Hotel, Options, and Multiplayer controls remain interactive in the play tab.
 - Validation: production build, JavaScript syntax checks, existing tests, and DOM-ready timing regression tests.
 
-=======
->>>>>>> 04fe32831f2ff0d7de949422621ee576f4e0ced7
 ### 1.0.2.3 - Unknown Halls platform MVP
 
 - Add an original game-discovery launcher and same-tab game route while loading Three.js only for `?play=1` sessions.

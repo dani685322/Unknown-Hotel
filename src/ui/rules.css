@@ -1,0 +1,28 @@
+/* House rules: enamel signs on the panelled board of Options and the Cloakroom (see title.css and party.css). */
+.rules-window { z-index: 130; }
+.rules-window:focus { outline: none; }
+.rules-panel { width: min(900px, 100%); }
+.rules-body { display: grid; gap: 16px; padding: 2px 28px 18px; overflow-y: auto; }
+.rules-body [hidden] { display: none; }
+.rules-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.rules-signs h3 { grid-column: 1 / -1; margin: 4px 0 -4px; font: 700 17px/1.2 Georgia, serif; color: var(--cream); }
+/* a sign hangs dull and tilted back until it counts */
+.rules-sign { position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 5px; min-height: 124px; padding: 15px 16px 12px; border: 2px solid #3b2413; background: #1a110b; color: var(--cream-dim); font-family: Georgia, serif; text-align: left; cursor: pointer; transition: background 0.16s, color 0.16s, transform 0.16s; }
+.rules-sign::before { content: ''; position: absolute; left: 50%; top: 5px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #6b5126; }
+.rules-sign b { font: 800 18px/1.15 'Cinzel', Georgia, serif; color: var(--cream); }
+.rules-sign span { font-size: 14px; line-height: 1.4; }
+.rules-sign em { font-style: normal; font-weight: 700; font-size: 14px; color: var(--brass-light); font-variant-numeric: tabular-nums lining-nums; }
+.rules-sign:hover { border-color: #a87a33; color: var(--cream); }
+.rules-sign[aria-pressed='true'] { border-color: #f1e3c0; background: linear-gradient(168deg, #96201a, #6f1410 70%); color: #f7dcc9; box-shadow: inset 0 0 0 2px #5a100c, 0 8px 18px rgba(0, 0, 0, 0.55); transform: translateY(-2px); }
+.rules-sign.is-kind[aria-pressed='true'] { background: linear-gradient(168deg, #1f5a4c, #123c33 70%); color: #d6eadf; box-shadow: inset 0 0 0 2px #0c2b24, 0 8px 18px rgba(0, 0, 0, 0.55); }
+.rules-sign[aria-pressed='true'] b { color: #fff3d8; }
+.rules-sign[aria-pressed='true'] em { color: #ffe1a3; }
+.rules-sign[aria-pressed='true']::before { background: #f0d493; }
+.rules-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 28px 24px; border-top: 1px solid var(--line); }
+.rules-worth { margin: 0; font-size: 15px; line-height: 1.5; color: var(--cream-dim); }
+.rules-worth strong { display: block; font-size: 19px; color: var(--brass-light); font-variant-numeric: tabular-nums lining-nums; }
+.party-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 15px; line-height: 1.45; color: var(--cream-dim); }
+.party-rules b { color: var(--cream); font-weight: 700; }
+@media (max-width: 720px) { .rules-signs { grid-template-columns: 1fr 1fr; } .rules-body, .rules-foot { padding-inline: 18px; } }
+@media (max-width: 460px) { .rules-signs { grid-template-columns: 1fr; } .rules-sign { min-height: 0; } }
+@media (prefers-reduced-motion: reduce) { .rules-sign { transition: none; } }

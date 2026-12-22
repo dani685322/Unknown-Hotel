@@ -29,6 +29,7 @@ export function saveRunData(runData) {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       ...current,
+      // `current` is read fresh each time, so the wallet written by the Cloakroom is preserved here.
       run: runData && typeof runData === 'object' ? runData : null,
       saveVersion: SAVE_VERSION,
       savedAt: Date.now(),
@@ -42,6 +43,39 @@ export function saveRunData(runData) {
 export function loadSavedRun() {
   const run = loadSaveData().run;
   return run && typeof run === 'object' ? run : null;
+}
+
+const EMPTY_STATS = { bestDoor: 0, bestBelow: 0, // the furthest room in the hotel, and in the Cellars
+  runs: 0, deaths: 0, escapes: 0, bestGold: 0 };
+
+export function loadRunStats() {
+  const stats = loadSaveData().stats;
+  const clean = { ...EMPTY_STATS };
+  if (stats && typeof stats === 'object') {
+    for (const key of Object.keys(EMPTY_STATS)) {
+      const value = Number(stats[key]);
+      if (Number.isFinite(value) && value >= 0) clean[key] = Math.floor(value);
+    }
+  }
+  return clean;
+}
+
+/** Records the end of a run and returns the updated stats plus whether a new best door was set. */
+export function recordRunResult({ door = 0, gold = 0, escaped = false, below = false, again = false } = {}) {
+  const best = below ? 'bestBelow' : 'bestDoor';
+  const stats = loadRunStats();
+  const safeDoor = Math.max(0, Math.min(100, Math.floor(Number(door) || 0)));
+  const isNewBest = safeDoor > stats[best];
+  stats[best] = Math.max(stats[best], safeDoor);
+  stats.bestGold = Math.max(stats.bestGold, Math.max(0, Math.floor(Number(gold) || 0)));
+  if (!again) stats.runs += 1; // one run, however often you got up again in it
+  if (escaped) stats.escapes += 1; else stats.deaths += 1;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...loadSaveData(), stats, savedAt: Date.now() }));
+  } catch {
+    // Stats are optional; ignore blocked or full storage.
+  }
+  return { stats, isNewBest };
 }
 
 export function clearRunData() {

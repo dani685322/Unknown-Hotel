@@ -160,3 +160,8 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Rebuilt by the scripts in blender/
+/blender/scenes/
+/blender/previews/
+__pycache__/

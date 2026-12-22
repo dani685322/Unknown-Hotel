@@ -1,5 +1,5 @@
 export class WebSocketClient {
-  constructor({ url, username, token, gameSlug = 'unknown-halls', onOpen, onClose, onError, onJoined, onPlayers, onGamePlayers, onParty, onPublicParties, onMessage, onGameChat, onGameTyping, onModeration, onPlayerState, onPartyLeft, onPartyJoined, onPartyStarted, onRoomState, onRoleUpdated }) {
+  constructor({ url, username, token, gameSlug = 'unknown-halls', onOpen, onClose, onError, onJoined, onPlayers, onGamePlayers, onParty, onPublicParties, onMessage, onGameChat, onGameTyping, onModeration, onPlayerState, onPartyLeft, onPartyJoined, onPartyStarted, onRoomState, onRoleUpdated, onCoop }) {
     this.url = url;
     this.username = username;
     this.token = token;
@@ -22,6 +22,7 @@ export class WebSocketClient {
     this.onPartyStarted = onPartyStarted;
     this.onRoomState = onRoomState;
     this.onRoleUpdated = onRoleUpdated;
+    this.onCoop = onCoop;
     this.socket = null;
     this.connectionTimeout = null;
     this.authenticated = false;
@@ -83,6 +84,7 @@ export class WebSocketClient {
       if (message.type === 'role_updated') this.onRoleUpdated?.(message);
       if (message.type === 'player_state') this.onPlayerState?.(message);
       if (message.type === 'room_state') this.onRoomState?.(message);
+      if (message.type === 'coop' && message.data && typeof message.data === 'object') this.onCoop?.(message.from, message.data);
       if (message.type === 'party_left') this.onPartyLeft?.();
     });
     socket.addEventListener('close', (event) => {
@@ -139,6 +141,10 @@ export class WebSocketClient {
     return this.send({ type: 'promote_user', username, role });
   }
 
+  inviteUser(username) {
+    return this.send({ type: 'invite_user', username });
+  }
+
   kickMember(username) {
     this.send({ type: 'kick_member', username });
   }
@@ -155,6 +161,14 @@ export class WebSocketClient {
     this.send({ type: 'remove_bot', username });
   }
 
+  setRules(rules) {
+    this.send({ type: 'set_rules', rules });
+  }
+
+  setFloor(floor) {
+    this.send({ type: 'set_floor', floor });
+  }
+
   setDifficulty(difficulty) {
     this.send({ type: 'set_difficulty', difficulty });
   }
@@ -163,8 +177,8 @@ export class WebSocketClient {
     this.send({ type: 'list_public_parties' });
   }
 
-  startParty() {
-    this.send({ type: 'start_party' });
+  startParty(seed) {
+    return this.send({ type: 'start_party', ...(seed === undefined ? {} : { seed }) });
   }
 
   sendPlayerState(state) {
@@ -177,6 +191,11 @@ export class WebSocketClient {
 
   sendRoomState(roomIndex) {
     this.send({ type: 'room_state', roomIndex });
+  }
+
+  /** Relays a shared-run message to the rest of the party, or to one member when `to` is given. */
+  sendCoop(data, to) {
+    return this.send({ type: 'coop', data, ...(to === undefined ? {} : { to }) });
   }
 
   sendChat(text) {

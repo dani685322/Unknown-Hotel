@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
+import { createConnection, createServer } from 'node:net';
 import test, { after, before } from 'node:test';
 import WebSocket from 'ws';
 
@@ -308,4 +308,378 @@ test('auth, ownership, approval, visits, friends, scene safety, chat, and modera
   const restoredOwner = await api('/api/auth/login', { method: 'POST', body: { username: 'HuNao', password: ownerPassword } });
   assert.equal(restoredOwner.status, 200);
   assert.equal((await api('/api/admin/check', { token: restoredOwner.data.token })).status, 200);
+});
+
+test('signing out ends that login and leaves the others alone', async () => {
+  const credentials = { username: 'Leaver', password: randomBytes(16).toString('hex') };
+  const first = (await api('/api/auth/register', { method: 'POST', body: credentials })).data.token;
+  const second = (await api('/api/auth/login', { method: 'POST', body: credentials })).data.token;
+  assert.equal((await api('/api/chat/blocks', { token: first })).status, 200);
+  assert.equal((await api('/api/auth/logout', { token: first, method: 'POST' })).status, 200);
+  assert.equal((await api('/api/chat/blocks', { token: first })).status, 401);
+  assert.equal((await api('/api/chat/blocks', { token: second })).status, 200);
+});
+
+test('a party can start, share a run, and hand over the lead without trusting its members', async () => {
+  const join = async (username) => {
+    const { data, status } = await api('/api/auth/register', { method: 'POST', body: { username, password: randomBytes(16).toString('hex') } });
+    assert.equal(status, 201);
+    const player = connectPlayer(data.token, 'unknown-halls');
+    await player.connected;
+    player.send = (message) => player.socket.send(JSON.stringify(message));
+    player.coop = (type) => player.waitFor((message) => message.type === 'coop' && message.data.type === type);
+    return player;
+  };
+  const leader = await join('Lead');
+  const mate = await join('Mate');
+  const late = await join('Late');
+
+  leader.send({ type: 'create_party', name: 'Night shift', visibility: 'private' });
+  const { code } = await leader.waitFor((message) => message.type === 'party');
+  mate.send({ type: 'join_party', code });
+  await leader.waitFor((message) => message.type === 'party' && message.members.length === 2);
+
+  leader.send({ type: 'start_party' });
+  const [a, b] = await Promise.all([leader, mate].map((player) => player.waitFor((message) => message.type === 'party_started')));
+  assert.equal(a.runSeed, b.runSeed, 'everyone gets the same hotel');
+
+  // A member cannot spawn monsters or move the party, and cannot pretend to be someone else.
+  mate.send({ type: 'coop', data: { type: 'spawnEntity', entityType: 'rush' } });
+  mate.send({ type: 'coop', data: { type: 'warp', room: 100 } });
+  mate.send({ type: 'coop', data: { type: 'state', id: 'Lead', name: 'Lead', x: 1, y: 1.7, z: -4 } });
+  const state = await leader.coop('state');
+  assert.deepEqual([state.from, state.data.id, state.data.name, state.data.x], ['Mate', 'Mate', 'Mate', 1]);
+  await assert.rejects(leader.waitFor((message) => message.type === 'coop' && ['spawnEntity', 'warp'].includes(message.data.type), 200));
+
+  leader.send({ type: 'coop', data: { type: 'spawnEntity', entityType: 'rush' } });
+  assert.equal((await mate.coop('spawnEntity')).data.entityType, 'rush');
+
+  // Joining late: the greeting reaches the leader, and the answer goes to the newcomer alone.
+  late.send({ type: 'join_party', code });
+  assert.equal((await late.waitFor((message) => message.type === 'party')).started, true);
+  late.send({ type: 'coop', data: { type: 'hello' } });
+  assert.equal((await leader.coop('hello')).from, 'Late');
+  leader.send({ type: 'coop', to: 'Late', data: { type: 'welcome', currentRoomNum: 7 } });
+  assert.equal((await late.coop('welcome')).data.currentRoomNum, 7);
+  await assert.rejects(mate.waitFor((message) => message.type === 'coop' && message.data.type === 'welcome', 200));
+
+  // Pressing Back sends `leave`; the party must not be left with an absent leader.
+  leader.send({ type: 'leave', username: 'Lead' });
+  leader.socket.close();
+  const handover = await mate.waitFor((message) => message.type === 'party' && message.leader !== 'Lead');
+  assert.equal(handover.leader, 'Mate');
+  assert.deepEqual(handover.members.sort(), ['Late', 'Mate']);
+
+  mate.socket.close();
+  late.socket.close();
+});
+
+test('roles are given by owners only, and the server decides what each one may do in a party', async () => {
+  const join = async (username, token) => {
+    const player = connectPlayer(token, 'unknown-halls');
+    await player.connected;
+    player.send = (message) => player.socket.send(JSON.stringify(message));
+    player.admin = (command, args = []) => player.send({ type: 'coop', data: { type: 'admin', command, args } });
+    player.role = (role) => player.waitFor((message) => message.type === 'role_updated' && message.username === username && message.role === role);
+    player.refused = (text) => player.waitFor((message) => message.type === 'error' && message.message.includes(text));
+    return player;
+  };
+  const register = async (username) => (await api('/api/auth/register', { method: 'POST', body: { username, password: randomBytes(16).toString('hex') } })).data.token;
+  const owner = await join('HuNao', (await api('/api/auth/login', { method: 'POST', body: { username: 'HuNao', password: ownerPassword } })).data.token);
+  const guestToken = await register('Guest');
+  const guest = await join('Guest', guestToken);
+  const rival = await join('Rival', await register('Rival'));
+
+  owner.send({ type: 'create_party', name: 'Roles', visibility: 'private' });
+  const { code } = await owner.waitFor((message) => message.type === 'party');
+  for (const player of [guest, rival]) player.send({ type: 'join_party', code });
+  await owner.waitFor((message) => message.type === 'party' && message.members.length === 3);
+  owner.send({ type: 'start_party', seed: 4242 });
+  assert.equal((await guest.waitFor((message) => message.type === 'party_started')).runSeed, 4242);
+
+  // An ordinary player gets nowhere, whatever they claim to be.
+  guest.admin('damage', ['50']);
+  guest.send({ type: 'coop', data: { type: 'warp', room: 99, role: 'Owner', name: 'HuNao' } });
+  guest.send({ type: 'promote_user', username: 'Guest', role: 'Owner' });
+  await guest.refused('not allowed');
+  await assert.rejects(owner.waitFor((message) => message.type === 'coop', 200));
+
+  // Admin may teleport and heal, but not use god mode, send unknown commands or pass roles on.
+  owner.send({ type: 'promote_user', username: 'guest', role: 'admin' });
+  await guest.role('Admin');
+  guest.admin('god', ['on']);
+  guest.admin('constructor');
+  guest.admin('heal', ['x'.repeat(500)]);
+  guest.send({ type: 'coop', data: { type: 'warp', room: 12 } });
+  assert.equal((await owner.waitFor((message) => message.type === 'coop')).data.room, 12);
+  guest.admin('heal', ['25']);
+  const healed = await owner.waitFor((message) => message.type === 'coop' && message.data.type === 'admin');
+  assert.deepEqual([healed.from, healed.data.command, healed.data.args], ['Guest', 'heal', ['25']]);
+  assert.equal((await api('/api/me', { token: guestToken })).data.role, 'Admin');
+
+  // A new Owner cannot touch the main owner, or make and unmake other Owners.
+  owner.send({ type: 'promote_user', username: 'Guest', role: 'Owner' });
+  await guest.role('Owner');
+  guest.send({ type: 'promote_user', username: 'HuNao', role: 'Player' });
+  await guest.refused('main owner');
+  guest.send({ type: 'promote_user', username: 'Rival', role: 'Owner' });
+  await guest.refused('Only HuNao');
+  guest.send({ type: 'promote_user', username: 'Rival', role: 'Princess' });
+  await rival.role('Princess');
+
+  owner.send({ type: 'promote_user', username: 'Guest', role: 'Player' });
+  await guest.role('Player');
+  assert.equal((await api('/api/me', { token: guestToken })).data.role, 'user');
+  assert.equal((await api('/api/admin/games/pending', { token: guestToken })).status, 403);
+
+  for (const player of [owner, guest, rival]) player.socket.close();
+});
+test('a leader who comes back before the old connection is noticed joins as a member, and a party has one bot', async () => {
+  const token = async (username) => (await api('/api/auth/register', { method: 'POST', body: { username, password: randomBytes(16).toString('hex') } })).data.token;
+  const join = async (login) => {
+    const player = connectPlayer(login, 'unknown-halls');
+    await player.connected;
+    player.send = (message) => player.socket.send(JSON.stringify(message));
+    return player;
+  };
+  const leaderToken = await token('Dropped');
+  const old = await join(leaderToken);
+  const mate = await join(await token('Stayed'));
+  old.send({ type: 'create_party', name: 'Wi-Fi', visibility: 'private' });
+  const { code } = await old.waitFor((message) => message.type === 'party');
+  mate.send({ type: 'join_party', code });
+  await old.waitFor((message) => message.type === 'party' && message.members.length === 2);
+  old.send({ type: 'add_bot' });
+  await old.waitFor((message) => message.type === 'party' && message.bots.length === 1);
+  old.send({ type: 'add_bot' });
+  await old.waitFor((message) => message.type === 'error' && message.message.includes('one bot'));
+  old.send({ type: 'start_party' });
+  await mate.waitFor((message) => message.type === 'party_started');
+
+  const closed = new Promise((resolve) => old.socket.once('close', resolve));
+  const back = await join(leaderToken);
+  back.send({ type: 'join_party', code });
+  await back.waitFor((message) => message.type === 'party_joined');
+  const party = await back.waitFor((message) => message.type === 'party' && message.leader === 'Stayed' && message.members.length === 2);
+  assert.deepEqual([...party.members].sort(), ['Dropped', 'Stayed']);
+  await closed;
+  mate.socket.close();
+  back.socket.close();
+});
+
+test('names with Owner powers cannot be taken by whoever comes first, nor by look-alikes', async () => {
+  const register = (username) => api('/api/auth/register', { method: 'POST', body: { username, password: alicePassword } });
+  assert.equal((await register('hanako')).status, 403, 'kept for a friend');
+  assert.equal((await register('  Zyro ')).status, 403);
+  assert.equal((await register('hana\u212Ao')).status, 400, 'a sign that becomes a k when it is made small');
+  assert.equal((await register('D\u0435s')).status, 400, 'a Cyrillic e');
+  const owner = (await api('/api/auth/login', { method: 'POST', body: { username: 'HuNao', password: ownerPassword } })).data.token;
+  const guest = (await register('Inviter')).data.token;
+  const boss = connectPlayer(owner);
+  const other = connectPlayer(guest);
+  await Promise.all([boss.connected, other.connected]);
+  other.socket.send(JSON.stringify({ type: 'invite_user', username: 'hanako' }));
+  await other.waitFor((message) => message.type === 'error' && /Only HuNao/.test(message.message));
+  assert.equal((await register('hanako')).status, 403, 'only the owner can invite');
+  boss.socket.send(JSON.stringify({ type: 'invite_user', username: 'Hanako' }));
+  await boss.waitFor((message) => message.type === 'error' && /can sign up/.test(message.message));
+  assert.equal((await register('hanako')).status, 201);
+  assert.equal((await register('zyro')).status, 403, 'an invitation is for one name');
+  boss.socket.close();
+  other.socket.close();
+});
+
+test('nothing that one player sends can stop the server for the others', async () => {
+  const raw = () => new Promise((resolve, reject) => { const socket = new WebSocket(websocketUrl); socket.once('open', () => resolve(socket)); socket.once('error', reject); });
+  const big = await raw();
+  big.on('error', () => {});
+  big.send('x'.repeat(40_000)); // more than a frame may hold
+  await once(big, 'close');
+  const { data } = await api('/api/auth/register', { method: 'POST', body: { username: 'Mallory', password: bobPassword } });
+  const mallory = connectPlayer(data.token);
+  await mallory.connected;
+  const trap = { toString: 1, valueOf: 1 };
+  for (const type of ['join_party', 'create_party', 'kick_member', 'ban_member', 'make_leader', 'promote_user', 'invite_user', 'chat', 'coop', 'set_difficulty', 'start_party', 'remove_bot']) {
+    mallory.socket.send(JSON.stringify({ type, code: trap, name: trap, username: trap, role: trap, text: trap, data: trap, difficulty: trap, visibility: trap, seed: trap }));
+  }
+  for (const path of ['/api/games/%', '//', '/api/games/%E0%A4%A', '/api/users/%/avatar']) {
+    const port = Number(new URL(baseUrl).port);
+    await new Promise((resolve) => { const line = createConnection(port, '127.0.0.1', () => line.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)); line.on('data', () => {}); line.on('close', resolve); line.on('error', resolve); });
+  }
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(serverProcess.exitCode, null, `the server stopped: ${serverStderr}`);
+  assert.equal((await api('/api/health')).status, 200);
+  mallory.socket.close();
+});
+
+test('the leader hangs up the house rules, before the hotel is built, and only rules that exist', async () => {
+  const join = async (username) => { const { data } = await api('/api/auth/register', { method: 'POST', body: { username, password: charliePassword } }); const player = connectPlayer(data.token); await player.connected; return player; };
+  const [leader, guest] = [await join('Rita'), await join('Gus')];
+  leader.socket.send(JSON.stringify({ type: 'create_party', name: 'Rules', visibility: 'private', difficulty: 'Hard' }));
+  const party = await leader.waitFor((message) => message.type === 'party');
+  assert.deepEqual(party.rules, []);
+  guest.socket.send(JSON.stringify({ type: 'join_party', code: party.code }));
+  await leader.waitFor((message) => message.type === 'party' && message.members.length === 2);
+  guest.socket.send(JSON.stringify({ type: 'set_rules', rules: ['feather_bed'] }));
+  leader.socket.send(JSON.stringify({ type: 'set_rules', rules: ['lights_out', 'bogus', 'thin_skin', { a: 1 }] }));
+  const seen = await guest.waitFor((message) => message.type === 'party' && message.rules.length > 0);
+  assert.deepEqual(seen.rules, ['lights_out', 'thin_skin']);
+  leader.socket.send(JSON.stringify({ type: 'start_party' }));
+  const started = await guest.waitFor((message) => message.type === 'party_started');
+  assert.deepEqual(started.run, { difficulty: 'Hard', rules: ['lights_out', 'thin_skin'], floor: 1 });
+  leader.socket.send(JSON.stringify({ type: 'set_rules', rules: [] }));
+  leader.socket.send(JSON.stringify({ type: 'set_difficulty', difficulty: 'Easy' }));
+  const after = await guest.waitFor((message) => message.type === 'party' && message.difficulty === 'Easy');
+  assert.deepEqual(after.rules, [], 'that is for the next run');
+  assert.deepEqual(after.run, { difficulty: 'Hard', rules: ['lights_out', 'thin_skin'], floor: 1 }, 'nobody changes a run that is going on');
+  leader.socket.close();
+  guest.socket.close();
+});
+
+test('the leader takes the party down to the Cellars, and nobody else does', async () => {
+  const join = async (username) => { const { data } = await api('/api/auth/register', { method: 'POST', body: { username, password: charliePassword } }); const player = connectPlayer(data.token); await player.connected; return player; };
+  const [leader, guest] = [await join('Dora'), await join('Emil')];
+  leader.socket.send(JSON.stringify({ type: 'create_party', name: 'Down', visibility: 'private', difficulty: 'Normal' }));
+  const party = await leader.waitFor((message) => message.type === 'party');
+  assert.equal(party.floor, 1);
+  guest.socket.send(JSON.stringify({ type: 'join_party', code: party.code }));
+  await leader.waitFor((message) => message.type === 'party' && message.members.length === 2);
+  guest.socket.send(JSON.stringify({ type: 'set_floor', floor: 2 }));
+  leader.socket.send(JSON.stringify({ type: 'set_difficulty', difficulty: 'Easy' }));
+  assert.equal((await guest.waitFor((message) => message.type === 'party' && message.difficulty === 'Easy')).floor, 1, 'only the leader chooses');
+  leader.socket.send(JSON.stringify({ type: 'set_floor', floor: 2 }));
+  await guest.waitFor((message) => message.type === 'party' && message.floor === 2);
+  leader.socket.send(JSON.stringify({ type: 'start_party' }));
+  const started = await guest.waitFor((message) => message.type === 'party_started');
+  assert.equal(started.run.floor, 2);
+  assert.ok(started.runSeed > 2 ** 32 && started.runSeed < 2 ** 33, 'the seed says which floor it is');
+  leader.socket.close();
+  guest.socket.close();
+});
+
+test('doors open for a party one by one, however fast somebody cheats', async () => {
+  const join = async (username) => { const { data } = await api('/api/auth/register', { method: 'POST', body: { username, password: charliePassword } }); const player = connectPlayer(data.token); await player.connected; return player; };
+  const [leader, cheater] = [await join('Lea'), await join('Chris')];
+  leader.socket.send(JSON.stringify({ type: 'create_party', name: 'Doors', visibility: 'private', difficulty: 'Normal' }));
+  const party = await leader.waitFor((message) => message.type === 'party');
+  cheater.socket.send(JSON.stringify({ type: 'join_party', code: party.code }));
+  await leader.waitFor((message) => message.type === 'party' && message.members.length === 2);
+  leader.socket.send(JSON.stringify({ type: 'start_party' }));
+  await cheater.waitFor((message) => message.type === 'party_started');
+  const opened = [];
+  leader.socket.on('message', (raw) => { const message = JSON.parse(raw.toString()); if (message.type === 'coop' && message.data.type === 'doorOpened') opened.push(message.data.newRoomNum); });
+  for (let door = 1; door <= 30; door++) cheater.socket.send(JSON.stringify({ type: 'coop', data: { type: 'doorOpened', newRoomNum: door } }));
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.deepEqual(opened, [1]);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  for (const wrong of ['3', 2.5, -1, 102, null, { a: 1 }]) cheater.socket.send(JSON.stringify({ type: 'coop', data: { type: 'doorOpened', newRoomNum: wrong } })); // none of these is a door
+  cheater.socket.send(JSON.stringify({ type: 'coop', data: { type: 'doorOpened', newRoomNum: 2 } }));
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.deepEqual(opened, [1, 2], 'an ordinary door later is no problem');
+  leader.socket.close();
+  cheater.socket.close();
+});
+
+test('a party in two places, somebody who is blocked, the speed for latecomers, and a party that is out already', async () => {
+  const join = async (username, password = charliePassword, path = '/api/auth/register') => {
+    const { data } = await api(path, { method: 'POST', body: { username, password } });
+    const player = connectPlayer(data.token);
+    await player.connected;
+    player.token = data.token;
+    player.send = (message) => player.socket.send(JSON.stringify(message));
+    player.coop = (data) => player.send({ type: 'coop', data });
+    player.party = (check) => player.waitFor((message) => message.type === 'party' && check(message));
+    return player;
+  };
+  const owner = await join('HuNao', ownerPassword, '/api/auth/login');
+  const [ann, ben] = [await join('Annika'), await join('Benno')];
+  ann.send({ type: 'create_party', name: 'Apart', visibility: 'private' });
+  const { code } = await ann.party(() => true);
+  ben.send({ type: 'join_party', code });
+  owner.send({ type: 'join_party', code });
+  await ann.party((party) => party.members.length === 3);
+  ann.send({ type: 'start_party' });
+  await Promise.all([ann, ben, owner].map((player) => player.waitFor((message) => message.type === 'party_started')));
+
+  // Two players open different doors in the same moment, each where they stand.
+  ann.coop({ type: 'doorOpened', newRoomNum: 41 });
+  ben.coop({ type: 'doorOpened', newRoomNum: 13 });
+  await owner.waitFor((message) => message.type === 'coop' && message.data.newRoomNum === 41);
+  await owner.waitFor((message) => message.type === 'coop' && message.data.newRoomNum === 13);
+
+  // Whoever is blocked is not heard in the hotel either, by the one who blocked them.
+  assert.equal((await api('/api/chat/block', { token: ann.token, method: 'POST', body: { username: 'Benno' } })).status < 300, true);
+  ben.coop({ type: 'chat', text: 'good evening' });
+  await owner.waitFor((message) => message.type === 'coop' && message.data.type === 'chat');
+  await assert.rejects(ann.waitFor((message) => message.type === 'coop' && message.data.type === 'chat', 200));
+
+  // Only somebody whose role allows it sets the speed; whoever comes later is told, and it goes with them.
+  ben.coop({ type: 'admin', command: 'speed', args: ['3'] });
+  owner.coop({ type: 'admin', command: 'speed', args: ['0.5'] });
+  await ben.waitFor((message) => message.type === 'coop' && message.data.command === 'speed');
+  const late = await join('Carlos');
+  late.send({ type: 'join_party', code });
+  const joined = await late.party(() => true);
+  assert.deepEqual(joined.speed, { value: 0.5, from: 'HuNao' });
+  assert.equal(joined.finished, false);
+  owner.send({ type: 'leave_party' });
+  assert.equal((await late.party((party) => party.members.length === 3)).speed, null);
+
+  // The leader has got out: whoever joins now is told so, until the next run begins.
+  ann.coop({ type: 'state', x: 0, y: 1.7, z: 0, yaw: 0, hp: 100, roomNum: 101 });
+  await late.waitFor((message) => message.type === 'coop' && message.data.roomNum === 101);
+  late.send({ type: 'leave_party' });
+  await ann.party((party) => party.members.length === 2 && party.speed === null);
+  late.send({ type: 'join_party', code });
+  assert.equal((await late.party((party) => party.finished)).started, true);
+  await new Promise((resolve) => setTimeout(resolve, 2600)); // two runs never start that close together
+  ann.send({ type: 'start_party' });
+  assert.equal((await late.party((party) => !party.finished && party.members.length === 3)).started, true);
+  for (const player of [owner, ann, ben, late]) player.socket.close();
+});
+
+test('the speed of a party survives a short break of the connection, but not the loss of the role; and the new leader decides whether the run is over', async () => {
+  const join = async (username, password = charliePassword, path = '/api/auth/register') => {
+    const { data } = await api(path, { method: 'POST', body: { username, password } });
+    const player = connectPlayer(data.token);
+    await player.connected;
+    player.token = data.token;
+    player.send = (message) => player.socket.send(JSON.stringify(message));
+    player.coop = (data) => player.send({ type: 'coop', data });
+    player.party = (check) => player.waitFor((message) => message.type === 'party' && check(message));
+    return player;
+  };
+  const owner = await join('HuNao', ownerPassword, '/api/auth/login');
+  const [lena, milo] = [await join('Lena'), await join('Milo')];
+  owner.send({ type: 'promote_user', username: 'Milo', role: 'Super Admin' });
+  await owner.waitFor((message) => message.type === 'role_updated' && message.username === 'Milo');
+  lena.send({ type: 'create_party', name: 'Breaks', visibility: 'private' });
+  const { code } = await lena.party(() => true);
+  milo.send({ type: 'join_party', code });
+  await lena.party((party) => party.members.length === 2);
+  lena.send({ type: 'start_party' });
+  await milo.waitFor((message) => message.type === 'party_started');
+  milo.coop({ type: 'admin', command: 'speed', args: ['2'] });
+  await lena.waitFor((message) => message.type === 'coop' && message.data.command === 'speed');
+  milo.coop({ type: 'doorOpened', newRoomNum: 1 });
+  await lena.waitFor((message) => message.type === 'coop' && message.data.newRoomNum === 1);
+
+  // Back with a new connection before the old one was given up: nothing has changed for anybody.
+  const again = await join('Milo', charliePassword, '/api/auth/login');
+  again.send({ type: 'join_party', code });
+  assert.deepEqual((await again.party((party) => party.members.length === 2)).speed, { value: 2, from: 'Milo' });
+
+  owner.send({ type: 'promote_user', username: 'Milo', role: 'Player' });
+  assert.equal((await again.party((party) => party.speed === null)).members.length, 2); // his new connection has only heard of the changed speed so far
+
+  // Lena is out, Milo is not. When she goes, he leads, and the run is still going on.
+  lena.coop({ type: 'state', x: 0, y: 1.7, z: 0, yaw: 0, hp: 100, roomNum: 101 });
+  again.coop({ type: 'state', x: 0, y: 1.7, z: 0, yaw: 0, hp: 100, roomNum: 40 });
+  await lena.waitFor((message) => message.type === 'coop' && message.data.roomNum === 40);
+  const third = await join('Nora');
+  third.send({ type: 'join_party', code });
+  assert.equal((await third.party(() => true)).finished, true);
+  lena.send({ type: 'leave_party' });
+  assert.equal((await third.party((party) => party.leader === 'Milo')).finished, false);
+  for (const player of [owner, lena, again, third]) player.socket.close();
 });

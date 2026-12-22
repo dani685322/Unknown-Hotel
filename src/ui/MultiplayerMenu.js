@@ -1,14 +1,44 @@
 import { WebSocketClient } from '../net/WebSocketClient.js';
 import { saveAccountData } from '../data/savedata.js';
-import { recognizeSavedAccount, rememberAccountForDevice } from '../data/ipadressrecognize.js';
+import { forgetAccountForDevice, recognizeSavedAccount, rememberAccountForDevice } from '../data/ipadressrecognize.js';
 import { escapeHtml } from '../core/escapeHtml.js';
+import { HOUSE_RULES, goldFactor, readRules } from '../data/houseRules.js';
+import { FLOORS, readFloor } from '../world/floors.js';
+import './party.css';
+
+/** A browser can forbid pages to keep anything. Then a login lasts as long as the page, and everything else works. */
+const keeper = (name) => ({
+  get(key) { try { return globalThis[name].getItem(key); } catch { return null; } },
+  set(key, value) { try { globalThis[name].setItem(key, value); } catch { /* not kept */ } },
+  remove(key) { try { globalThis[name].removeItem(key); } catch { /* nothing was kept */ } },
+});
+const tab = keeper('sessionStorage');
+const device = keeper('localStorage');
 
 const ACCOUNT_KEY = 'unknown-hotel.playerspassword.txt';
 const SESSION_ACCOUNT_KEY = 'unknown-hotel.signed-in-account';
 const SERVER_KEY = 'unknown-hotel.websocket-url';
+// The launcher page keeps its login under the same key, so signing in once covers both pages of this browser tab.
+const LOGIN_KEY = 'unknown-hotel.platform-session';
+const DIFFICULTIES = ['Easy', 'Normal', 'Hard', 'Extreme', 'Hell'];
+const PLACES = 4;
+const COATS = ['#c79a4b', '#38bdf8', '#34d399', '#f472b6']; // you first, then the others as their coats are coloured in the hotel
+/** Five plates to choose the difficulty from. Everyone sees them, only the leader can press them. */
+const levels = (chosen, locked = false) => `<div class="desk-levels" role="group" aria-label="Difficulty">${DIFFICULTIES.map((name) => `<button type="button" data-level="${name}" aria-pressed="${name === chosen}" ${locked ? 'disabled' : ''}>${name}</button>`).join('')}</div>`;
+
+/** Up into the hotel or down into the Cellars. */
+const floors = (chosen, locked = false) => `<div class="desk-levels desk-floors" role="group" aria-label="Floor">${Object.entries(FLOORS).map(([number, { name, doors }]) => `<button type="button" data-floor="${number}" aria-pressed="${Number(number) === chosen}" ${locked ? 'disabled' : ''}><b>${name}</b><small>${doors}</small></button>`).join('')}</div>`;
+
+/** Which house rules hold in the party. Only the leader gets the button that changes them. */
+function rulesLine(party, isLeader) {
+  const rules = readRules(party.rules);
+  const names = HOUSE_RULES.filter(({ id }) => rules.includes(id)).map(({ name }) => name);
+  const worth = Math.round(goldFactor(party.difficulty ?? 'Normal', rules) * 100);
+  return `<div class="party-rules">${isLeader ? '<button type="button" id="party-rules" class="opt-btn">House rules</button>' : ''}<span>${names.length ? `<b>${names.join(', ')}</b>. ` : isLeader ? '' : 'No house rules. '}Everybody takes home ${worth}% of their gold.</span></div>`;
+}
 
 export class MultiplayerMenu {
-  constructor({ onClose, onSession, onChat, onPartyStarted, onPartyLeft, onPlayerState, onRoomState, onRoleUpdate }) {
+  constructor({ onClose, onSession, onChat, onPartyStarted, onPartyLeft, onPlayerState, onRoomState, onRoleUpdate, onServerError, onCoop, onRules, onStart, onParty }) {
     this.onClose = onClose;
     this.onSession = onSession;
     this.onChat = onChat;
@@ -17,33 +47,131 @@ export class MultiplayerMenu {
     this.onPlayerState = onPlayerState;
     this.onRoomState = onRoomState;
     this.onRoleUpdate = onRoleUpdate;
+    this.onServerError = onServerError;
+    this.onCoop = onCoop;
+    this.onRules = onRules;
+    this.onStart = onStart; // begins the run instead of the plain message to the server
+    this.onParty = onParty;
+    this.preparing = null; // the code of a party whose building is still being loaded
     this.root = document.createElement('section');
-    this.root.className = 'multiplayer-screen';
+    this.root.className = 'opt-window desk-screen';
     this.root.hidden = true;
     document.body.append(this.root);
-    this.account = sessionStorage.getItem(SESSION_ACCOUNT_KEY)
+    this.account = tab.get(SESSION_ACCOUNT_KEY)
       ?? recognizeSavedAccount();
     this.ws = null;
     this.players = [];
     this.session = null;
     this.party = null;
     this.publicParties = [];
+    this.difficulty = 'Normal';
     this.pendingPartyCode = null;
     this.renderAuth();
   }
 
   open() {
     this.root.hidden = false;
+    // Leaving the lobby disconnects, so reconnect when a signed-in player comes back to it.
+    const state = this.ws?.socket?.readyState;
+    if (this.session && state !== WebSocket.OPEN && state !== WebSocket.CONNECTING) this.renderLobby();
   }
 
-  close() {
-    this.root.hidden = true;
-    this.onClose?.();
+  /** Picks up the login this tab already has, after a reload or from the launcher. The server decides who it belongs to. */
+  async restoreSession() {
+    let saved = null;
+    try { saved = JSON.parse(tab.get(LOGIN_KEY)); } catch { /* unreadable means signed out */ }
+    if (typeof saved?.token !== 'string') return;
+    try {
+      const response = await fetch(`${location.origin}/api/me`, { headers: { Authorization: `Bearer ${saved.token}` } });
+      if (this.session) return; // someone signed in while we were asking
+      if (response.status === 401) tab.remove(LOGIN_KEY);
+      if (!response.ok) return;
+      const { username, role } = await response.json();
+      this.account = username;
+      this.session = { token: saved.token, role, username, server: location.origin };
+      this.onSession?.(this.session);
+      if (!this.root.hidden) this.renderLobby(`Signed in as ${username}.`);
+    } catch { /* The server is away; the player can still sign in by hand. */ }
+  }
+
+  /** Opened from the account button: sign-in when signed out, otherwise the account choices. */
+  openAccount() {
+    this.root.hidden = false;
+    if (this.session) this.renderAccount();
+    else this.renderAuth();
+  }
+
+  renderAccount() {
+    const { username, role } = this.session;
+    const roleName = role && role !== 'user' ? role : 'Player';
+    this.root.innerHTML = `
+      <div class="opt-panel is-small">
+        <div class="opt-head"><h2>${escapeHtml(username)}</h2></div>
+        <div class="desk-body">
+          <p>${escapeHtml(roleName.charAt(0).toUpperCase() + roleName.slice(1))} of the hotel</p>
+          <div class="desk-choices">
+            <button type="button" data-account="lobby">Play with friends</button>
+            <button type="button" data-account="change">Change account</button>
+            <button type="button" data-account="signout" class="is-bad">Sign out</button>
+            <button type="button" data-account="back">Back</button>
+          </div>
+        </div>
+      </div>`;
+    const actions = {
+      lobby: () => this.renderLobby(),
+      change: () => this.renderAuth(`${username} stays signed in until the other account signs in.`),
+      signout: () => this.signOut(),
+      back: () => { this.root.hidden = true; },
+    };
+    this.root.querySelectorAll('[data-account]').forEach((button) => {
+      button.addEventListener('click', actions[button.dataset.account]);
+    });
+    this.root.querySelector('[data-account="back"]').focus();
+  }
+
+  signOut() {
+    const { session } = this;
+    if (!session) return;
+    this.leaveServer();
+    this.session = null;
+    this.account = null;
+    tab.remove(SESSION_ACCOUNT_KEY);
+    tab.remove(LOGIN_KEY);
+    forgetAccountForDevice();
+    this.endSession(session);
+    this.onSession?.(null);
+    this.renderAuth(`${session.username} is signed out.`);
+  }
+
+  /** Drops the lobby connection and any party that came with it. */
+  leaveServer() {
+    const { ws, party } = this;
+    this.ws = null;
+    this.party = null;
+    ws?.disconnect();
+    if (party) this.onPartyLeft?.();
+  }
+
+  /** Tells the server to stop accepting an old login. Signing out still works here if the server is away. */
+  endSession(session) {
+    fetch(`${session.server}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${session.token}` } }).catch(() => {});
+  }
+
+  /** The server decides roles. An owner can change one while the player is signed in. */
+  setRole(role) {
+    if (!this.session || typeof role !== 'string') return;
+    this.session.role = role === 'Player' ? '' : role;
+    this.onSession?.(this.session);
+  }
+
+  /** The signed-in username. The lobby nickname is only decoration and never identifies anyone. */
+  get me() {
+    return this.session?.username ?? this.account;
   }
 
   readAccounts() {
     try {
-      const value = JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? '[]');
+      const value = JSON.parse(device.get(ACCOUNT_KEY) ?? '[]');
       return Array.isArray(value) ? value : [];
     } catch {
       return [];
@@ -51,7 +179,7 @@ export class MultiplayerMenu {
   }
 
   writeAccounts(accounts) {
-    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(accounts));
+    device.set(ACCOUNT_KEY, JSON.stringify(accounts));
   }
 
   async hashPassword(password, salt) {
@@ -65,31 +193,30 @@ export class MultiplayerMenu {
       .map((byte) => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  renderAuth(message = '', mode = 'login') {
+  renderAuth(message = '', mode = 'login', username = '') {
+    const joining = mode === 'register';
     this.root.innerHTML = `
-      <div class="multiplayer-panel">
-        <p class="multiplayer-eyebrow">BETA / LOCAL LOBBY</p>
-        <h2>Hotel Network</h2>
-        <div class="multiplayer-tabs">
-          <button type="button" data-auth-mode="login" class="${mode === 'login' ? 'active' : ''}">Login</button>
-          <button type="button" data-auth-mode="register" class="${mode === 'register' ? 'active' : ''}">Sign Up</button>
-        </div>
-        <form class="multiplayer-auth">
-          <label>Server<input name="server" value="${escapeHtml(this.getApiUrl())}" placeholder="http://localhost:8080" required></label>
-          <label>Username<input name="username" maxlength="24" autocomplete="username" required></label>
-          <label>Password<input name="password" type="password" minlength="6" maxlength="64" autocomplete="current-password" required></label>
-          <div class="multiplayer-actions">
-            <button type="submit" name="mode" value="${mode}">${mode === 'register' ? 'Create account' : 'Login'}</button>
+      <div class="opt-panel is-small">
+        <div class="opt-head"><h2>${joining ? 'Check in' : 'Welcome back'}</h2><button type="button" class="opt-close" aria-label="Back">&times;</button></div>
+        <div class="desk-body">
+          <div class="desk-tabs">
+            <button type="button" data-auth-mode="login" class="${joining ? '' : 'active'}">Log in</button>
+            <button type="button" data-auth-mode="register" class="${joining ? 'active' : ''}">Sign up</button>
           </div>
-        </form>
-        <p class="multiplayer-message">${escapeHtml(message)}</p>
-        <button class="multiplayer-close" type="button">Back</button>
+          <form class="desk-form">
+            <label class="desk-field">Username<input name="username" value="${escapeHtml(username)}" maxlength="24" autocomplete="username" required></label>
+            <label class="desk-field">Password<input name="password" type="password" minlength="6" maxlength="64" autocomplete="${joining ? 'new-password' : 'current-password'}" required></label>
+            <details><summary class="desk-note">Server</summary><label class="desk-field"><input name="server" value="${escapeHtml(this.getApiUrl())}" aria-label="Server address" required></label></details>
+            <button type="submit" class="desk-plate" name="mode" value="${mode}">${joining ? 'Create account' : 'Log in'}</button>
+          </form>
+          <p class="desk-note" role="status">${escapeHtml(message)}</p>
+        </div>
       </div>`;
-    this.root.querySelector('.multiplayer-close').addEventListener('click', () => this.close());
+    this.root.querySelector('.opt-close').addEventListener('click', () => (this.session ? this.renderAccount() : this.close()));
     this.root.querySelectorAll('[data-auth-mode]').forEach((button) => {
       button.addEventListener('click', () => this.renderAuth('', button.dataset.authMode));
     });
-    this.root.querySelector('.multiplayer-auth').addEventListener('submit', (event) => this.submitAuth(event));
+    this.root.querySelector('.desk-form').addEventListener('submit', (event) => this.submitAuth(event));
   }
 
   async submitAuth(event) {
@@ -101,11 +228,11 @@ export class MultiplayerMenu {
     const server = String(values.get('server')).trim().replace(/\/$/, '').replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
     const mode = event.submitter?.value;
     if (!/^https?:\/\//i.test(server)) {
-      this.renderAuth('Enter a valid http:// or https:// authentication server URL.');
+      this.renderAuth('Enter a valid http:// or https:// authentication server URL.', mode, username);
       return;
     }
     if (!username || password.length < 6) {
-      this.renderAuth('Username and a password of at least 6 characters are required.');
+      this.renderAuth('Username and a password of at least 6 characters are required.', mode, username);
       return;
     }
     try {
@@ -116,47 +243,64 @@ export class MultiplayerMenu {
       });
       const result = await response.json().catch(() => ({ error: `Server returned HTTP ${response.status}` }));
       if (!response.ok) {
-        this.renderAuth(result.error ?? 'Login failed.');
+        this.renderAuth(result.error ?? 'Login failed.', mode, username);
         return;
       }
+      const previous = this.session;
+      if (previous) {
+        this.leaveServer();
+        this.endSession(previous);
+      }
       this.account = result.username;
-      this.session = { token: result.token, role: result.role, username: result.username };
-      sessionStorage.setItem(SESSION_ACCOUNT_KEY, result.username);
+      this.session = { token: result.token, role: result.role, username: result.username, server };
+      tab.set(SESSION_ACCOUNT_KEY, result.username);
       saveAccountData(result.username);
       rememberAccountForDevice(result.username);
       const socketUrl = server === location.origin
         ? `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`
         : `${server.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/ws`;
-      localStorage.setItem(SERVER_KEY, socketUrl);
+      device.set(SERVER_KEY, socketUrl);
+      if (server === location.origin) tab.set(LOGIN_KEY, JSON.stringify({ token: result.token, username: result.username, role: result.role }));
+      else tab.remove(LOGIN_KEY); // only ever send a login back to the server it came from
       this.onSession?.(this.session);
       this.renderLobby(`${mode === 'register' ? 'Account created' : 'Signed in'} as ${result.username}.`);
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'network request failed';
-      this.renderAuth(`Could not reach the authentication server: ${detail}`);
+      this.renderAuth(`Could not reach the authentication server: ${detail}`, mode, username);
     }
   }
 
   renderLobby(message = '') {
     this.root.innerHTML = `
-      <div class="multiplayer-panel">
-        <p class="multiplayer-eyebrow">UNKNOWN HOTEL</p>
-        <h2>Multiplayer</h2>
-        <label class="lobby-nickname">Nickname<input id="party-nickname" maxlength="24" value="${escapeHtml(this.account ?? '')}" placeholder="your name"></label>
-        <h3>Create party</h3>
-        <label class="public-check"><input id="party-public" type="checkbox" checked> <span>Public party</span> <small>(shown in the list below)</small></label>
-        <label class="lobby-difficulty">Difficulty<select id="party-difficulty"><option value="Easy">Easy</option><option value="Normal" selected>Normal</option><option value="Hard">Hard</option><option value="Extreme">Extreme</option><option value="Hell">Hell</option></select></label>
-        <button type="button" id="party-create" class="lobby-create">Create party</button>
-        <p class="lobby-or">or pick a public party</p>
-        <div class="public-parties" id="public-parties"></div>
-        <button type="button" id="party-refresh" class="lobby-refresh">Refresh</button>
-        <p class="lobby-or">or join with a code</p>
-        <div class="code-join"><input id="party-code" maxlength="6" placeholder="CODE"><button type="button" id="party-join">Join</button></div>
-        <div class="multiplayer-status"><b>Lobby</b><span id="beta-status">Disconnected</span></div>
-        <div class="multiplayer-player-list" id="beta-player-list"></div>
-        <p class="multiplayer-message">${escapeHtml(message)}</p>
-        <button type="button" id="beta-close" class="lobby-back">Back ›</button>
-        <label class="multiplayer-server"><input id="beta-server" value="${escapeHtml(this.getServerUrl())}" aria-label="WebSocket server" hidden></label>
+      <div class="opt-panel">
+        <div class="opt-head"><h2 id="party-title">Play with friends</h2><button type="button" id="beta-close" class="opt-close" aria-label="Back">&times;</button></div>
+        <div class="desk-body">
+          <div class="desk-two" id="party-doors">
+            <section>
+              <h3>Open a party</h3>
+              <label class="desk-field">Name of the party<input id="party-nickname" maxlength="32" value="${escapeHtml(`${this.account ?? 'Explorer'}'s party`)}"></label>
+              ${levels(this.difficulty)}
+              <label class="desk-check"><input id="party-public" type="checkbox" checked>Anyone may join it from the list</label>
+              <div class="desk-row"><button type="button" id="party-create" class="desk-plate">Open the party</button></div>
+            </section>
+            <section>
+              <h3>Join a party</h3>
+              <div class="desk-row"><label class="desk-field">Code<input id="party-code" maxlength="6" size="8" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button type="button" id="party-join" class="opt-btn" style="align-self:end;min-height:44px">Join</button></div>
+              <div class="desk-list" id="public-parties"></div>
+              <button type="button" id="party-refresh" class="desk-link">Look again</button>
+            </section>
+          </div>
+          <div id="party-view" hidden></div>
+          <div class="party-foot"><span class="desk-status" id="beta-status" role="status" data-kind="pending">Not connected yet</span><span class="desk-note" id="beta-player-list"></span></div>
+          <p class="desk-note" role="status">${escapeHtml(message)}</p>
+          <input id="beta-server" value="${escapeHtml(this.getServerUrl())}" hidden>
+        </div>
       </div>`;
+    this.root.querySelectorAll('#party-doors [data-level]').forEach((button) => button.addEventListener('click', () => {
+      this.difficulty = button.dataset.level;
+      this.root.querySelectorAll('#party-doors [data-level]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+    }));
+    this.root.querySelector('#party-code').addEventListener('keydown', (event) => { if (event.key === 'Enter') this.joinParty(); });
     this.root.querySelector('#beta-close').addEventListener('click', () => this.close());
     this.root.querySelector('#party-refresh').addEventListener('click', () => this.refreshPublicParties());
     this.root.querySelector('#party-create').addEventListener('click', () => this.createParty());
@@ -167,7 +311,7 @@ export class MultiplayerMenu {
   }
 
   getServerUrl() {
-    const saved = localStorage.getItem(SERVER_KEY);
+    const saved = device.get(SERVER_KEY);
     if (saved && !saved.includes('-8080.app.github.dev') && !saved.includes(':8080')) return saved;
     return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`;
   }
@@ -183,19 +327,20 @@ export class MultiplayerMenu {
       this.setLobbyStatus('Enter a ws:// or wss:// server URL.', 'error');
       return;
     }
-    localStorage.setItem(SERVER_KEY, url);
+    device.set(SERVER_KEY, url);
     this.ws?.disconnect();
     let connectionError = false;
     this.setLobbyStatus('Connecting...', 'pending');
-    this.ws = new WebSocketClient({
+    const client = new WebSocketClient({
       url,
       username: this.account,
       token: this.session?.token,
       onOpen: () => {
         this.setLobbyStatus('Authenticating...', 'pending');
       },
-      onJoined: () => {
+      onJoined: (joined) => {
         connectionError = false;
+        this.setRole(joined.role);
         this.setLobbyStatus('Connected', 'ok');
         if (this.pendingPartyCode) {
           const code = this.pendingPartyCode;
@@ -205,18 +350,26 @@ export class MultiplayerMenu {
         }
       },
       onClose: () => {
+        if (this.ws !== client) return; // an older connection that has already been replaced
         if (!connectionError) this.setLobbyStatus('Disconnected', 'error');
+        if (!this.party) return;
+        this.party = null;
+        this.updatePartyView();
+        this.onPartyLeft?.();
       },
+      onCoop: (from, data) => this.onCoop?.(from, data),
       onError: (message) => {
-        connectionError = true;
+        connectionError = !client.authenticated; // a wrong code must not hide a later "Disconnected"
         this.setLobbyStatus(message, 'error');
+        this.onServerError?.(message); // the lobby may be hidden behind a run
       },
       onMessage: (message) => this.onChat?.(message),
       onGameChat: (message) => this.onChat?.(message),
       onParty: (party) => {
         this.party = party;
         this.updatePartyView();
-        this.setLobbyStatus(`Joined ${party.name}`, 'ok');
+        if (this.preparing !== party.code) this.setLobbyStatus(`Joined ${party.name}`, 'ok');
+        this.onParty?.(party);
         if (party.started) this.onPartyStarted?.(party);
       },
       onPublicParties: (parties) => {
@@ -245,9 +398,13 @@ export class MultiplayerMenu {
         this.onPartyStarted?.(party);
       },
       onRoomState: (state) => this.onRoomState?.(state),
-      onRoleUpdated: (update) => this.onRoleUpdate?.(update),
+      onRoleUpdated: (update) => {
+        if (update.username === this.session?.username) this.setRole(update.role);
+        this.onRoleUpdate?.(update);
+      },
     });
-    this.ws.connect();
+    this.ws = client;
+    client.connect();
   }
 
   refreshPublicParties() {
@@ -260,11 +417,9 @@ export class MultiplayerMenu {
   }
 
   createParty() {
-    const nickname = this.root.querySelector('#party-nickname')?.value.trim();
-    const name = `${nickname || 'Explorer'}'s party`;
+    const name = this.root.querySelector('#party-nickname')?.value.trim() || `${this.account ?? 'Explorer'}'s party`;
     const visibility = this.root.querySelector('#party-public')?.checked ? 'public' : 'private';
-    const difficulty = this.root.querySelector('#party-difficulty')?.value ?? 'Normal';
-    if (nickname) this.account = nickname.slice(0, 24);
+    const { difficulty } = this;
     if (!this.ws?.socket || this.ws.socket.readyState !== WebSocket.OPEN) {
       this.setLobbyStatus('Connect to the server first.', 'error');
       return;
@@ -288,40 +443,48 @@ export class MultiplayerMenu {
     this.ws.joinParty(code);
   }
 
+  /** While a building is being loaded nobody can press the start button a second time, which would send everybody back to Reception. */
+  setPreparing(code) {
+    this.preparing = code;
+    this.updatePartyView();
+    if (!code || !this.party) return;
+    this.setLobbyStatus(this.waitingWords(), 'pending');
+  }
+
+  waitingWords() { return readFloor(this.party?.floor) === 2 ? 'The lift is going down…' : 'Preparing the hotel…'; }
+
   updatePartyView() {
-    let view = this.root.querySelector('#party-view');
-    if (!view) {
-      view = document.createElement('div');
-      view.id = 'party-view';
-      view.className = 'party-view';
-      this.root.querySelector('.multiplayer-panel')?.append(view);
-    }
-    if (!this.party) {
-      view.innerHTML = '';
-      return;
-    }
-    const isLeader = this.party.leader === this.account;
-    const botControls = (this.party.bots ?? []).map((bot) =>
-      isLeader ? `<div class="party-member-row bot-member"><b>${escapeHtml(bot)}</b><button type="button" data-remove-bot="${escapeHtml(bot)}">Remove</button></div>` : `<span class="party-bot-label">${escapeHtml(bot)} / Bot</span>`
-    ).join('');
-    const followerControls = this.party.members
-      .filter((member) => member !== this.party.leader)
-      .map((member) => {
-        const safeMember = escapeHtml(member);
-        if (!isLeader || member === this.account) return `<span class="party-player-label">${safeMember}</span>`;
-        return `<div class="party-member-row"><b>${safeMember}</b><div><button type="button" data-leader="${safeMember}">Lead</button><button type="button" data-kick="${safeMember}">Kick</button><button type="button" data-ban="${safeMember}">Ban</button></div></div>`;
-      }).join('');
-    const humanControls = `<div class="party-leader-block"><div class="party-member-row party-leader-row"><b>${escapeHtml(this.party.leader)} / Leader</b><span class="party-member-tag">${this.party.leader === this.account ? 'YOU' : 'LEADER'}</span></div><div class="party-members-under-leader">${followerControls}${botControls}</div></div>`;
-    const addBot = isLeader ? '<button type="button" id="party-add-bot">+ Add Bot</button>' : '';
-    const difficultyControl = isLeader
-      ? `<label class="party-difficulty">Difficulty<select id="party-difficulty-live"><option ${this.party.difficulty === 'Easy' ? 'selected' : ''}>Easy</option><option ${this.party.difficulty === 'Normal' ? 'selected' : ''}>Normal</option><option ${this.party.difficulty === 'Hard' ? 'selected' : ''}>Hard</option><option ${this.party.difficulty === 'Extreme' ? 'selected' : ''}>Extreme</option><option ${this.party.difficulty === 'Hell' ? 'selected' : ''}>Hell</option></select></label>`
-      : `<p class="party-difficulty-readout">Difficulty <b>${escapeHtml(this.party.difficulty ?? 'Normal')}</b></p>`;
-    const memberCount = this.party.members.length + (this.party.bots ?? []).length;
-    const canStart = memberCount >= 2;
-    const startButton = isLeader
-      ? `<button type="button" id="party-start" class="party-start ${canStart ? 'ready' : ''}" ${canStart ? '' : 'disabled'}>Start Hotel</button>`
-      : `<button type="button" class="party-start waiting" disabled>Waiting for leader</button>`;
-    view.innerHTML = `<h3>${escapeHtml(this.party.name)}</h3><p>Code <b>${escapeHtml(this.party.code)}</b> · ${escapeHtml(this.party.visibility)}</p>${difficultyControl}<div class="party-members">${humanControls}</div>${addBot}${startButton}<button type="button" id="party-leave">Leave Party</button>`;
+    const view = this.root.querySelector('#party-view');
+    if (!view) return; // the account or the sign-in is on the screen
+    // In a party only the party matters: everything about opening and joining steps aside.
+    const { party } = this;
+    view.hidden = !party;
+    this.root.querySelector('#party-doors').hidden = Boolean(party);
+    this.root.querySelector('#party-title').textContent = party ? party.name : 'Play with friends';
+    if (!party) { view.innerHTML = ''; return; }
+    const isLeader = party.leader === this.me;
+    const guests = [party.leader, ...party.members.filter((member) => member !== party.leader)];
+    const bots = party.bots ?? [];
+    const hooks = guests.map((member, i) => {
+      const name = escapeHtml(member);
+      const tools = isLeader && member !== this.me ? `<div><button type="button" class="desk-link" data-leader="${name}">Make leader</button><button type="button" class="desk-link" data-kick="${name}">Send away</button><button type="button" class="desk-link is-bad" data-ban="${name}">Ban</button></div>` : '';
+      return `<div class="party-guest" style="--guest:${member === this.me ? COATS[0] : COATS[1 + (i % 3)]}"><b>${name}</b><em>${member === party.leader ? 'Leads the party' : 'Guest'}${member === this.me ? ' (you)' : ''}</em>${tools}</div>`;
+    });
+    hooks.push(...bots.map((bot) => `<div class="party-guest" style="--guest:#a5d6a0"><b>${escapeHtml(bot)}</b><em>Hotel buddy</em>${isLeader ? `<div><button type="button" class="desk-link" data-remove-bot="${escapeHtml(bot)}">Send away</button></div>` : ''}</div>`));
+    while (hooks.length < PLACES) hooks.push(`<div class="party-guest is-empty">Free place${isLeader && !bots.length && hooks.length === guests.length ? '<button type="button" id="party-add-bot" class="desk-link" style="justify-self:center">Call a hotel buddy</button>' : ''}</div>`);
+    const canStart = guests.length + bots.length >= 2;
+    const waits = this.preparing === party.code;
+    view.innerHTML = `<div class="desk-body" style="padding:0">
+      <div class="party-code"><strong>${escapeHtml(party.code)}</strong><p>Tell your friends this code${party.visibility === 'public' ? ', or let them pick the party from the list' : ''}.</p><button type="button" id="party-copy" class="opt-btn">Copy the code</button></div>
+      <div class="party-rack">${hooks.join('')}</div>
+      ${floors(readFloor(party.floor), !isLeader)}
+      ${levels(party.difficulty ?? 'Normal', !isLeader)}
+      ${rulesLine(party, isLeader)}
+      <div class="party-foot">${waits ? `<button type="button" class="desk-plate" disabled>${this.waitingWords()}</button>` : isLeader ? `<button type="button" id="party-start" class="desk-plate" ${canStart ? '' : 'disabled'}>${canStart ? (readFloor(party.floor) === 2 ? 'Down to the Cellars' : 'Enter the hotel') : 'Waiting for a second guest'}</button>` : '<button type="button" class="desk-plate" disabled>The leader opens the door</button>'}<button type="button" id="party-leave" class="desk-link is-bad">Leave the party</button></div>
+    </div>`;
+    view.querySelector('#party-copy')?.addEventListener('click', async (event) => {
+      try { await navigator.clipboard.writeText(party.code); event.target.textContent = 'Copied'; } catch { event.target.textContent = 'Please copy it by hand'; }
+    });
     view.querySelector('#party-leave')?.addEventListener('click', () => this.ws?.leaveParty());
     view.querySelectorAll('[data-leader]').forEach((button) => {
       button.addEventListener('click', () => this.ws?.makeLeader(button.dataset.leader));
@@ -332,15 +495,19 @@ export class MultiplayerMenu {
     view.querySelectorAll('[data-ban]').forEach((button) => {
       button.addEventListener('click', () => this.ws?.banMember(button.dataset.ban));
     });
+    view.querySelector('#party-rules')?.addEventListener('click', () => this.onRules?.({ difficulty: party.difficulty ?? 'Normal', rules: party.rules }, ({ rules }) => this.ws?.setRules(rules)));
     view.querySelector('#party-add-bot')?.addEventListener('click', () => this.ws?.addBot());
-    view.querySelector('#party-difficulty-live')?.addEventListener('change', (event) => this.ws?.setDifficulty(event.target.value));
-    view.querySelector('#party-start')?.addEventListener('click', () => {
+    view.querySelectorAll('[data-level]').forEach((button) => button.addEventListener('click', () => this.ws?.setDifficulty(button.dataset.level)));
+    view.querySelectorAll('[data-floor]').forEach((button) => button.addEventListener('click', () => this.ws?.setFloor(Number(button.dataset.floor))));
+    view.querySelector('#party-start')?.addEventListener('click', ({ currentTarget: button }) => {
       if (!this.ws?.socket || this.ws.socket.readyState !== WebSocket.OPEN) {
-        this.setLobbyStatus('Not connected. Press Connect, then try again.', 'error');
+        this.setLobbyStatus('Not connected. Please close this and open it again.', 'error');
         return;
       }
       this.setLobbyStatus('Starting Hotel...', 'pending');
-      this.ws.startParty();
+      button.disabled = true; // a second click would start a second run
+      setTimeout(() => { button.disabled = false; }, 3500);
+      if (this.onStart) this.onStart(); else this.ws.startParty();
     });
     view.querySelectorAll('[data-remove-bot]').forEach((button) => {
       button.addEventListener('click', () => this.ws?.removeBot(button.dataset.removeBot));
@@ -351,8 +518,8 @@ export class MultiplayerMenu {
     const host = this.root.querySelector('#public-parties');
     if (!host) return;
     host.innerHTML = this.publicParties.length
-      ? `<h3>Public Parties</h3>${this.publicParties.map((party) => `<div class="public-party-row"><div><b>${escapeHtml(party.name)}</b><span>${escapeHtml(party.members)}/4 · ${escapeHtml(party.difficulty ?? 'Normal')} · ${escapeHtml(party.code)}</span></div><button type="button" data-public-code="${escapeHtml(party.code)}">Join</button></div>`).join('')}`
-      : '<p>No public parties.</p>';
+      ? this.publicParties.map((party) => `<div><div><b>${escapeHtml(party.name)}</b><span>${escapeHtml(party.members)} of ${PLACES} guests, ${escapeHtml(party.difficulty ?? 'Normal')}</span></div><button type="button" class="opt-btn" data-public-code="${escapeHtml(party.code)}">Join</button></div>`).join('')
+      : '<p>No open parties right now.</p>';
     host.querySelectorAll('[data-public-code]').forEach((button) => {
       button.addEventListener('click', () => this.ws?.joinParty(button.dataset.publicCode));
     });
@@ -369,8 +536,9 @@ export class MultiplayerMenu {
   updatePlayerList() {
     const list = this.root.querySelector('#beta-player-list');
     if (!list) return;
-    const names = [this.account, ...this.players.map((player) => typeof player === 'string' ? player : player.username).filter(Boolean)].filter((name, index, values) => values.indexOf(name) === index);
-    list.innerHTML = names.map((name) => `<div><span></span>${escapeHtml(name)}</div>`).join('');
+    const names = [this.me, ...this.players.map((player) => typeof player === 'string' ? player : player.username).filter(Boolean)].filter((name, index, values) => values.indexOf(name) === index);
+    const others = names.length - 1;
+    list.textContent = others > 0 ? `${others} other ${others === 1 ? 'guest is' : 'guests are'} at the desk` : '';
   }
 
   downloadAccounts() {

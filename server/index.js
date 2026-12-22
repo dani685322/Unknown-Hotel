@@ -4,8 +4,13 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { WebSocketServer, WebSocket } from 'ws';
-import { ADMIN_USERNAMES, CHAT_ROLES } from '../Secret Folder/UsernameAdmin.js';
+import { CHAT_ROLES, commandsFor, findRole, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
 import { normalizeBlueprint } from '../src/core/BlueprintGraph.js';
+import { readRules } from '../src/data/houseRules.js';
+import { readFloor, seedForFloor } from '../src/world/floors.js';
+
+/** A party cannot start two runs within this time: everybody would lose what they packed in the Cloakroom. */
+const START_MS = 2500;
 
 const host = process.env.SERVER_HOST ?? '0.0.0.0';
 const port = Number(process.env.SERVER_PORT ?? 8080);
@@ -261,6 +266,13 @@ function partySockets(code) {
   return [...sockets].filter((socket) => socket.user && socket.partyCode === code);
 }
 
+/** Whether the party's leader is out of the building, by what their own game said last: then the run is over for whoever comes now. */
+function isFinished(party) {
+  const leader = partySockets(party.code).findLast((member) => member.user === party.leader); // the newest, if an old connection still hangs
+  if (leader?.isOut !== undefined) party.finished = leader.isOut;
+  return party.finished === true;
+}
+
 function broadcastPlayers() {
   const players = [...sockets].filter((socket) => socket.user).map((socket) => socket.user);
   const payload = JSON.stringify({ type: 'players', players });
@@ -305,10 +317,53 @@ function broadcastParty(code) {
     members: partySockets(code).map((socket) => socket.user),
     bots: party.bots,
     difficulty: party.difficulty ?? 'Normal',
+    rules: party.rules ?? [],
+    floor: readFloor(party.floor),
+    run: party.run ?? null, // what the present run was started with
     started: party.started,
+    finished: isFinished(party),
+    speed: party.speed ?? null,
     runSeed: party.runSeed ?? null,
     roomIndex: party.roomIndex ?? 0,
   });
+}
+
+// Takes a player out of their party, hands leadership to whoever is left, and drops empty parties.
+function leavePartyFor(socket) {
+  const code = socket.partyCode;
+  if (!code) return;
+  const party = parties.get(code);
+  const remaining = partySockets(code).filter((member) => member !== socket);
+  if (party && party.leader === socket.user) party.leader = remaining[0]?.user ?? '';
+  if (party?.speed?.from === socket.user && !remaining.some((member) => member.user === socket.user)) party.speed = null; // their speed goes with them, unless they are back already
+  socket.partyCode = null;
+  if (remaining.length === 0) parties.delete(code);
+  else broadcastParty(code);
+  broadcastPublicParties();
+}
+
+// Shared-run messages relayed between party members. The leader's game decides rooms and monsters,
+// so anything that changes the world for everyone is accepted from the leader only.
+const COOP_FROM_ANYONE = new Set(['state', 'doorOpened', 'bookCollected', 'puzzle', 'gesture', 'helpUp', 'chat', 'hello']);
+const COOP_FROM_LEADER = new Set(['spawnEntity', 'welcome', 'warp']);
+// The same messages, accepted from a member whose account role allows the matching Admin command.
+const COOP_FROM_ROLE = { spawnEntity: 'spawn', warp: 'tp' };
+// Admin commands that may be carried out in other party members' games.
+const COOP_ADMIN_COMMANDS = new Set(['god', 'noclip', 'heal', 'damage', 'revive', 'give', 'fuel', 'gold', 'kill', 'speed']);
+const COOP_MESSAGES_PER_SECOND = 40;
+/** Nobody can cross even the shortest room faster than this, so a flood of opened doors is cheating. */
+const DOOR_MS = 700;
+/** Names with Owner powers that may sign up just now: name in small letters → until when. */
+const invitedNames = new Map();
+const INVITE_MS = 60 * 60 * 1000;
+const coopRate = new WeakMap();
+
+function allowCoopMessage(socket) {
+  const second = Math.floor(Date.now() / 1000);
+  const rate = coopRate.get(socket);
+  if (!rate || rate.second !== second) { coopRate.set(socket, { second, count: 1 }); return true; }
+  rate.count += 1;
+  return rate.count <= COOP_MESSAGES_PER_SECOND;
 }
 
 function sendJson(response, status, value) {
@@ -344,6 +399,8 @@ function authorize(request) {
     ?? request.headers['x-session-token'];
   return token ? sessions.get(token) : null;
 }
+
+const hasBlocked = (blocker, blocked) => Boolean(database.prepare('SELECT 1 FROM chat_blocks WHERE blocker = ? AND blocked = ?').get(blocker.toLowerCase(), blocked.toLowerCase()));
 
 function broadcastChat(socket, message) {
   if (!socket.partyCode) return;
@@ -409,6 +466,20 @@ function chatRole(username) {
   const user = database.prepare('SELECT role FROM users WHERE lower(username) = lower(?)').get(username);
   if (user?.role === 'owner') return 'Owner';
   return CHAT_ROLES.includes(user?.role) ? user.role : '';
+}
+
+/** Admin commands this account may use, worked out from the login and the stored role, never from a message. */
+function commandsOf(username) {
+  return commandsFor(username, chatRole(username));
+}
+
+function mayRelayCoop(party, username, data) {
+  if (COOP_FROM_ANYONE.has(data.type)) return true;
+  if (COOP_FROM_LEADER.has(data.type) && party.leader === username) return true;
+  if (Object.hasOwn(COOP_FROM_ROLE, data.type)) return commandsOf(username).has(COOP_FROM_ROLE[data.type]);
+  if (data.type !== 'admin' || !COOP_ADMIN_COMMANDS.has(data.command)) return false;
+  if (!Array.isArray(data.args) || data.args.length > 4 || data.args.some((arg) => typeof arg !== 'string' || arg.length > 32)) return false;
+  return commandsOf(username).has(data.command);
 }
 
 function normalizeSlug(value) {
@@ -653,7 +724,7 @@ function ensureWallet(username) {
   }
 }
 
-const httpServer = http.createServer(async (request, response) => {
+async function handleRequest(request, response) {
   if (request.method === 'OPTIONS') return sendJson(response, 204, {});
 
   if ((request.url === '/' || request.url === '/api/health') && request.method === 'GET') {
@@ -670,6 +741,12 @@ const httpServer = http.createServer(async (request, response) => {
       const { username, password } = await readJson(request);
       const cleanName = typeof username === 'string' ? username.trim() : '';
       if (!cleanName || cleanName.length > 24) return sendJson(response, 400, { error: 'Username must be 1 to 24 characters.' });
+      // Only plain letters, digits and signs: look-alikes from other alphabets could pass for somebody else.
+      if (!/^[\x21-\x7E](?:[\x20-\x7E]*[\x21-\x7E])?$/.test(cleanName)) return sendJson(response, 400, { error: 'Please use only letters, digits and simple signs in the username.' });
+      // The names in UsernameAdmin.js carry every command, so they are not for whoever comes first.
+      if (isAdminUsername(cleanName) && !(invitedNames.get(cleanName.toLowerCase()) > Date.now())) {
+        return sendJson(response, 403, { error: `"${cleanName}" is kept for a friend of the owner. The owner can let you in with: invite ${cleanName}` });
+      }
       if (typeof password !== 'string' || password.length < 6 || password.length > 64) return sendJson(response, 400, { error: 'Password must be 6 to 64 characters.' });
       const existing = database.prepare('SELECT id FROM users WHERE lower(username) = lower(?)').get(cleanName);
       if (existing) return sendJson(response, 409, { error: 'That username is already registered.' });
@@ -679,11 +756,18 @@ const httpServer = http.createServer(async (request, response) => {
       ensureWallet(cleanName);
       const token = crypto.randomBytes(32).toString('base64url');
       sessions.set(token, { username: cleanName, role: 'user' });
+      invitedNames.delete(cleanName.toLowerCase());
       rememberAccountAddress(cleanName, requestIp(request));
       return sendJson(response, 201, { token, username: cleanName, role: 'user' });
     } catch (error) {
       return sendJson(response, 400, { error: error.message });
     }
+  }
+
+  if (request.url === '/api/auth/logout' && request.method === 'POST') {
+    const token = String(request.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    sessions.delete(token);
+    return sendJson(response, 200, { signedOut: true });
   }
 
   if (request.url === '/api/auth/login' && request.method === 'POST') {
@@ -1143,6 +1227,14 @@ const httpServer = http.createServer(async (request, response) => {
   }
 
   sendJson(response, 404, { error: 'Not found' });
+}
+
+const httpServer = http.createServer((request, response) => {
+  handleRequest(request, response).catch((error) => {
+    console.error('A request failed:', error?.message);
+    if (response.headersSent) response.end();
+    else sendJson(response, 400, { error: 'Bad request.' });
+  });
 });
 
 const websocketServer = new WebSocketServer({ server: httpServer, maxPayload: 32_768, perMessageDeflate: false });
@@ -1163,8 +1255,9 @@ websocketServer.on('close', () => clearInterval(heartbeat));
 websocketServer.on('connection', (socket) => {
   socket.isAlive = true;
   socket.on('pong', () => { socket.isAlive = true; });
+  socket.on('error', () => {}); // a frame that breaks the rules: the library closes the connection by itself
   sockets.add(socket);
-  socket.on('message', (raw) => {
+  const onMessage = (raw) => {
     if (raw.length > 32_768) {
       socket.close(1009, 'Message too large.');
       return;
@@ -1238,12 +1331,19 @@ websocketServer.on('connection', (socket) => {
         socket.send(JSON.stringify({ type: 'party_banned', message: 'You are banned from this party.' }));
         return;
       }
-      const members = partySockets(code);
+      // The same player coming back before their dead connection was noticed takes its place.
+      const stale = partySockets(code).filter((member) => member.user === socket.user);
+      const members = partySockets(code).filter((member) => !stale.includes(member));
       if (members.length + party.bots.length >= 4) {
         socket.send(JSON.stringify({ type: 'party_full', message: 'This party is full. Maximum 4 players.' }));
         return;
       }
-      socket.partyCode = code;
+      socket.partyCode = code; // first, or a party of one would be dropped with the old connection
+      socket.isOut = undefined;
+      for (const old of stale) {
+        leavePartyFor(old);
+        old.terminate();
+      }
       socket.send(JSON.stringify({ type: 'party_joined', code, name: party.name }));
       broadcastParty(code);
       broadcastPublicParties();
@@ -1251,17 +1351,43 @@ websocketServer.on('connection', (socket) => {
 
     if (message.type === 'leave_party') {
       if (!socket.partyCode) return;
-      const code = socket.partyCode;
-      const party = parties.get(code);
-      if (party?.leader === socket.user) {
-        const remaining = partySockets(code).filter((member) => member !== socket);
-        party.leader = remaining[0]?.user ?? '';
-      }
-      socket.partyCode = null;
+      leavePartyFor(socket);
       socket.send(JSON.stringify({ type: 'party_left' }));
-      if (partySockets(code).length === 0) parties.delete(code);
-      else broadcastParty(code);
-      broadcastPublicParties();
+    }
+
+    if (message.type === 'coop') {
+      const party = partyFor(socket);
+      const data = message.data;
+      if (!party?.started || !data || typeof data !== 'object' || Array.isArray(data)) return;
+      if (raw.length > 4096 || !allowCoopMessage(socket)) return;
+      if (!mayRelayCoop(party, socket.user, data)) return;
+      if (data.type === 'doorOpened' && !(Number.isInteger(data.newRoomNum) && data.newRoomNum >= 1 && data.newRoomNum <= 101)) return; // a number sent as text would lock the others in
+      if (data.type === 'doorOpened' && !commandsOf(socket.user).has('open')) {
+        const door = Number(data.newRoomNum);
+        const last = (party.doors ??= new Map()).get(socket.user); // counted for each player: a party can be in two places
+        if (last && door !== last.door && Date.now() - last.at < DOOR_MS) return;
+        party.doors.set(socket.user, { door, at: Date.now() });
+      }
+      if (data.type === 'state') socket.isOut = Number(data.roomNum) > 100;
+      if (data.type === 'admin' && data.command === 'speed' && message.to === undefined) { // for those who come later
+        const value = Number(data.args[0]);
+        if (data.args[0] !== undefined && Number.isFinite(value) && value >= 0 && value <= 4) party.speed = value === 1 ? null : { value, from: socket.user };
+      }
+      // The sender's identity always comes from their login, never from the message itself.
+      const relayed = { ...data, id: socket.user, name: socket.user };
+      if (data.type === 'chat') {
+        if (!allowChatMessage(socket)) return;
+        relayed.text = filterChat(String(data.text ?? '')).slice(0, 80);
+        relayed.role = chatRole(socket.user);
+      }
+      const payload = JSON.stringify({ type: 'coop', from: socket.user, data: relayed });
+      for (const member of partySockets(party.code)) {
+        if (member === socket || member.readyState !== WebSocket.OPEN) continue;
+        if (message.to !== undefined && member.user !== message.to) continue;
+        if (data.type === 'chat' && hasBlocked(member.user, socket.user)) continue;
+        member.send(payload);
+      }
+      return;
     }
 
     if (message.type === 'add_bot') {
@@ -1269,8 +1395,8 @@ websocketServer.on('connection', (socket) => {
       const party = parties.get(socket.partyCode);
       if (!party || party.leader !== socket.user) return socket.send(JSON.stringify({ type: 'error', message: 'Only the party leader can add bots.' }));
       if (partySockets(party.code).length + party.bots.length >= 4) return socket.send(JSON.stringify({ type: 'party_full', message: 'This party is full. Maximum 4 players.' }));
-      const number = party.bots.length + 1;
-      party.bots.push(`Bot ${number}`);
+      if (party.bots.length) return socket.send(JSON.stringify({ type: 'error', message: 'A party can have one bot.' })); // the hotel has room for one companion
+      party.bots.push('Bot 1');
       broadcastParty(party.code);
       broadcastPublicParties();
       return;
@@ -1300,6 +1426,7 @@ websocketServer.on('connection', (socket) => {
         target.send(JSON.stringify({ type: 'party_left' }));
       }
       if (party.leader === username) party.leader = socket.user;
+      if (party.speed?.from === username) party.speed = null;
       broadcastParty(party.code);
       broadcastPublicParties();
       return;
@@ -1317,8 +1444,16 @@ websocketServer.on('connection', (socket) => {
         socket.send(JSON.stringify({ type: 'error', message: 'At least 2 people or bots are required to start.' }));
         return;
       }
+      if (Date.now() - (party.startedAt ?? 0) < START_MS) return; // a double click: the first one counts
+      party.startedAt = Date.now();
       party.started = true;
-      party.runSeed = crypto.randomInt(0x1_0000_0000);
+      party.finished = false;
+      party.doors = new Map();
+      partySockets(party.code).forEach((member) => { member.isOut = undefined; });
+      party.run = { difficulty: party.difficulty ?? 'Normal', rules: party.rules ?? [], floor: readFloor(party.floor) };
+      const chosenSeed = Number(message.seed);
+      const mayChoose = Number.isInteger(chosenSeed) && chosenSeed >= 1 && chosenSeed <= 999_999 && commandsOf(socket.user).has('seed');
+      party.runSeed = seedForFloor(mayChoose ? chosenSeed : crypto.randomInt(1, 0x1_0000_0000), party.floor); // the seed says which floor it is
       party.roomIndex = 0;
       const startedParty = {
         type: 'party_started',
@@ -1329,7 +1464,11 @@ websocketServer.on('connection', (socket) => {
         members: partySockets(party.code).map((member) => member.user),
         bots: party.bots,
         difficulty: party.difficulty ?? 'Normal',
+        rules: party.rules ?? [],
+        floor: readFloor(party.floor),
+        run: party.run,
         started: true,
+        speed: party.speed ?? null,
         runSeed: party.runSeed,
         roomIndex: 0,
       };
@@ -1397,6 +1536,22 @@ websocketServer.on('connection', (socket) => {
       return;
     }
 
+    if (message.type === 'set_rules') {
+      const party = parties.get(socket.partyCode);
+      if (!party || party.leader !== socket.user) return; // a run that is going on keeps the rules it was started with, see party.run
+      party.rules = readRules(message.rules);
+      broadcastParty(party.code);
+      return;
+    }
+
+    if (message.type === 'set_floor') { // for the next run, like the rules
+      const party = parties.get(socket.partyCode);
+      if (!party || party.leader !== socket.user) return;
+      party.floor = readFloor(message.floor);
+      broadcastParty(party.code);
+      return;
+    }
+
     if (message.type === 'set_difficulty') {
       if (!socket.partyCode) return;
       const party = parties.get(socket.partyCode);
@@ -1421,25 +1576,36 @@ websocketServer.on('connection', (socket) => {
       broadcastParty(party.code);
     }
 
-    if (message.type === 'promote_user') {
-      if (!socket.user || (!isOwnerUsername(socket.user) && !ADMIN_USERNAMES.has(socket.user.toLowerCase()))) {
-        socket.send(JSON.stringify({ type: 'error', message: 'You are not allowed to promote players.' }));
-        return;
-      }
+    if (message.type === 'invite_user') {
+      const refuse = (reason) => socket.send(JSON.stringify({ type: 'error', message: reason }));
+      if (!socket.user || !isOwnerUsername(socket.user)) return refuse(`Only ${ownerUsername} can invite the friends whose names are kept.`);
       const username = String(message.username ?? '').trim();
-      const role = String(message.role ?? '');
-      if (!username || !CHAT_ROLES.includes(role) || isOwnerUsername(username)) {
-        socket.send(JSON.stringify({ type: 'error', message: `Choose a valid username and role. Owner is reserved for ${ownerUsername}.` }));
-        return;
-      }
+      if (!isAdminUsername(username)) return refuse('Only the names in UsernameAdmin.js need an invitation. Everybody else can simply sign up.');
+      if (database.prepare('SELECT id FROM users WHERE lower(username) = lower(?)').get(username)) return refuse(`${username} already has an account.`);
+      invitedNames.set(username.toLowerCase(), Date.now() + INVITE_MS);
+      return refuse(`${username} can sign up within the next hour. Tell only them!`); // shown in the terminal like any answer of the server
+    }
+
+    if (message.type === 'promote_user') {
+      const refuse = (reason) => socket.send(JSON.stringify({ type: 'error', message: reason }));
+      if (!socket.user || !commandsOf(socket.user).has('role')) return refuse('You are not allowed to change roles.');
+      const username = String(message.username ?? '').trim();
+      const role = findRole(message.role);
+      if (!username || !role) return refuse('Choose a player and a role.');
+      if (isOwnerUsername(username)) return refuse(`${ownerUsername} is the main owner, so that role cannot be changed.`);
       const target = database.prepare('SELECT username, role FROM users WHERE lower(username) = lower(?)').get(username);
-      if (!target || target.role === 'owner') {
-        socket.send(JSON.stringify({ type: 'error', message: 'Account not found or its Owner role cannot be changed.' }));
-        return;
-      }
-      database.prepare('UPDATE users SET role = ? WHERE lower(username) = lower(?)').run(role, target.username);
+      if (!target) return refuse(`There is no account called ${username.slice(0, 24)}.`);
+      // Only the main owner can make or unmake another Owner, so nobody can lock them out or pass the role around.
+      if (!isOwnerUsername(socket.user) && (role === 'Owner' || target.role === 'owner')) return refuse(`Only ${ownerUsername} can give or take away the Owner role.`);
+      const storedRole = role === 'Owner' ? 'owner' : role === 'Player' ? 'user' : role;
+      database.prepare('UPDATE users SET role = ? WHERE lower(username) = lower(?)').run(storedRole, target.username);
       for (const session of sessions.values()) {
-        if (session.username.toLowerCase() === target.username.toLowerCase()) session.role = role;
+        if (session.username.toLowerCase() === target.username.toLowerCase()) session.role = storedRole;
+      }
+      for (const party of parties.values()) { // whoever may not change the speed any more leaves no changed speed behind
+        if (party.speed?.from !== target.username || commandsOf(target.username).has('speed')) continue;
+        party.speed = null;
+        broadcastParty(party.code);
       }
       const update = JSON.stringify({
         type: 'role_updated',
@@ -1531,25 +1697,23 @@ websocketServer.on('connection', (socket) => {
     if (message.type === 'leave') {
       if (socket.gameTyping && socket.gameSlug) broadcastGameTyping(socket.gameSlug, socket.user, false);
       socket.gameTyping = false;
+      leavePartyFor(socket);
       socket.user = null;
       broadcastPlayers();
+    }
+  };
+  socket.on('message', (raw) => {
+    try {
+      onMessage(raw);
+    } catch (error) {
+      console.error('A message failed:', error?.message);
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'error', message: 'Invalid message.' }));
     }
   });
   socket.on('close', () => {
     const disconnectedGame = socket.gameSlug;
     if (socket.gameTyping && disconnectedGame) broadcastGameTyping(disconnectedGame, socket.user, false);
-    if (socket.partyCode) {
-      const code = socket.partyCode;
-      const party = parties.get(code);
-      if (party?.leader === socket.user) {
-        const remaining = partySockets(code).filter((member) => member !== socket);
-        party.leader = remaining[0]?.user ?? '';
-      }
-      socket.partyCode = null;
-      if (partySockets(code).length === 0) parties.delete(code);
-      else broadcastParty(code);
-      broadcastPublicParties();
-    }
+    leavePartyFor(socket);
     sockets.delete(socket);
     broadcastPlayers();
     if (disconnectedGame) broadcastGamePresence(disconnectedGame);

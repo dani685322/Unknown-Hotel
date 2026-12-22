@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import test, { beforeEach } from 'node:test';
+import { BADGES, RESIDENTS, badgesForEscape, countDrawer, earnBadge, loadRegister, meetResident } from '../src/data/register.js';
+
+const KEY = 'unknown-hotel.save-data';
+let store;
+beforeEach(() => {
+  store = {};
+  globalThis.localStorage = { getItem: (key) => store[key] ?? null, setItem: (key, value) => { store[key] = String(value); }, removeItem: (key) => { delete store[key]; } };
+});
+
+test('a resident is new only once, and the book counts every meeting', () => {
+  assert.deepEqual(loadRegister(), { met: {}, badges: [], drawers: 0 });
+  assert.deepEqual(meetResident('rush'), { first: true, everybody: false, below: false });
+  assert.deepEqual(meetResident('rush'), { first: false, everybody: false, below: false });
+  assert.equal(loadRegister().met.rush, 2);
+  assert.deepEqual(meetResident('constructor'), { first: false, everybody: false, below: false });
+  RESIDENTS.filter(({ id, below }) => id !== 'rush' && !below).forEach(({ id }, i, all) => assert.equal(meetResident(id).everybody, i === all.length - 1, id));
+  RESIDENTS.filter(({ below }) => below).forEach(({ id }, i, all) => assert.equal(meetResident(id).below, i === all.length - 1, id));
+});
+
+test('badges are given once, and only those that exist', () => {
+  assert.equal(earnBadge('checked_out').name, 'Checked Out');
+  assert.equal(earnBadge('checked_out'), null);
+  assert.equal(earnBadge('__proto__'), null);
+  assert.deepEqual(loadRegister().badges, ['checked_out']);
+  assert.equal(new Set(BADGES.map(({ id }) => id)).size, BADGES.length);
+});
+
+test('the end of a run brings what was earned', () => {
+  assert.deepEqual(badgesForEscape({ escaped: false, falls: 0, difficulty: 'Hell' }), []);
+  assert.deepEqual(badgesForEscape({ escaped: true, falls: 2, difficulty: 'Normal' }), ['checked_out']);
+  assert.deepEqual(badgesForEscape({ escaped: true, falls: 2, difficulty: 'Normal', below: true }), ['daylight']);
+  assert.deepEqual(badgesForEscape({ escaped: true, falls: 0, difficulty: 'Hell' }), ['checked_out', 'no_complaints', 'hard_mattress', 'suite_666']);
+});
+
+test('the book leaves the other save data alone and survives a broken save', () => {
+  store[KEY] = JSON.stringify({ wallet: { bank: 90 }, register: { met: { rush: -4, eyes: '3', nobody: 5 }, badges: ['checked_out', 'checked_out', 7, 'bogus'], drawers: 'x' } });
+  assert.deepEqual(loadRegister(), { met: { eyes: 3 }, badges: ['checked_out'], drawers: 0 });
+  assert.equal(countDrawer(), 1);
+  assert.equal(JSON.parse(store[KEY]).wallet.bank, 90);
+  store[KEY] = 'not json';
+  assert.equal(countDrawer(), 1);
+  globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  assert.equal(meetResident('eyes').first, true, 'without storage the game goes on');
+});

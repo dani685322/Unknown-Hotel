@@ -27,7 +27,7 @@ export class MainMenu {
 			title: {
 				eyebrow: 'A HOTEL WITHOUT AN EXIT',
 				title: 'Unknown<br>Hotel',
-				copy: 'One hundred doors. No two rooms alike. Keep moving.',
+				copy: 'Two hundred doors. No two rooms alike. Keep moving.',
 				action: 'Enter the hotel',
 				callback: this.onStart,
 				secondary: '<button class="menu-secondary" data-action="options">Options</button><button class="menu-secondary" data-action="multiplayer">Multiplayer Beta</button><p class="menu-note">WASD move <span>·</span> Mouse look <span>·</span> Shift sprint <span>·</span> Ctrl crouch <span>·</span> E interact <span>·</span> / admin</p>',

@@ -7,6 +7,14 @@ export function recognizeSavedAccount() {
   }
 }
 
+export function forgetAccountForDevice() {
+  try {
+    localStorage.removeItem('unknown-hotel.ip-recognition');
+  } catch {
+    // Nothing was remembered when browser storage is blocked.
+  }
+}
+
 export function rememberAccountForDevice(account) {
   if (!account) return;
   try {

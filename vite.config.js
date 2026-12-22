@@ -5,6 +5,8 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     strictPort: true,
+    // Other devices on the network may play, but must never download accounts, passwords or the server's code.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/data/*.sqlite*', '**/server/**', '**/.claude/**'] },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8080',

@@ -202,10 +202,10 @@ export class PlatformShell {
 
   renderDiscover(content) {
     const featured = this.games.find((game) => game.slug === 'unknown-halls') ?? {
-      slug: 'unknown-halls', title: 'Unknown Halls', creator: 'HuNao', description: 'One hundred doors. No two rooms alike.', visits: 0, version: '1.0.2.4', multiplayer: true,
+      slug: 'unknown-halls', title: 'Unknown Halls', creator: 'HuNao', description: 'Two hundred doors. No two rooms alike.', visits: 0, version: '1.0.2.4', multiplayer: true,
     };
     content.innerHTML = `<section class="platform-hero">
-      <div class="platform-hero-copy"><p class="platform-kicker">Featured multiplayer experience</p><h1>Find your next impossible room.</h1><p>Explore original games made for the Unknown Halls community, starting with one hundred doors and no safe shortcut.</p><div class="platform-actions"><button class="platform-button" data-play="${escapeHtml(featured.slug)}">Play Unknown Halls</button><button class="platform-button secondary" data-platform-view="create">Create a game</button></div></div>
+      <div class="platform-hero-copy"><p class="platform-kicker">Featured multiplayer experience</p><h1>Find your next impossible room.</h1><p>Explore original games made for the Unknown Halls community, starting with two hundred doors and no safe shortcut.</p><div class="platform-actions"><button class="platform-button" data-play="${escapeHtml(featured.slug)}">Play Unknown Halls</button><button class="platform-button secondary" data-platform-view="create">Create a game</button></div></div>
       <div class="platform-hero-art" role="img" aria-label="Unknown Halls brass door plaque"><div class="platform-door-scene"><span>UNKNOWN HALLS</span><b>001</b><small>THE HOTEL</small></div><div class="platform-door-floor"></div></div>
     </section>
     <div class="platform-section-head"><div><h2>Popular experiences</h2><span class="platform-muted">Popularity is based on verified player visits.</span></div><span class="platform-muted">${this.games.length} published game${this.games.length === 1 ? '' : 's'}</span></div>

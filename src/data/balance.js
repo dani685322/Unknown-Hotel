@@ -38,10 +38,14 @@ export const DIFFICULTY = {
   cap: 1.6,
 };
 
+// What the party's difficulty changes in the hotel: how likely a monster is, how much a hit hurts, and how long
+// the warning lasts. Everyone in a run plays the same row. (spawnMultiplier belongs to the older engine, game/Run.js.)
 export const DIFFICULTY_TIERS = {
-  Easy: { spawnMultiplier: 0.55, label: 'Easy' },
-  Normal: { spawnMultiplier: 1.00, label: 'Normal' },
-  Hard: { spawnMultiplier: 1.45, label: 'Hard' },
-  Extreme: { spawnMultiplier: 2.00, label: 'Extreme' },
-  Hell: { spawnMultiplier: 3.00, label: 'Hell' },
+  Easy: { spawnMultiplier: 0.55, label: 'Easy', chance: 0.7, damage: 0.7, warning: 1.25 },
+  Normal: { spawnMultiplier: 1.00, label: 'Normal', chance: 1, damage: 1, warning: 1 },
+  Hard: { spawnMultiplier: 1.45, label: 'Hard', chance: 1.2, damage: 1.2, warning: 0.9 },
+  Extreme: { spawnMultiplier: 2.00, label: 'Extreme', chance: 1.45, damage: 1.45, warning: 0.8 },
+  Hell: { spawnMultiplier: 3.00, label: 'Hell', chance: 1.75, damage: 1.75, warning: 0.7 },
 };
+
+export const difficultyTier = (name) => (Object.hasOwn(DIFFICULTY_TIERS, name ?? '') ? DIFFICULTY_TIERS[name] : DIFFICULTY_TIERS.Normal);
