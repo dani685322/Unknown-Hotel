@@ -316,6 +316,11 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-22: the front desk, a start page
+
+- `public/launcher.html` is a start page of our own: the lobby, how to play and what is new, with holiday lights in December. The web link opens it first; `?play=1` still goes straight into the hotel.
+- While the game runs on the host computer it is at `/launcher.html`.
+
 ### 2026-12-22: 1.1.9.3, a chat that pops up
 
 - **The chat is a window at the top left**, under your health. It pops up by itself when somebody writes and goes away again after a few seconds. `T` opens it with the keyboard in it, `Enter` sends, `Esc` closes.
