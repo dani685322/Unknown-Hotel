@@ -2752,9 +2752,9 @@ import './ui/admin-terminal.css';
                     gloam: 'Gloam cannot touch a flame. Keep your lighter or flashlight lit (it burns faster nearby), or hide.',
                     seek: 'Keep sprinting and follow the pale blue lamps round every bend. Dodge the furniture and stay away from the walls.',
                     boilerhouse: 'Five logbooks hold a sign and a digit each, and a note shows their order. Set the padlock, and crouch near the Stoker: he hunts by sound.',
-                    winder: 'Five fuses lie about in here. Put them into the box beside the hoist, throw the switch, and keep away from the Stoker until the cage has come.',
+                    winder: 'Five fuses lie about in here. Put them into the box beside the hoist, flick its four levers, pull the main one, and keep away from the Stoker until the cage has come.',
                     library: 'Five books hold a sign and a digit each, and a note on a table shows their order. Set the padlock, and crouch near the Figure: it hunts by sound.',
-                    finale: 'Five fuses lie about in here. Put them into the box beside the lift, throw the switch, and keep away from the Figure until the lift has come.',
+                    finale: 'Five fuses lie about in here. Put them into the box beside the lift, flick its four levers, pull the main one, and keep away from the Figure until the lift has come.',
                     gate: 'Iron bars before the door. Look along the walls for the lever that lifts them.',
                     lowHealth: 'You are badly hurt. Bandages heal you, and vitamins restore a little too.',
                     lowFuel: 'Your light is fading. Dressers often hold fresh batteries.',
@@ -3492,7 +3492,7 @@ import './ui/admin-terminal.css';
             triggerInteraction() {
                 if (this.tearLoose()) return;
                 if (this.isHiding) { this.toggleClosetHide(); return; }
-                if (this.lockView) { this.closeLockView(); return; }
+                if (this.lockView) { if (this.lockView.kind === 'levers') this.lockKey('KeyE'); else this.closeLockView(); return; }
                 if (this.activeInteractable) this.activeInteractable.onInteract(this.activeInteractable);
             }
 
@@ -3511,6 +3511,7 @@ import './ui/admin-terminal.css';
 
                 if (this.hp <= 0) {
                     this.isAlive = false;
+                    if (this.lockView?.kind === 'levers') { this.lockView = null; document.getElementById('lock-help').classList.add('hidden'); }
                     this.forgetDrip?.();
                     this.endTimothy?.(); // he lets go of a face that lies on the floor
                     this.fell = true;

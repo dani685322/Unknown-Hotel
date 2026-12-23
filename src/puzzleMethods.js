@@ -7,6 +7,8 @@ import { RoomLight } from './graphics/LightPool.js';
 import { turnBetween } from './core/closeUp.js';
 import { readIndexes } from './core/runRules.js';
 import { FUSES, FUSE_BOX, SYMBOLS, WHEELS, chooseFuseSpots, choosePaperSpot, liftRide, makePadlock, lockAnswer, padlockNotes, padlockOpens, turnWheel } from './core/puzzles.js';
+import { LEVERS, PACE, fuseTimes, mainFree, readLevers } from './core/leverBoard.js';
+import { leverMethods } from './leverMethods.js';
 
 const smooth = (t) => { const p = Math.max(0, Math.min(1, t)); return p * p * (3 - 2 * p); };
 const STEP = Math.PI / 5; // from one digit of a wheel to the next
@@ -77,7 +79,8 @@ export const puzzleMethods = {
     else if (msg.what === 'paper' && room?.roomType === 'library') this.takePaper(true);
     else if (msg.what === 'fuse' && this.fuses) this.takeFuse(Math.trunc(Number(msg.index)), true);
     else if (msg.what === 'fuses' && this.fuses) this.fillFuseBox(true);
-    else if (msg.what === 'switch' && this.fuses) { this.fuses.taken = new Set(this.fuses.items.keys()); this.fillFuseBox(true); this.throwSwitch(true); }
+    else if (msg.what === 'breaker' && this.fuses) this.teammateFlicks(msg.index);
+    else if (msg.what === 'switch' && this.fuses) { this.allLeversUp(); this.throwSwitch(true); }
   },
   tellPuzzle(what, more = {}) {
     if (what === 'ask') this.askedUntil = performance.now() + 5000; // only then may somebody tell us what has been done
@@ -91,7 +94,7 @@ export const puzzleMethods = {
     const { fuses } = this;
     return {
       gate: room.gate?.open === true, books: room.roomType === 'library' ? [...this.booksTaken] : [], paper: room.roomType === 'library' && this.paperFound,
-      fuses: room.roomType === 'finale' && fuses ? { taken: [...fuses.taken], placed: fuses.placed > 0, on: fuses.on, liftIn: fuses.liftIn } : null,
+      fuses: room.roomType === 'finale' && fuses ? { taken: [...fuses.taken], placed: fuses.placed > 0, levers: [...fuses.up ?? []], on: fuses.on, liftIn: fuses.liftIn } : null,
     };
   },
   restorePuzzles(state) {
@@ -101,7 +104,10 @@ export const puzzleMethods = {
     if (this.currentRoomData?.roomType !== 'finale' || !this.fuses || !state.fuses) return;
     readIndexes(state.fuses.taken, FUSES).forEach((index) => this.takeFuse(index, true));
     if (state.fuses.placed) this.fillFuseBox();
+    if (this.fuses.placed === FUSES) readLevers(state.fuses.levers).forEach((up, index) => { if (up) this.standLever(index); });
+    this.updatePowerHUD();
     if (state.fuses.on !== true) return;
+    this.allLeversUp();
     this.throwSwitch(true);
     if (this.fuses.on) this.fuses.liftIn = Math.max(0.05, Math.min(5, Number(state.fuses.liftIn) || 0));
   },
@@ -111,7 +117,7 @@ export const puzzleMethods = {
     this.assisted = true;
     const { roomType, gate } = this.currentRoomData ?? {};
     if (roomType === 'library') { this.booksFound = WHEELS; this.padlockSolved = true; }
-    if (roomType === 'finale' && this.fuses) { this.fuses.taken = new Set(this.fuses.items.keys()); this.fillFuseBox(); this.throwSwitch(); this.fuses.liftIn = 0; }
+    if (roomType === 'finale' && this.fuses) { this.allLeversUp(); this.throwSwitch(); this.fuses.liftIn = 0; }
     if (gate) this.raiseGate(this.currentRoomData);
   },
 
@@ -189,7 +195,7 @@ export const puzzleMethods = {
     if (this.lockView || !this.padlock) return;
     this.lockView = { time: 0, leaving: false, wheel: 0, from: { x: this.playerPos.x, y: this.camHeight, z: this.playerPos.z, yaw: this.yaw, pitch: this.pitch } };
     Object.assign(this.moveState, { forward: false, backward: false, left: false, right: false });
-    document.getElementById('lock-help')?.classList.remove('hidden');
+    this.showPadlockHelp();
     this.sound.playLockClick(0.6);
   },
   closeLockView() {
@@ -198,10 +204,11 @@ export const puzzleMethods = {
     document.getElementById('lock-help')?.classList.add('hidden');
   },
 
-  /** Keys while you stand at the lock. Returns whether the key was meant for it. */
+  /** Keys while you stand at the lock, or at the lever board. Returns whether the key was meant for it. */
   lockKey(code) {
     const view = this.lockView;
     if (!view || view.leaving) return false;
+    if (view.kind === 'levers') return this.leverKey(code);
     if (/^(Digit|Numpad)\d$/.test(code)) {
       const last = view.wheel === WHEELS - 1;
       this.setWheel(view.wheel, Number(code.at(-1)));
@@ -251,9 +258,11 @@ export const puzzleMethods = {
     }, 900);
   },
 
-  /** Holds the eyes in front of the lock. Returns whether the camera is taken care of. */
+  /** Holds the eyes in front of the lock (or of the lever board). Returns whether the camera is taken care of. */
   updateLockView(dt) {
-    const { lockView: view, padlock } = this;
+    const { padlock } = this;
+    const atBoard = this.lockView?.kind === 'levers';
+    const view = atBoard ? null : this.lockView;
     if (padlock?.light) padlock.light.intensity = view && !view.leaving ? 1.5 : 0;
     padlock?.wheels?.forEach((wheel, i) => { if (wheel) wheel.rotation.x += (padlock.turned[i] * STEP - wheel.rotation.x) * Math.min(1, dt * 16); });
     if (this.padlockSolved && padlock?.mesh.visible) {
@@ -263,6 +272,7 @@ export const puzzleMethods = {
       if (padlock.drop > 0.55) padlock.mesh.position.y -= dt * 9.8 * (padlock.drop - 0.55);
       if (padlock.drop > 1.1) padlock.mesh.visible = false;
     }
+    if (atBoard) return this.updateLeverView(dt);
     if (!view) return false;
     view.time += dt;
     const near = view.leaving ? 1 - smooth(view.time / 0.35) : smooth(view.time / 0.45);
@@ -278,7 +288,7 @@ export const puzzleMethods = {
   // ---------------------------------------------------------------- the power house: fuses, switch, lift
   setupPowerHouse(group, originVec, interactables, addCollider, rng, plan) {
     const at = plan?.fuseBox ?? FUSE_BOX;
-    const fuses = this.fuses = { at, taken: new Set(), placed: 0, on: false, liftIn: null, items: [], door: 0, doorOpen: false, lever: 0 };
+    const fuses = this.fuses = { at, taken: new Set(), placed: 0, on: false, liftIn: null, items: [], doorOpen: false, lever: 0 };
     fuses.items = chooseFuseSpots(rng, plan?.fuseSpots).map((spot, index) => {
       const hide = this.layDown(group, copyPiece('fuse') ?? box(0.16, 0.05, 0.05, 0xffb45a), { ...spot, y: 0.05, rotY: index * 1.3 }, 0xffb050, 1.1);
       const item = {
@@ -288,12 +298,14 @@ export const puzzleMethods = {
       interactables.push(item);
       return { item, hide };
     });
-    const cabinet = copyPiece('fusebox') ?? box(1.3, 1.7, 0.3, 0x2a2622).translateY(0.85).translateZ(0.15);
+    const model = copyPiece('fusebox');
+    const cabinet = model ?? new THREE.Group().add(box(1.3, 1.7, 0.3, 0x2a2622).translateY(0.85).translateZ(0.15));
     const holder = new THREE.Group();
     holder.position.set(at.x, at.y, at.z);
     holder.rotation.y = at.rotY;
     holder.add(cabinet);
     group.add(holder);
+    this.setupLeverBoard(holder, cabinet, Boolean(model));
     addCollider(at.x, at.z + (at.deep ?? 0.36) / 2, at.half ?? 0.68, (at.deep ?? 0.36) / 2);
     const lamp = new RoomLight(0xff5a3a, 0.9, 4.5);
     lamp.position.set(at.x, at.y + 1.9, at.z + 0.8);
@@ -308,10 +320,11 @@ export const puzzleMethods = {
 
   updatePowerHUD() {
     if (!this.fuses) return;
-    const { taken, placed, on, liftIn } = this.fuses;
+    const { taken, placed, on, liftIn, up = [] } = this.fuses;
     document.getElementById('puzzle-title').textContent = on ? 'The lift has power' : 'The lift has no power';
     document.getElementById('library-code-display').innerHTML = Array.from({ length: FUSES }, (_, i) => `<i class="hud-fuse ${i < placed ? 'is-in' : i < taken.size ? 'is-held' : ''}"></i>`).join('');
-    document.getElementById('library-books-found').textContent = on ? (liftIn > 0 ? 'The lift is coming!' : 'The lift is here. Go!') : placed === FUSES ? 'Throw the switch!' : `${taken.size} of ${FUSES} fuses. ${this.hunterName(true)} hears your steps!`;
+    const board = mainFree(up) ? 'Pull the main lever in the box!' : `${up.filter(Boolean).length} of ${LEVERS} levers up in the fuse box.`;
+    document.getElementById('library-books-found').textContent = on ? (liftIn > 0 ? 'The lift is coming!' : 'The lift is here. Go!') : placed === FUSES ? board : `${taken.size} of ${FUSES} fuses. ${this.hunterName(true)} hears your steps!`;
   },
 
   takeFuse(index, fromNetwork = false) {
@@ -324,47 +337,57 @@ export const puzzleMethods = {
     if (!fromNetwork) { this.reachFor(fuse.item.worldPos, 'take'); this.tellPuzzle('fuse', { index }); }
     this.sound.playPickupChime();
     const left = FUSES - fuses.taken.size;
+    if (!left) fuses.box.desc = 'Open it and put the fuses in';
     this.showBanner(left ? `✨ ${fromNetwork ? 'A teammate has a fuse' : 'A fuse'}. ${left} more to find.` : '✨ That is the last fuse. Bring them to the fuse box beside the lift!');
     this.updatePowerHUD();
   },
 
   useFuseBox() {
     const { fuses } = this;
-    fuses.doorOpen = true;
     if (fuses.on) return;
-    if (fuses.placed === FUSES) { this.throwSwitch(); return; }
-    if (fuses.taken.size === fuses.placed) {
+    const full = fuses.taken.size === FUSES;
+    if (!full && fuses.taken.size === fuses.placed) {
+      fuses.doorOpen = true;
+      fuses.shut = PACE.shut;
       this.sound.playLockClick(1);
       this.showBanner(`🔒 Empty sockets. ${FUSES - fuses.placed} fuses must be lying about in here.`);
       return;
     }
-    this.fillFuseBox();
-    this.tellPuzzle('fuses');
+    if (fuses.placed < fuses.taken.size) { this.fillFuseBox(true); this.tellPuzzle('fuses'); }
+    if (full) this.openLeverView();
   },
 
-  /** Puts every fuse that has been found into its socket. */
-  fillFuseBox() {
+  /**
+   * Puts every fuse that has been found into its socket, one after another when `animate`. A box that is still short
+   * of fuses falls shut again; a full one stays open and shows its lever board.
+   */
+  fillFuseBox(animate = false) {
     const { fuses } = this;
-    fuses.doorOpen = true;
-    for (; fuses.placed < fuses.taken.size; fuses.placed++) {
+    const waiting = fuses.seating.at(-1)?.left ?? -PACE.fuse;
+    const times = fuseTimes(Math.max(0, fuses.taken.size - fuses.placed), fuses.doorOpen && fuses.hinge.at > 0.6);
+    for (let n = 0; fuses.placed < fuses.taken.size; fuses.placed++, n++) {
       const socket = fuses.cabinet.getObjectByName(`socket${fuses.placed + 1}`);
       const fuse = copyPiece('fuse');
-      if (socket && fuse) socket.add(fuse);
+      if (socket && fuse) { socket.add(fuse); fuse.visible = false; }
       const light = fuses.cabinet.getObjectByName(`lamp${fuses.placed + 1}`);
       const bulb = light?.isMesh ? light : light?.children.find((part) => part.isMesh);
-      if (bulb) { bulb.material = bulb.material.clone(); bulb.material.userData = {}; bulb.material.color.setHex(0x9fffb0); bulb.material.emissive.setHex(0x58ff7a); bulb.material.emissiveIntensity = 2.2; }
-      this.sound.playLockClick(1.4);
+      fuses.seating.push({ fuse: socket ? fuse : null, bulb, left: Math.max(times[n], waiting + PACE.fuse * (n + 1)) });
     }
     const full = fuses.placed === FUSES;
-    fuses.box.title = full ? 'Main switch' : 'Fuse box';
-    fuses.box.desc = full ? 'Throw it. It will be loud!' : `Needs ${FUSES - fuses.placed} more fuses`;
-    if (full) fuses.lamp.color.setHex(0x7dffa0);
+    if (animate) {
+      if (!fuses.doorOpen && fuses.hinge.at < 0.05) fuses.latch = PACE.latch;
+      fuses.doorOpen = true;
+      fuses.shut = full ? null : (fuses.seating.at(-1)?.left ?? 0) + PACE.shut;
+    } else this.seatNow();
+    if (full && !animate) this.showBoard();
+    fuses.box.title = full ? 'Lever board' : 'Fuse box';
+    fuses.box.desc = full ? 'Four small levers, then the main one' : `Needs ${FUSES - fuses.placed} more fuses`;
     this.updatePowerHUD();
   },
 
   throwSwitch(fromNetwork = false) {
     const { fuses } = this;
-    if (fuses.on || fuses.placed < FUSES) return;
+    if (fuses.on || fuses.placed < FUSES || !mainFree(fuses.up)) return;
     fuses.on = true;
     fuses.liftIn = 5;
     fuses.box.done = true;
@@ -372,7 +395,7 @@ export const puzzleMethods = {
     this.sound.playPowerUp();
     this.screenShake = 0.2;
     this.showBanner(`⚡ Power! The lift is coming, and ${this.hunterName()} has heard it. Stay away from him until the gate can open!`, 5000);
-    if (this.figureEntity) this.figureEntity.called = { x: fuses.at.x - Math.sign(fuses.at.x) * 0.4, z: this.currentRoomData.origin.z + fuses.at.z + 1.6, time: 9 };
+    this.hunterHears({ x: fuses.at.x - Math.sign(fuses.at.x) * 0.4, z: this.currentRoomData.origin.z + fuses.at.z + 1.6 });
     this.updatePowerHUD();
   },
 
@@ -380,7 +403,7 @@ export const puzzleMethods = {
   liftReady() {
     if (!this.fuses || (this.fuses.on && this.fuses.liftIn <= 0)) return true;
     this.sound.playLockClick(0.8);
-    this.showBanner(this.fuses.on ? '🔒 The lift is still on its way down. Stay alive!' : '🔒 The lift is dead. The fuse box beside it needs five fuses.');
+    this.showBanner(this.fuses.on ? '🔒 The lift is still on its way down. Stay alive!' : '🔒 The lift is dead. The fuse box beside it needs five fuses and all its levers.');
     return false;
   },
 
@@ -487,11 +510,9 @@ export const puzzleMethods = {
     });
     const { fuses } = this;
     if (!fuses || this.currentRoomData?.roomType !== 'finale') return;
-    fuses.door += ((fuses.doorOpen ? 1 : 0) - fuses.door) * Math.min(1, dt * 7);
+    this.updateLeverBoard(dt);
     fuses.lever += ((fuses.on ? 1 : 0) - fuses.lever) * Math.min(1, dt * 12);
-    const door = fuses.cabinet.getObjectByName('door');
     const lever = fuses.cabinet.getObjectByName('switch');
-    if (door) door.rotation.y = -1.9 * fuses.door;
     if (lever) lever.rotation.x = 1.75 * fuses.lever;
     this.currentRoomData.dimTo = fuses.on ? 1 : 0.34;
     if (fuses.on && fuses.liftIn > 0) {
@@ -563,5 +584,5 @@ export const puzzleMethods = {
 };
 
 export function installPuzzles(GameClass) {
-  Object.assign(GameClass.prototype, puzzleMethods);
+  Object.assign(GameClass.prototype, puzzleMethods, leverMethods);
 }

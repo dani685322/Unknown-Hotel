@@ -210,6 +210,41 @@ export const hotelSounds = {
     }
     puff(this.ctx, this.masterGain, at + 2.45, { from: 420, to: 70, level: 0.42, length: 0.4 });
   },
+  /** The iron door of the fuse box: the latch, hinges that groan under its weight, and the clank where it comes to rest. */
+  playBoxDoor(open = true) {
+    if (!this.ctx) return;
+    const { ctx, masterGain: out } = this;
+    const at = this.now();
+    tone(ctx, out, at, { type: 'square', from: 230, to: 130, level: 0.1, length: 0.05 });
+    for (let i = 0; i < 10; i++) tone(ctx, out, at + 0.06 + i * 0.072, { type: 'sawtooth', from: 150 + (open ? i : 9 - i) * 9, to: 118, level: 0.032, length: 0.085 });
+    puff(ctx, out, at, { from: 430, to: 110, level: 0.2, attack: 0.25, length: 0.85 });
+    const end = at + (open ? 0.92 : 0.66);
+    puff(ctx, out, end, { from: 1300, to: 170, level: 0.34, length: 0.22 });
+    tone(ctx, out, end, { type: 'triangle', from: 114, to: 54, level: 0.28, length: 0.36 });
+  },
+  /** A brass roller shutter rattles up into its drum. */
+  playShutter() {
+    if (!this.ctx) return;
+    const at = this.now();
+    for (let i = 0; i < 12; i++) puff(this.ctx, this.masterGain, at + i * 0.062, { type: 'bandpass', from: 2300 - i * 40, to: 1300, q: 2.4, level: 0.11, length: 0.045 });
+    tone(this.ctx, this.masterGain, at + 0.78, { type: 'triangle', from: 320, to: 210, level: 0.14, length: 0.2 });
+  },
+  /** A knife switch: the blade swings, bites into its jaws, and hums. */
+  playKnifeSwitch() {
+    if (!this.ctx) return;
+    const at = this.now();
+    puff(this.ctx, this.masterGain, at, { type: 'highpass', from: 2400, to: 4200, level: 0.06, attack: 0.06, length: 0.16 });
+    puff(this.ctx, this.masterGain, at + 0.19, { type: 'bandpass', from: 2100, to: 700, q: 1.6, level: 0.42, length: 0.08 });
+    tone(this.ctx, this.masterGain, at + 0.19, { type: 'triangle', from: 190, to: 70, level: 0.32, length: 0.14 });
+    tone(this.ctx, this.masterGain, at + 0.2, { type: 'sawtooth', from: 99, to: 97, level: 0.05, attack: 0.03, length: 0.45 });
+  },
+  /** The brass catch drops off the main lever and rings on its post. */
+  playCatch() {
+    if (!this.ctx) return;
+    const at = this.now() + 0.4;
+    puff(this.ctx, this.masterGain, at, { from: 900, to: 180, level: 0.3, length: 0.16 });
+    [1, 2.76].forEach((part, i) => tone(this.ctx, this.masterGain, at + 0.02, { type: 'triangle', from: 520 * part, level: 0.12 / (i + 1), length: 0.6 }));
+  },
   /** The main switch falls, then the machines wake up one after the other. */
   playPowerUp() {
     if (!this.ctx) return;
@@ -225,6 +260,14 @@ export const hotelSounds = {
     puff(this.ctx, this.masterGain, at, { from: 900, to: 70, level: 0.62, length: 0.45 });
     for (let i = 0; i < 6; i++) puff(this.ctx, this.masterGain, at + 0.05 + i * 0.055, { type: 'bandpass', from: 2200 - i * 180, to: 900, q: 3, level: 0.2 - i * 0.025, length: 0.12 });
     tone(this.ctx, this.masterGain, at + 0.12, { type: 'sawtooth', from: 210, to: 70, level: 0.14, attack: 0.05, length: 0.9 });
+  },
+  /** One heavy footfall of the Figure or the Stoker; `level` is 0 far off to 1 right beside you. */
+  playHunterStep(level = 1) {
+    if (!this.ctx) return;
+    const at = this.now();
+    const loud = Math.min(1, Math.max(0, level));
+    tone(this.ctx, this.masterGain, at, { type: 'sine', from: 78, to: 36, level: 0.06 + 0.22 * loud, attack: 0.006, length: 0.32 });
+    puff(this.ctx, this.masterGain, at, { from: 520, to: 90, level: 0.03 + 0.1 * loud, length: 0.16 });
   },
   /** Your own breath: in, and out again a little deeper. */
   playBreath(level = 1) {

@@ -65,6 +65,10 @@
 #lock-help { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); z-index: 24; display: grid; gap: 3px; padding: 10px 56px 12px; background: var(--shade); text-align: center; }
 #lock-help b { font-size: 17px; color: #fff7e6; }
 #lock-help span { font-size: 14px; color: var(--cream-dim); }
+/* At the lever board it sits low, clear of the main lever, and its button is for whoever has no keys. */
+#lock-help.is-levers { bottom: 92px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 28px 10px; pointer-events: none; }
+@media (max-height: 520px) { #lock-help.is-levers { left: 8px; bottom: 30%; transform: none; max-width: 190px; padding: 8px 10px; } }
+#lever-back { justify-self: center; margin-top: 5px; padding: 6px 18px; pointer-events: auto; cursor: pointer; font: 700 13px/1 'Cinzel', Georgia, serif; color: #23140a; background: var(--plate); border: 0; text-shadow: none; }
 #library-books-found { margin-top: 6px; font-size: 13px; color: var(--cream-dim); }
 
 /* ---- messages ---- */

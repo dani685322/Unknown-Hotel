@@ -4,6 +4,7 @@ import { createCreature, SEND_OFF } from './monsterModels.js';
 import { createWalkGrid, defaultPatrol, findPath, lineClear, walkPath } from './pathing.js';
 import { chaseSpeed, distanceAlong, measureRoute, placeAlong, touchesArm } from './chase.js';
 import { screechSpot } from '../core/runRules.js';
+import { HUNTER_SPEED, STEP_SHAKE, feetHeard, hearAt, listenOn, loudest, mateSteps, stepJolt, stepOn } from '../core/hearing.js';
 import { roomAt } from '../world/hotelLayout.js';
 import { lampMethods } from './lamps.js';
 import { GUESTS, guestMethods } from './guests.js';
@@ -57,7 +58,6 @@ export function innerWalls(room) {
 }
 const AMBUSH_TURN_SECONDS = 0.25;
 const EYES_HARMLESS_SECONDS = 1.0;
-const FIGURE_PATROL_SPEED = 3.4;
 const FIGURE_REPLAN_SECONDS = 0.3;
 const JUMPSCARE_SCALE = 0.3; // small and close looks the same as big and far, without poking through walls
 
@@ -525,6 +525,17 @@ export const legacyEntityMethods = {
                 }
                 return walkPath(f.mesh.position, f.path, speed * dt);
             },
+            /** Where somebody is walking in this room just now: this player, and teammates who are not crouching or hiding. */
+            stepsInRoom() {
+                const { forward, backward, left, right } = this.moveState;
+                const mine = feetHeard({ moving: forward || backward || left || right, crouching: this.isCrouching, hiding: this.isHiding || Boolean(this.lockView), down: Boolean(this.down) });
+                const mates = this.multiplayer?.remotePlayers;
+                return [...(mine ? [this.playerPos] : []), ...(mates ? mateSteps(mates.values(), this.currentRoomNum, this.multiplayer.botId) : [])];
+            },
+            /** A loud noise, such as the main lever: the Figure goes there. */
+            hunterHears(place) {
+                if (this.figureEntity) Object.assign(this.figureEntity, { heard: hearAt(place, 'noise'), pause: 0 });
+            },
             /** The room the player really stands in, which may be one behind the newest door. */
             roomOfPlayer() {
                 const open = this.openRooms?.() ?? [];
@@ -534,6 +545,7 @@ export const legacyEntityMethods = {
             keepClearOfMonsters() {
                 const { x, z } = this.playerPos;
                 const f = this.figureEntity;
+                if (f) f.heard = null; // it has forgotten where you were
                 if (f?.patrol) {
                     const away = (point) => Math.hypot(point.x - x, point.z - z);
                     f.next = f.patrol.reduce((far, point, index) => (away(point) > away(f.patrol[far]) ? index : far), 0);
@@ -727,15 +739,12 @@ export const legacyEntityMethods = {
                 } else if (this.figureEntity) {
                     const f = this.figureEntity;
                     f.patrol ??= defaultPatrol(this.currentRoomData).map(({ x, z }) => ({ x: (this.currentRoomData.origin.x ?? 0) + x, z: this.currentRoomData.origin.z + z }));
-                    const isMoving = this.moveState.forward || this.moveState.backward || this.moveState.left || this.moveState.right;
-                    const playerMakingNoise = !this.isCrouching && !this.isHiding && isMoving && !this.lockView;
-                    if (f.called) { // a loud noise elsewhere draws it there first
-                        f.called.time -= dt;
-                        if (f.called.time <= 0 || playerMakingNoise) f.called = null;
-                    }
+                    // It remembers the last place it heard somebody, and every new sound takes the place of the old one.
+                    const steps = this.stepsInRoom();
+                    if (steps.length) f.heard = hearAt(loudest(f.mesh.position, steps));
 
                     const prevPos = f.mesh.position.clone();
-                    if (f.creature && !playerMakingNoise) { // now and then it stops dead and listens
+                    if (f.creature && !f.heard) { // now and then it stops dead and listens
                         f.listenIn -= dt;
                         if (f.listenIn <= 0) {
                             f.listenIn = 8 + Math.random() * 5;
@@ -743,22 +752,20 @@ export const legacyEntityMethods = {
                             f.creature.play('listen', { next: 'prowl' });
                         }
                     }
-                    f.pause = playerMakingNoise || f.called ? 0 : Math.max(0, (f.pause || 0) - dt);
-                    if (f.pause > 0) {
+                    f.pause = f.heard ? 0 : Math.max(0, (f.pause || 0) - dt);
+                    if (f.heard) {
+                        f.hunting = true;
+                        if (!f.heard.there) f.heard.there = this.walkFigure(f, f.heard, HUNTER_SPEED[f.heard.kind], dt);
+                        else f.heard = listenOn(f.heard, dt); // it stands where the sound was
+                    } else if (f.pause > 0) {
                         // Standing still.
-                    } else if (playerMakingNoise) {
-                        this.walkFigure(f, this.playerPos, 6.4, dt);
-                        f.hunting = true;
-                    } else if (f.called) {
-                        this.walkFigure(f, f.called, 5.6, dt);
-                        f.hunting = true;
                     } else {
                         if (f.hunting) { // it lost the sound: pick its round up again at the nearest point
                             const away = (point) => Math.hypot(point.x - f.mesh.position.x, point.z - f.mesh.position.z);
                             f.next = f.patrol.reduce((near, point, index) => (away(point) < away(f.patrol[near]) ? index : near), 0);
                             f.hunting = false;
                         }
-                        if (this.walkFigure(f, f.patrol[f.next], FIGURE_PATROL_SPEED, dt)) f.next = (f.next + 1) % f.patrol.length;
+                        if (this.walkFigure(f, f.patrol[f.next], HUNTER_SPEED.round, dt)) f.next = (f.next + 1) % f.patrol.length;
                     }
                     const moveDelta = f.mesh.position.clone().sub(prevPos);
                     if (moveDelta.lengthSq() > 0.00001) {
@@ -766,8 +773,20 @@ export const legacyEntityMethods = {
                         f.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10);
                     }
                     if (f.creature) {
-                        if (!f.pause) f.creature.play(playerMakingNoise || f.called ? 'charge' : 'prowl', { fade: 0.3 });
+                        if (f.heard?.there) f.creature.play('listen', { fade: 0.25 });
+                        else if (!f.pause) f.creature.play(f.heard ? 'charge' : 'prowl', { fade: 0.3 });
                         f.creature.update(dt, moveDelta.length() / Math.max(dt, 0.001));
+                    }
+                    // Every footfall is heavy: close by, each one shakes your view and thuds through the floor.
+                    const walked = Math.hypot(moveDelta.x, moveDelta.z);
+                    const footfall = stepOn(f.stepClock ?? 0, walked, walked / Math.max(dt, 0.001));
+                    f.stepClock = footfall.clock;
+                    if (footfall.landed) {
+                        const jolt = stepJolt(Math.hypot(f.mesh.position.x - this.playerPos.x, f.mesh.position.z - this.playerPos.z));
+                        if (jolt > 0) {
+                            this.screenShake = Math.max(this.screenShake, jolt);
+                            this.sound.playHunterStep?.(jolt / STEP_SHAKE.strongest);
+                        }
                     }
 
                     const dist = f.mesh.position.distanceTo(this.playerPos);

@@ -327,6 +327,14 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-22: the lever board at the last door, and a hunter that remembers
+
+- With all five fuses, opening the box at Door 100 (and 200) plays out: the heavy door swings open, the fuses click into their clips one after another, a brass shutter rolls up and you are brought up close to four knife switches.
+- Flick them one at a time: `1` to `4`, or look at one and press `E`, or click or tap it. `E` or `Escape` steps back. When all four lamps are lit, the catch drops off the main lever. Pulling it gives the lift its power and calls the hunter to the box.
+- The Figure and the Stoker go to the last place they heard somebody walking (teammates too), listen there for 3 seconds and go back to their round. They move at three quarters of their old speed, in the library as well.
+- Their footfalls are heavy: within about 12 metres every step shakes your view and thuds through the floor, harder the closer they are.
+- In a party every lever counts for everybody, and somebody who arrives late finds them as they are.
+
 ### 2026-12-22: a loader for the Chromebook
 
 - `chromebook/Open-Unknown-Halls.html` opens the newest version of the game from GitHub each time, so a Chromebook needs no new download after an update. It fetches only our own game file, and says so plainly when there is no internet.
