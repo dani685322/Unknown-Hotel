@@ -1,4 +1,5 @@
-// Packs the whole game into one HTML file that runs without a server and without internet.
+// Packs the whole game into one HTML file that runs without a server. Playing alone needs no internet either; accounts
+// and parties are online through Firebase (src/net/firebaseConfig.js).
 // npm run build:chromebook   (or: node scripts/offline/build.mjs <project> <styles.css> <out.html>)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -88,8 +89,11 @@ html = html.replace(forward, '');
 html = once(html, '<link rel="stylesheet" href="/src/ui/title.css">', style('title-styles', title), 'title.css');
 html = once(html, '<script src="https://cdn.tailwindcss.com"></script>', '', 'Tailwind');
 html = html.replace(/<link href="(https:\/\/fonts\.googleapis\.com[^"]+)" rel="stylesheet">/, (all, link) => `<link href="${link}" rel="stylesheet" media="print" onload="this.media='all'">`);
+// Without online parties (no Firebase set up) there is nothing to sign in to, so those buttons go.
+const { FIREBASE_CONFIG } = await import(pathToFileURL(path.join(root, 'src/net/firebaseConfig.js')));
+const alone = FIREBASE_CONFIG?.apiKey ? '' : '#old-menu-account, #old-menu-login, #btn-open-coop-start { display: none !important; }\n.title-key.only-alone { display: block; }\n';
 html = once(html, '</head>', `${style('tailwind-styles', fs.readFileSync(styles, 'utf8'))}\n${style('game-styles', String(sheets[0].source))}
-${style('solo-styles', '/* A copy without a server: nothing to sign in to. */\n#old-menu-account, #old-menu-login, #btn-open-coop-start { display: none !important; }\n.title-key.only-alone { display: block; }\n.title-desk h1 { width: max-content; padding-right: 0.08em; }')}\n</head>`, 'head');
+${style('solo-styles', `/* The one-file copy. */\n${alone}.title-desk h1 { width: max-content; padding-right: 0.08em; }`)}\n</head>`, 'head');
 let raw = 0;
 const packed = [...models].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, file]) => {
   const bytes = fs.readFileSync(file);

@@ -6,7 +6,7 @@ Unknown Hotel is a horror game you play in the browser, alone or with up to thre
 
 This is an original game. Its residents, rooms, rules, story, models, sounds and music are its own and were made for it.
 
-It is built with Three.js and a Node.js server for parties and accounts, and it comes with **Unknown Halls**, a launcher with a Creator Studio for safe scenes of your own.
+It is built with Three.js, keeps parties and accounts on its own Node.js server or, without one, on Firebase, and comes with **Unknown Halls**, a launcher with a Creator Studio for safe scenes of your own.
 
 ## Features
 
@@ -56,11 +56,11 @@ It is built with Three.js and a Node.js server for parties and accounts, and it 
 
 4. Open `http://localhost:5173`.
 
-### As one file, without a server or internet
+### As one file, without a server
 
 [`chromebook/Unknown-Halls.html`](chromebook/Unknown-Halls.html) is the whole game in a single page. Download it with the **Download raw file** button and open it, on a Chromebook from the Files app; it opens in Chrome.
 
-- It is for playing alone. Parties, chat, accounts and the admin terminal need the server, so their buttons are not in this copy.
+- Playing alone needs no internet. Parties and accounts are online, through Firebase (a Google service), so they need it; APEX needs the project's own server.
 - Settings and saved runs stay in the browser of that device.
 - Or download the whole project as a ZIP, unpack it, and open `index.html`: it leads to the packed game by itself. Unpack the ZIP first; do not open the page inside it.
 
@@ -148,6 +148,8 @@ Everyone walks through the same hotel, and what you carry, serve, bolt or answer
 
 Everybody needs the same version of the game. After an update, reload the page before you join.
 
+The easiest way to play with a friend anywhere is the [single file](#as-one-file-without-a-server) or the web copy: parties go through Firebase, so nobody has to run anything. The two ways below are for a game served by your own PC, which keeps its parties and accounts on its own server.
+
 ### With a friend somewhere else
 
 The game stays on your PC, and VS Code gives it an address on the internet for as long as you play:
@@ -234,6 +236,8 @@ A big room is one `.glb` with its pieces and one `-layout.json` that says where 
 
 Admin commands need a signed-in account that is listed in `Secret Folder/UsernameAdmin.js` or has been given a role. The names in that file can only sign up after the main owner has typed `/invite <name>`, so nobody can take one of them first. A display name never grants access, and the server checks the account again before a command reaches another player. Open the terminal with `/`, a backtick, or `Ctrl+Shift+A`, or press `T` and type a command such as `/heal all` in chat.
 
+Online accounts (the single file and the web copy) are different: no server checks who takes a name, so a username gives nothing. They have Owner commands only when the Firebase database marks them under `owners/<account id>`. The main owner's mark is the word `main`, typed in the Firebase console, and only that account can use `/role` (which writes `true` for the others). Whoever signs up with a name first keeps it, so sign up the Owner names before sharing the game.
+
 Most commands can be aimed at a player: add a name, `@name` or `all`. Without one they affect only you.
 
 ```text
@@ -294,6 +298,14 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-23: 1.2.2.0, online parties and accounts
+
+- **Play together from the single file.** Parties now work with nobody running a server: `Unknown-Halls.html` (and the Chromebook loader that opens it) and the web copy play together through Firebase. A game started with `npm run dev` still uses its own server.
+- **Accounts**: sign up or log in on the Party screen with a username and a password, or play as a guest with a name. No e-mail is asked, so a forgotten password cannot be brought back. Gold, badges, hats and saved runs stay on each device.
+- Online accounts get Owner commands only from a mark in the database, never from their name. The main owner gives and takes the role with `/role`.
+- With no server to check, every player's game checks what it receives from the others, and the database rules (`firebase/database.rules.json`) decide who may write where. `scripts/firebase/check-rules.mjs` and `check-party.mjs` try them against the live database with throwaway guests.
+- 18 new tests in `tests/online-party.test.js`. Not yet tried on a real Chromebook or by two people at two computers.
 
 ### 2026-12-23: 1.2.1.1, small fixes
 

@@ -1,4 +1,8 @@
 import { WebSocketClient } from '../net/WebSocketClient.js';
+import { CloudClient } from '../net/CloudClient.js';
+import { createFirebaseCloud } from '../net/firebaseCloud.js';
+import { findBackend } from '../net/backend.js';
+import { accountProblem, authMessage } from '../net/accountRules.js';
 import { saveAccountData } from '../data/savedata.js';
 import { forgetAccountForDevice, recognizeSavedAccount, rememberAccountForDevice } from '../data/ipadressrecognize.js';
 import { escapeHtml } from '../core/escapeHtml.js';
@@ -67,7 +71,25 @@ export class MultiplayerMenu {
     this.publicParties = [];
     this.difficulty = 'Normal';
     this.pendingPartyCode = null;
+    this.cloud = null;
+    // Through this project's server, or online through Firebase (see findBackend). A page opened as a file knows at once.
+    this.online = globalThis.location?.protocol === 'file:';
+    this.ready = findBackend().then((backend) => {
+      if (this.online === (backend === 'cloud')) return;
+      this.online = backend === 'cloud';
+      if (!this.session) this.renderAuth();
+    });
     this.renderAuth();
+  }
+
+  /** The Firebase side, made when first needed. */
+  service() {
+    this.cloud ??= createFirebaseCloud();
+    return this.cloud;
+  }
+
+  onlineSession({ name, guest, owner }) {
+    return { token: null, username: name, role: owner ? 'Owner' : guest ? 'guest' : '', server: 'online', online: true, guest };
   }
 
   open() {
@@ -79,6 +101,18 @@ export class MultiplayerMenu {
 
   /** Picks up the login this tab already has, after a reload or from the launcher. The server decides who it belongs to. */
   async restoreSession() {
+    await this.ready;
+    if (this.online) {
+      try {
+        const who = await this.service().restore();
+        if (!who || this.session) return; // nobody was signed in, or somebody signed in while we were asking
+        this.account = who.name;
+        this.session = this.onlineSession(who);
+        this.onSession?.(this.session);
+        if (!this.root.hidden) this.renderLobby(`Signed in as ${who.name}.`);
+      } catch { /* no internet: the player can sign in by hand later */ }
+      return;
+    }
     let saved = null;
     try { saved = JSON.parse(tab.get(LOGIN_KEY)); } catch { /* unreadable means signed out */ }
     if (typeof saved?.token !== 'string') return;
@@ -152,17 +186,27 @@ export class MultiplayerMenu {
     this.renderAuth(`${session.username} is signed out.`);
   }
 
-  /** Drops the lobby connection and any party that came with it. */
+  /** Drops the lobby connection and any party that came with it. Online, the promise ends once the party has heard. */
   leaveServer() {
     const { ws, party } = this;
     this.ws = null;
     this.party = null;
-    ws?.disconnect();
+    this.leaving = ws?.disconnect() ?? this.leaving;
     if (party) this.onPartyLeft?.();
+    return this.leaving;
+  }
+
+  /** The same, without waiting long: without a connection the goodbye is never heard, and closing the page says it too. */
+  leaveSoon() {
+    return Promise.race([Promise.resolve(this.leaveServer()).catch(() => {}), new Promise((done) => setTimeout(done, 1500))]);
   }
 
   /** Tells the server to stop accepting an old login. Signing out still works here if the server is away. */
   endSession(session) {
+    if (session.online) {
+      this.leaveSoon().then(() => this.service().signOut(session.guest)).catch(() => {});
+      return;
+    }
     fetch(`${session.server}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${session.token}` } }).catch(() => {});
   }
 
@@ -176,7 +220,7 @@ export class MultiplayerMenu {
 
   /** The signed-in username. The lobby nickname is only decoration and never identifies anyone. */
   get me() {
-    return this.session?.username ?? this.account;
+    return this.ws?.memberName ?? this.session?.username ?? this.account; // online, a second guest of a name gets a number
   }
 
   readAccounts() {
@@ -214,9 +258,11 @@ export class MultiplayerMenu {
             <button type="button" data-auth-mode="register" class="${joining ? 'active' : ''}">Sign up</button>
           </div>
           <form class="desk-form">
-            <label class="desk-field">Username<input name="username" value="${escapeHtml(username)}" maxlength="24" autocomplete="username" required></label>
+            <label class="desk-field">Username<input name="username" value="${escapeHtml(username)}" maxlength="${this.online ? 14 : 24}" autocomplete="username" required></label>
             <label class="desk-field">Password<input name="password" type="password" minlength="6" maxlength="64" autocomplete="${joining ? 'new-password' : 'current-password'}" required></label>
-            <details><summary class="desk-note">Server</summary><label class="desk-field"><input name="server" value="${escapeHtml(this.getApiUrl())}" aria-label="Server address" required></label></details>
+            ${this.online
+              ? '<p class="desk-note">An online account: no e-mail, and a forgotten password cannot be brought back.</p>'
+              : `<details><summary class="desk-note">Server</summary><label class="desk-field"><input name="server" value="${escapeHtml(this.getApiUrl())}" aria-label="Server address" required></label></details>`}
             <button type="submit" class="desk-plate" name="mode" value="${mode}">${joining ? 'Create account' : 'Log in'}</button>
           </form>
           <form class="desk-guest">
@@ -242,8 +288,11 @@ export class MultiplayerMenu {
     const values = new FormData(form);
     const username = String(values.get('username')).trim();
     const password = String(values.get('password'));
-    const server = String(values.get('server')).trim().replace(/\/$/, '').replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
     const mode = event.submitter?.value;
+    const button = event.submitter;
+    await this.ready;
+    if (this.online) { await this.signInOnline(mode, username, password, button); return; }
+    const server = String(values.get('server')).trim().replace(/\/$/, '').replace(/^ws:/, 'http:').replace(/^wss:/, 'https:');
     if (!/^https?:\/\//i.test(server)) {
       this.renderAuth('Enter a valid http:// or https:// authentication server URL.', mode, username);
       return;
@@ -263,7 +312,7 @@ export class MultiplayerMenu {
         this.renderAuth(result.error ?? 'Login failed.', mode, username);
         return;
       }
-      this.takeSession(result, server);
+      this.takeSession({ token: result.token, role: result.role, username: result.username, server });
       tab.set(SESSION_ACCOUNT_KEY, result.username);
       saveAccountData(result.username);
       rememberAccountForDevice(result.username);
@@ -281,26 +330,59 @@ export class MultiplayerMenu {
     }
   }
 
+  /** An online account, new or old. It is checked by Firebase, and Owner powers come only from the database. */
+  async signInOnline(mode, username, password, button) {
+    const problem = accountProblem(username, password);
+    if (problem) { this.renderAuth(problem, mode, username); return; }
+    if (button) button.disabled = true;
+    try {
+      if (this.session?.online) await this.leaveSoon(); // the party hears from the account that is leaving
+      const who = mode === 'register' ? await this.service().signUp(username, password) : await this.service().signIn(username, password);
+      this.takeSession(this.onlineSession(who));
+      tab.set(SESSION_ACCOUNT_KEY, who.name);
+      saveAccountData(who.name);
+      rememberAccountForDevice(who.name);
+      this.onSession?.(this.session);
+      this.renderLobby(`${mode === 'register' ? 'Account created' : 'Signed in'} as ${who.name}.`);
+    } catch (error) {
+      this.renderAuth(authMessage(error), mode, username);
+    }
+  }
+
   /** A new login takes the place of the one before it. */
-  takeSession({ token, role, username }, server) {
+  takeSession(session) {
     const previous = this.session;
     if (previous) {
       this.leaveServer();
-      this.endSession(previous);
+      // Another online account of the same kind has put the old one out already.
+      if (!(previous.online && session.online && previous.guest === session.guest)) this.endSession(previous);
     }
-    this.account = username;
-    this.session = { token, role, username, server };
+    this.account = session.username;
+    this.session = session;
   }
 
   /** In without an account. It lasts as long as this tab; nothing about a guest is remembered. */
   async enterAsGuest(event) {
     event.preventDefault();
     const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
+    await this.ready;
+    if (this.online) {
+      try {
+        if (this.session?.online) await this.leaveSoon();
+        const who = await this.service().signInGuest(name);
+        this.takeSession(this.onlineSession(who));
+        this.onSession?.(this.session);
+        this.renderLobby(`You are ${who.name}. Pick a party from the list, or type its code.`);
+      } catch (error) {
+        this.renderAuth(authMessage(error));
+      }
+      return;
+    }
     try {
       const response = await fetch(`${location.origin}/api/auth/guest`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
       const result = await response.json().catch(() => ({ error: `Server returned HTTP ${response.status}` }));
       if (!response.ok) { this.renderAuth(result.error ?? 'That did not work.'); return; }
-      this.takeSession(result, location.origin);
+      this.takeSession({ token: result.token, role: result.role, username: result.username, server: location.origin });
       device.set(SERVER_KEY, `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`);
       tab.set(LOGIN_KEY, JSON.stringify({ token: result.token, username: result.username, role: result.role }));
       this.onSession?.(this.session);
@@ -320,7 +402,7 @@ export class MultiplayerMenu {
               <h3>Open a party</h3>
               <label class="desk-field">Name of the party<input id="party-nickname" maxlength="32" value="${escapeHtml(`${this.account ?? 'Explorer'}'s party`)}"></label>
               ${levels(this.difficulty)}
-              <label class="desk-check"><input id="party-public" type="checkbox" checked>Anyone may join it from the list</label>
+              <label class="desk-check"><input id="party-public" type="checkbox" ${this.online ? '' : 'checked'}>Anyone may join it from the list</label>
               <div class="desk-row"><button type="button" id="party-create" class="desk-plate">Open the party</button></div>
             </section>
             <section>
@@ -363,18 +445,15 @@ export class MultiplayerMenu {
   connectLobby() {
     const input = this.root.querySelector('#beta-server');
     const url = input?.value.trim();
-    if (!/^wss?:\/\//i.test(url ?? '')) {
+    if (!this.online && !/^wss?:\/\//i.test(url ?? '')) {
       this.setLobbyStatus('Enter a ws:// or wss:// server URL.', 'error');
       return;
     }
-    device.set(SERVER_KEY, url);
+    if (!this.online) device.set(SERVER_KEY, url);
     this.ws?.disconnect();
     let connectionError = false;
     this.setLobbyStatus('Connecting...', 'pending');
-    const client = new WebSocketClient({
-      url,
-      username: this.account,
-      token: this.session?.token,
+    const handlers = {
       onOpen: () => {
         this.setLobbyStatus('Authenticating...', 'pending');
       },
@@ -442,7 +521,11 @@ export class MultiplayerMenu {
         if (update.username === this.session?.username) this.setRole(update.role);
         this.onRoleUpdate?.(update);
       },
-    });
+    };
+    const guest = Boolean(this.session?.guest);
+    const client = this.online
+      ? new CloudClient({ openStore: () => this.service().store(guest), username: this.account, guest, ...handlers })
+      : new WebSocketClient({ url, username: this.account, token: this.session?.token, ...handlers });
     this.ws = client;
     client.connect();
   }

@@ -31,10 +31,14 @@ export function findRole(text) {
 	return ASSIGNABLE_ROLES.find((role) => role.toLowerCase() === wanted) ?? null;
 }
 
-/** The set of commands an account may run. Empty for ordinary players and for anyone signed out. */
-export function commandsFor(username, role) {
+/**
+ * The set of commands an account may run. Empty for ordinary players and for anyone signed out.
+ * `byName: false` is for the online accounts of the one-file game, where no server checks who takes a name first
+ * (anybody could sign up as a name on the list): for them only the role stored for that account counts.
+ */
+export function commandsFor(username, role, { byName = true } = {}) {
 	if (typeof username !== 'string' || !username) return new Set();
-	const name = isAdminUsername(username) ? 'Owner' : findRole(role);
+	const name = byName && isAdminUsername(username) ? 'Owner' : findRole(role);
 	const granted = name && Object.hasOwn(ROLE_COMMANDS, name) ? ROLE_COMMANDS[name] : null;
 	return new Set(granted ? [...granted, ...BASIC] : []);
 }

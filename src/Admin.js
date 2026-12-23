@@ -145,11 +145,14 @@ export class Admin {
     });
   }
 
-  /** What the signed-in account may run. Only the login and the role the server sent count, never a nickname. */
+  /**
+   * What the signed-in account may run. Only the login and the role the server sent count, never a nickname. An online
+   * account counts only by the role the database keeps for it (see commandsFor).
+   */
   _permissions() {
     const session = this.game.ownerSession;
-    if (this.game.isLegacyGame) return commandsFor(session?.username, session?.role);
-    return new Set(isAdminUsername(session?.username) ? Object.values(this.commands).map(({ needs }) => needs) : []);
+    if (this.game.isLegacyGame) return commandsFor(session?.username, session?.role, { byName: !session?.online });
+    return new Set(!session?.online && isAdminUsername(session?.username) ? Object.values(this.commands).map(({ needs }) => needs) : []);
   }
 
   hasAccess() {

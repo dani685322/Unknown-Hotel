@@ -10,9 +10,9 @@ import { createApex } from './apex.js';
 import { normalizeBlueprint } from '../src/core/BlueprintGraph.js';
 import { readRules } from '../src/data/houseRules.js';
 import { BUILD, isOut, lastRoomOf, readFloor, seedForFloor } from '../src/world/floors.js';
+import { CODE_LENGTH, CODE_LETTERS, COOP_MESSAGES_PER_SECOND, DOOR_MS, START_MS, filterChat, mayRelayCoop as mayRelay } from '../src/net/partyRules.js';
 
 /** A party cannot start two runs within this time: everybody would lose what they packed in the shop. */
-const START_MS = 2500;
 
 const host = process.env.SERVER_HOST ?? '0.0.0.0';
 const port = Number(process.env.SERVER_PORT ?? 8080);
@@ -243,23 +243,14 @@ if (seededWallet.changes > 0) {
 const sessions = new Map();
 const sockets = new Set();
 const parties = new Map();
-const slurPattern = /\b(faggot|nigger|kike|chink|spic|tranny|whore)\b/gi;
 const chatRate = new WeakMap();
 const gameTypingRate = new WeakMap();
 const gameStateRate = new WeakMap();
 
-function filterChat(text) {
-  return text
-    .replace(slurPattern, (word) => '*'.repeat(word.length))
-    .replace(/https?:\/\/\S+/gi, '[link removed]')
-    .slice(0, 500);
-}
-
 function makePartyCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code;
   do {
-    code = Array.from({ length: 6 }, () => chars[crypto.randomInt(chars.length)]).join('');
+    code = Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]).join('');
   } while (parties.has(code));
   return code;
 }
@@ -350,17 +341,8 @@ function leavePartyFor(socket) {
   broadcastPublicParties();
 }
 
-// Shared-run messages relayed between party members. The leader's game decides rooms and monsters,
-// so anything that changes the world for everyone is accepted from the leader only.
-const COOP_FROM_ANYONE = new Set(['state', 'doorOpened', 'puzzle', 'gesture', 'helpUp', 'chat', 'hello']);
-const COOP_FROM_LEADER = new Set(['spawnEntity', 'welcome', 'warp']);
-// The same messages, accepted from a member whose account role allows the matching Admin command.
-const COOP_FROM_ROLE = { spawnEntity: 'spawn', warp: 'tp' };
-// Admin commands that may be carried out in other party members' games.
-const COOP_ADMIN_COMMANDS = new Set(['god', 'noclip', 'heal', 'damage', 'revive', 'give', 'fuel', 'gold', 'kill', 'speed']);
-const COOP_MESSAGES_PER_SECOND = 40;
-/** Nobody can cross even the shortest room faster than this, so a flood of opened doors is cheating. */
-const DOOR_MS = 700;
+// Which shared-run messages may be passed on, and how many, is in src/net/partyRules.js: the online parties of the
+// one-file game go by the same rules.
 /** Names with Owner powers that may sign up just now: name in small letters → until when. */
 const invitedNames = new Map();
 const INVITE_MS = 60 * 60 * 1000;
@@ -482,12 +464,7 @@ function commandsOf(username) {
 }
 
 function mayRelayCoop(party, username, data) {
-  if (COOP_FROM_ANYONE.has(data.type)) return true;
-  if (COOP_FROM_LEADER.has(data.type) && party.leader === username) return true;
-  if (Object.hasOwn(COOP_FROM_ROLE, data.type)) return commandsOf(username).has(COOP_FROM_ROLE[data.type]);
-  if (data.type !== 'admin' || !COOP_ADMIN_COMMANDS.has(data.command)) return false;
-  if (!Array.isArray(data.args) || data.args.length > 4 || data.args.some((arg) => typeof arg !== 'string' || arg.length > 32)) return false;
-  return commandsOf(username).has(data.command);
+  return mayRelay(data, { leader: party.leader === username, may: (command) => commandsOf(username).has(command) });
 }
 
 function normalizeSlug(value) {
