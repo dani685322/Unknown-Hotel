@@ -1383,6 +1383,7 @@ import './ui/admin-terminal.css';
                 this.lights = new LightPool(this.scene);
                 // No room is built in advance before the models are there: it would stay bare for the whole run.
                 this.modelsReady = Promise.all([loadMonsterModels(), loadHotelModels()]).then(() => { this.modelsLoaded = true; this.warmup.restart(); });
+                this.modelsReady.then(() => setTimeout(() => this.sound.prepareChaseTheme(), 2500)); // made quietly on the title screen
                 // Draws the wallpapers and carpets one by one while the title screen is up, so that no run has to wait for them.
                 [...Object.keys(WINGS).flatMap((wing) => [() => wallpaperOf(wing), () => wallpaperOf(wing, true), () => carpetOf(wing), () => runnerOf(wing)]), () => floorOfKind('wood'), () => floorOfKind('stone'), () => plasterOf(false), () => plasterOf(true)].forEach((draw, i) => setTimeout(draw, 700 + i * 60));
                 this.warmup = new ShaderWarmup(this.renderer, this.scene, this.camera, () => this.createShaderSamples());

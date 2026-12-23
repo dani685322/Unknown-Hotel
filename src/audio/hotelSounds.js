@@ -1,6 +1,7 @@
 // Footsteps, doors, drawers and music, all made with Web Audio while playing: there are no sound files to load.
 // Added to the game's SoundEngine. Everything takes a context, so tests can render it without speakers.
 import { SPECIAL_ROOMS } from '../world/specialRooms.js';
+import { chaseThemeMaking } from './chaseTheme.js';
 
 const noiseBuffers = new WeakMap();
 /** Two seconds of white noise, made once per audio context. */
@@ -101,6 +102,7 @@ function pad(ctx, out, at, mood, steps) {
 }
 
 /** One bar of the chase: a racing heart, a low string figure and, every other bar, a scream of violins. */
+const THEME_RATE = 22050;
 export const CHASE_BAR = 60 / 148 * 4;
 function chaseBar(ctx, out, at, bar) {
   const beat = CHASE_BAR / 4;
@@ -380,7 +382,9 @@ export const hotelSounds = {
       const old = this.musicOut;
       old.gain.cancelScheduledValues(now);
       old.gain.setTargetAtTime(0, now, name === 'chase' ? 0.12 : 0.9);
-      setTimeout(() => old.disconnect(), 6000);
+      const theme = this.themeSource;
+      this.themeSource = null;
+      setTimeout(() => { theme?.stop(); old.disconnect(); }, 6000);
       this.musicOut = null;
     }
     if (!name) return;
@@ -389,6 +393,30 @@ export const hotelSounds = {
     this.musicOut.connect(this.masterGain);
     this.musicNext = now + 0.05;
     this.musicBar = 0;
+    if (name === 'chase' && this.themeSamples) this.themeSource = this.playTheme(this.musicOut, this.musicNext);
+  },
+
+  /** Makes our chase theme a bar at a time while nothing else is going on. Until it is ready, the plain beat plays. */
+  prepareChaseTheme(wait = 60) {
+    if (this.themeMaking) return;
+    const steps = this.themeMaking = chaseThemeMaking(THEME_RATE);
+    const next = () => { const { done, value } = steps.next(); if (done) this.themeSamples = value; else setTimeout(next, wait); };
+    setTimeout(next, wait);
+  },
+  /** The theme, going round and round until the music changes. */
+  playTheme(out, at) {
+    if (!this.themeBuffer) {
+      this.themeBuffer = this.ctx.createBuffer(1, this.themeSamples.length, THEME_RATE);
+      this.themeBuffer.getChannelData(0).set(this.themeSamples);
+    }
+    const source = this.ctx.createBufferSource();
+    const level = this.ctx.createGain();
+    source.buffer = this.themeBuffer;
+    source.loop = true;
+    level.gain.value = 0.55;
+    source.connect(level).connect(out);
+    source.start(at);
+    return source;
   },
 
   setMusicLevel(level) {
@@ -408,7 +436,7 @@ export const hotelSounds = {
 
   /** Writes one bar and returns how long it is. */
   writeBar(ctx, out, at, name, bar) {
-    if (name === 'chase') { chaseBar(ctx, out, at, bar); return CHASE_BAR; }
+    if (name === 'chase') { if (!this.themeSource) chaseBar(ctx, out, at, bar); return CHASE_BAR; }
     const mood = MOODS[name] ?? MOODS.standard;
     pad(ctx, out, at, mood, mood.chords[bar % mood.chords.length]);
     // Now and then a lonely note from a music box, never on the same beat.

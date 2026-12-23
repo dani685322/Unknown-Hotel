@@ -316,6 +316,10 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-22: our own chase theme
+
+- When Seek chases you through the hall, the music is our own chase theme: drums, a ticking clock, a harpsichord tune and strings. It is made by code in small steps while the title screen is up. Until it is ready, the old beat plays.
+
 ### 2026-12-22: a new heartbeat
 
 - When somebody hunts you, your heart now goes **lub-dub**, like a real one, made by code (`src/audio/heartbeat.js`). It beats faster the closer he is.
