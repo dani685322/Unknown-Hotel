@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test, { beforeEach } from 'node:test';
-import { BADGES, RESIDENTS, badgesForEscape, countDrawer, earnBadge, loadRegister, meetResident, shownBadges } from '../src/data/register.js';
+import { BADGES, RESIDENTS, badgesForEscape, countDrawer, earnBadge, loadRegister, meetResident, shownBadges, shownResidents } from '../src/data/register.js';
+import { NOT_IN_THE_HOTEL } from '../src/entities/visitClock.js';
 
 const KEY = 'unknown-hotel.save-data';
 let store;
@@ -17,7 +18,8 @@ test('a resident is new only once, and the book counts every meeting', () => {
   assert.equal(loadRegister().met.rush, 2);
   assert.deepEqual(meetResident('constructor'), { first: false, everybody: false, below: false });
   assert.deepEqual(meetResident('livery'), { first: true, everybody: false, below: false }, 'who lives on a floor of their own counts for neither group');
-  RESIDENTS.filter(({ id, below, floor }) => id !== 'rush' && !below && !floor).forEach(({ id }, i, all) => assert.equal(meetResident(id).everybody, i === all.length - 1, id));
+  // "Everybody" of the Hotel is who still comes there: those who stay away are not asked for.
+  RESIDENTS.filter(({ id, below, floor }) => id !== 'rush' && !below && !floor && !NOT_IN_THE_HOTEL.has(id)).forEach(({ id }, i, all) => assert.equal(meetResident(id).everybody, i === all.length - 1, id));
   RESIDENTS.filter(({ below }) => below).forEach(({ id }, i, all) => assert.equal(meetResident(id).below, i === all.length - 1, id));
 });
 
@@ -30,12 +32,21 @@ test('badges are given once, and only those that exist', () => {
 });
 
 test('a badge nobody can earn any more is counted only for whoever has it, on the first page as on the badge page', () => {
-  const old = BADGES.find(({ retired }) => retired).id;
-  assert.equal(shownBadges([]).length, BADGES.length - 1);
-  assert.equal(shownBadges([old]).length, BADGES.length);
+  const old = BADGES.filter(({ retired }) => retired).map(({ id }) => id);
+  assert.deepEqual(old, ['lucky_guess', 'after_you']);
+  assert.equal(shownBadges([]).length, BADGES.length - old.length);
+  assert.equal(shownBadges(old).length, BADGES.length);
   const book = fs.readFileSync(new URL('../src/ui/GuestRegister.js', import.meta.url), 'utf8');
   assert.match(book, /`\$\{badges\.length\} of \$\{shownBadges\(badges\)\.length\}`\]/, 'the first page');
   assert.match(book, /const shown = shownBadges\(badges\);/, 'the badge page');
+});
+
+test('the book has a page for somebody who does not come into the Hotel only for whoever has met them', () => {
+  const pages = (met) => shownResidents(met).map(({ id }) => id);
+  assert.equal(pages({}).length, RESIDENTS.length - NOT_IN_THE_HOTEL.size);
+  assert.ok(pages({}).every((id) => !NOT_IN_THE_HOTEL.has(id)));
+  assert.ok(pages({ concierge: 2, gloam: 1 }).includes('concierge') && pages({ concierge: 2, gloam: 1 }).includes('gloam'));
+  assert.match(fs.readFileSync(new URL('../src/ui/GuestRegister.js', import.meta.url), 'utf8'), /shownResidents\(register\.met\)\[this\.page - 1\]/);
 });
 
 test('the end of a run brings what was earned', () => {

@@ -83,6 +83,7 @@ import { AUDIT_WORDS } from './entities/auditorRules.js';
 import { installRunnerSounds } from './audio/runnerSounds.js';
 import { runnerSamples } from './entities/runnerDrawing.js';
 import { RUNNER_WORDS, runnerRooms } from './entities/runnerRules.js';
+import { createClocks, staysAway } from './entities/visitClock.js';
 import { CHASE_STAMINA } from './entities/chase.js';
 import { CALL_WORDS } from './entities/callRules.js';
 import { callSamples } from './entities/callLamps.js';
@@ -1934,10 +1935,12 @@ import './ui/admin-terminal.css';
                 } : null;
                 this.keptRegister = seed === this.sessionSeed ? { assisted: this.assisted, fell: this.fell, timesFallen: this.timesFallen } : null;
                 const lastEntityRoom = this.lastEntityRoom;
+                const visits = seed === this.sessionSeed ? this.visits : null;
                 this.suppressSpawns = true;
                 try { this.startNewRun(seed, room, originZ); } finally { this.suppressSpawns = false; this.keptRegister = null; }
                 if (kept) Object.assign(this, kept);
                 this.lastEntityRoom = lastEntityRoom; // the leader keeps the usual gap between monsters
+                this.visits = visits; // and the Hotel's clocks run on
                 this.selectedSlot = 0;
                 this.showGameScreen();
                 this.updateHUD();
@@ -1966,6 +1969,9 @@ import './ui/admin-terminal.css';
                 this.sessionSeed = nextSeed;
                 this.openNight(saved, sameHotel, startRoom);
                 this.lastEntityRoom = saved && Number.isFinite(saved.lastEntityRoom) ? saved.lastEntityRoom : -10;
+                this.visits = saved?.visits ? createClocks(saved.visits) : null; // the Hotel's clocks (visitMethods.js)
+                this.visitRest = 0;
+                this.rusherRest = 0;
                 this.runIsShared = this.multiplayer.mode !== 'solo';
                 if (!this.multiplayer.party) { const { difficulty, rules } = saved ?? loadHouseRules(); this.difficulty = withRules(difficultyTier(difficulty), rules); }
                 this.hp = 100;
@@ -2119,6 +2125,7 @@ import './ui/admin-terminal.css';
                     goldBanked: this.goldBanked || 0,
                     bankedSpent: this.bankedSpent || 0,
                     lastEntityRoom: this.lastEntityRoom,
+                    visits: this.visits ?? undefined,
                     lost: lostState(this.lostBag),
                     lampsLit: this.lampsLit,
                     difficulty: this.difficulty.label,
@@ -3116,7 +3123,7 @@ import './ui/admin-terminal.css';
                 }
 
                 // Panels, pilasters, ceiling, guest doors and everything that stands or hangs along the walls
-                const theRunner = Boolean(hall) && runnerRooms(this.sessionSeed).has(roomNum); // its carpet lies here instead of the hall's own rugs
+                const theRunner = Boolean(hall) && !staysAway('runner', this.floorNow) && runnerRooms(this.sessionSeed).has(roomNum); // its carpet lies here instead of the hall's own rugs
                 if (hall) {
                     for (const kit of ['hall', 'parts', 'service', 'backstairs', depthKit].filter(Boolean)) {
                         const here = hall.placements.filter(({ file = 'hall', piece }) => file === kit && !(theRunner && (piece === 'runner_a' || piece === 'runner_b')));
@@ -3396,7 +3403,7 @@ import './ui/admin-terminal.css';
                 if (roomType === 'longhall') this.meetConcierge(roomObj);
 
                 // A note from housekeeping for the first time each kind of room shows up.
-                const roomHint = roomNum === 1 ? 'drawers' : roomObj.gate ? 'gate' : (['dark', 'locked', 'dupe', 'library', 'dining', 'finale', 'longhall', 'glasshouse'].includes(roomType) ? sceneOf(roomType, this.sessionSeed) : null);
+                const roomHint = roomNum === 1 ? 'drawers' : roomObj.gate ? 'gate' : (['dark', 'locked', 'dupe', 'library', 'dining', 'finale', 'longhall', 'glasshouse'].includes(roomType) && !(roomType === 'longhall' && staysAway('concierge', this.floorNow)) ? sceneOf(roomType, this.sessionSeed) : null);
                 if (roomHint) setTimeout(() => { if (this.currentRoomData === roomObj && this.isAlive) this.maybeShowHint(roomHint); }, 1800);
 
                 // One player picks each room's monsters and tells the others in it.
@@ -3878,7 +3885,7 @@ import './ui/admin-terminal.css';
                 }
                 if (!this.isAlive || !this.currentRoomData || this.isMenuPaused()) {
                     // The rest of the party keeps playing: keep their avatars moving and let them see who is down.
-                    if (this.multiplayer.party && this.currentRoomData) { this.multiplayer.update(dt, elapsed); this.updateKeyRing(dt); this.updateErrands(dt); this.updateConcierge(dt); this.updateBoard(dt); this.updatePowerHouse(dt); this.updateCover(dt, elapsed); this.updateHunter(dt); this.updateLeavingEntities(dt); } // none of them waits for whoever is down, not the lift of the last room nor its hunter either
+                    if (this.multiplayer.party && this.currentRoomData) { this.multiplayer.update(dt, elapsed); this.updateKeyRing(dt); this.updateErrands(dt); this.updateConcierge(dt); this.updateBoard(dt); this.updatePowerHouse(dt); this.updateCover(dt, elapsed); this.updateHunter(dt); this.updateLeavingEntities(dt); this.stepVisits?.(dt); } // none of them waits for whoever is down, not the lift of the last room nor its hunter either
                     this.halt(); // nobody walks on behind a menu
                     this.updateDown(this.lastFrameDt);
                     this.sound.updateVoices([]);

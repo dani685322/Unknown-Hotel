@@ -16,13 +16,13 @@ It is built with Three.js, keeps parties and accounts on its own Node.js server 
   - **The Back Stairs**: Doors S01 to S36, a race with ten coats behind you.
 - The whole floor is laid out from a seed and built at the start of a run, so no door has anything to load.
 - Hallways in many shapes, and between them big rooms: a ballroom, a swimming bath, a little theatre, a winter garden, a kitchen, an underground lake and more. Every one is modelled in Blender.
-- Twenty-two residents. Each follows its trade, and each has its own way to get past it (see **Who lives here**).
+- Eighteen residents. Each follows its trade, and each has its own way to get past it (see **Who lives here**).
 - Things to do: serve dinner, put overdue books back, bolt doors behind you, and at the last door flick the four levers of the fuse box.
 - Wardrobes to climb into (somebody rents them), drawers to search, and hands that reach for what you use.
 - Public and private parties of up to four, with codes, guest accounts, a chat that pops up with tabs and whispers, gestures, and helping up whoever has fallen.
 - Five difficulties, Easy to Hell, and nine house rules that make a run harder or kinder, for more or less gold.
 - Hats and coats for your guest, seen by your friends.
-- A guest register with a painted portrait of everybody you have met, and twenty-one badges.
+- A guest register with a painted portrait of everybody you have met, and twenty badges.
 - **APEX**, a chat of our own beside the game, with spaces, channels and direct messages.
 - A front desk, `launcher.html`: a start page with the lobby, how to play and what is new.
 - Admin terminal and chat commands for Owners; the main owner can make other players Owners.
@@ -103,26 +103,19 @@ Any key skips the arrival. Playing needs a keyboard; touch gestures can still tu
 
 ### In the Hotel
 
+The Rosace, the Girandole, the Gazelier and the Latchling do not come with the doors. Each has its own clock: about every five minutes it has a 50% chance of coming (more on harder difficulties). Several can be about at once, but only one that rushes.
+
 | Name | From door | How to get past |
 | --- | --- | --- |
 | The Rosace | 004 | Plaster falls: stand in a door frame, under an arch or in a wardrobe |
-| The Miscount | 004 | On a false door the number and the handle are the wrong way round |
 | The Gazelier | 005 | Walk with the dark between its beams. When it hisses, it turns the other way |
-| Gloam | 008 | Keep your light burning, or hide |
 | The Girandole | 012 | Turn both mirrors to the wall, but not while the glass burns |
-| The Porter | 014 | Keep walking while his wheels squeak. Do not hide |
-| Linen | 022 | Put your light out until she has crawled past |
-| The Sitter | 030 | Keep your eyes on her and walk backwards |
-| The Butler | 037 and 100 | Whoever sits is a guest: take a chair when he comes. At 100, crouch |
-| The Concierge | 050 | When he calls a number, stand at that door before he rings again |
-| The Latchkey | 071 | Shut the doors behind you |
 | The Latchling | dark rooms | Your keys jingle by themselves: stand still for a moment |
+| The Miscount | 004 | On a false door the number and the handle are the wrong way round |
+| The Butler | 037 and 100 | Whoever sits is a guest: take a chair when he comes. At 100, crouch |
+| The Latchkey | 071 | Shut the doors behind you |
 | The Lodger | wardrobes | When he knocks, pay the rent with `Q` or climb out |
 | Thimble | drawers | He borrows five gold. Catch him, and he gives back ten |
-| The Drizzle | 010 to 049 | When it rains, stand right under them, by a door or in a wardrobe |
-| The Runner | from 010 | Walk beside the carpet. Rolled up: rock out with `A` and `D` |
-| The Night Auditor | 051 to 091 | Pay with `Q`, show a receipt, or dodge its count and pull its crank |
-| The Wake-Up Call | from 059 | Press the stop on its head before it rings |
 
 ### In the Cellars and on the Back Stairs
 
@@ -133,7 +126,7 @@ Any key skips the arrival. Playing needs a keyboard; touch gestures can still tu
 | The Stoker | C77 and C100 | He cannot bear an open furnace. Open one, and be somewhere else. At C100, crouch |
 | The Livery | S01 | You cannot hide. Keep walking, and wind every clock you see |
 
-The Drizzle (C10 to C49), the Night Auditor (from C30) and the Wake-Up Call (from C59) come down to the Cellars too.
+The Rosace's place down here is Clatter's, and visitors still come with the doors. Gloam (from C08), the Porter (from C14, also on the Back Stairs), the Drizzle (C10 to C49), the Night Auditor (from C30) and the Wake-Up Call (from C59) come to the Cellars too.
 
 Choose the floor on the title screen under **House rules**, or at the party desk.
 
@@ -298,6 +291,15 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-23: 1.2.3.0, the Hotel's creatures come by the clock
+
+- **Doors in the Hotel no longer bring creatures.** The Rosace, the Girandole, the Gazelier and the Latchling each have a clock of their own: about every five minutes there is a 50% chance that it comes, as soon as the room suits it. Several can be about at once, but only one that rushes. Harder difficulties and every Night Lamp raise the chance, and the servants' bells bring them sooner.
+- **Out of the Hotel:** Gloam, the Porter, Linen, the Sitter, the Concierge, the Drizzle, the Runner, the Night Auditor and the Wake-Up Call. Door 043 in the Long Corridor is open. Owners can still call any of them. The Cellars and the Back Stairs are as they were.
+- The guest register and the Sociable badge ask only for those who still come to the Hotel. After You can no longer be earned; whoever has it keeps it.
+- Fixed: a connection that dropped while a party was being set up could leave the game waiting for good.
+- Everybody in a party needs this version.
+- 12 new tests.
 
 ### 2026-12-23: 1.2.2.0, online parties and accounts
 

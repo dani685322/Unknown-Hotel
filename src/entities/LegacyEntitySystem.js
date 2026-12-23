@@ -26,6 +26,9 @@ import { drizzleMethods } from './drizzle.js';
 import { wakeupMethods } from './wakeup.js';
 import { auditorMethods } from './auditor.js';
 import { runnerMethods } from './runner.js';
+import { visitMethods } from './visitMethods.js';
+import { UNVISITED } from './visitClock.js';
+import { floorOfRun } from '../world/floors.js';
 
 let gloamTexture = null;
 function getGloamTexture() {
@@ -168,8 +171,9 @@ export const legacyEntityMethods = {
                 document.getElementById('screech-indicator').classList.add('hidden');
             },
             evaluateRoomEntitySpawns(roomObj, quiet = false) { // `quiet`: only here, because the others have theirs already
-                if (roomObj.roomType === 'seek') return; // the Latchkey wakes when somebody takes the master key
-                if (['library', 'dining', 'finale', 'lostproperty', 'longhall', 'backhall', 'timeoffice'].includes(roomObj.roomType)) return; // there is enough to do in these, and the shop is safe
+                // In the Hotel nobody comes with the doors: its visitors go by their own clocks (visitMethods.js). A player who joins there asks what is out.
+                if (floorOfRun(this.sessionSeed) === 1) { if (quiet) this.askAfterCover?.(true); return; }
+                if (UNVISITED.includes(roomObj.roomType)) return; // there is enough to do in these, and the shop is safe; the Latchkey wakes by itself
 
                 if (this.race?.pairs >= RACE.crowd) return; // the Livery is enough
                 const encounter = chooseEntityEncounter({
@@ -397,9 +401,10 @@ export const legacyEntityMethods = {
                 this.updateLeavingEntities(dt);
                 this.updateCover?.(dt, elapsed);
                 this.updateHunter(dt);
+                this.stepVisits?.(dt);
             },
 };
 
 export function installLegacyEntityMethods(GameClass) {
-  Object.assign(GameClass.prototype, keyRingMethods, coverMethods, lampMethods,guestMethods, conciergeMethods, liveryMethods, smallOneMethods, frightMethods, dripMethods, steamMethods, drizzleMethods, wakeupMethods, auditorMethods, runnerMethods, legacyEntityMethods);
+  Object.assign(GameClass.prototype, keyRingMethods, coverMethods, lampMethods,guestMethods, conciergeMethods, liveryMethods, smallOneMethods, frightMethods, dripMethods, steamMethods, drizzleMethods, wakeupMethods, auditorMethods, runnerMethods, visitMethods, legacyEntityMethods);
 }

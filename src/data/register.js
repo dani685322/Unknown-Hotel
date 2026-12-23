@@ -1,4 +1,6 @@
 // The guest register: which monsters you have met, and the badges you have earned. Kept in this browser, next to the other save data.
+import { NOT_IN_THE_HOTEL } from '../entities/visitClock.js';
+
 const SAVE_KEY = 'unknown-hotel.save-data';
 
 /** Everyone who lives in the hotel, in the order of the book. `from` is the first door behind which you may meet them; `below` marks those of the Cellars, `floor` those of a floor of its own. */
@@ -43,7 +45,7 @@ export const BADGES = [
   { id: 'lucky_guess', name: 'Lucky Guess', text: 'From the nights of the old padlock and switchboard.', retired: true }, // shown only to those who have it
   { id: 'good_tip', name: 'Good Tip', text: 'Carry 250 gold at once.' },
   { id: 'helping_hand', name: 'Helping Hand', text: 'Help a fallen teammate up.' },
-  { id: 'after_you', name: 'After You', text: 'Answer every call of the Concierge in time.' },
+  { id: 'after_you', name: 'After You', text: 'Answer every call of the Concierge in time.', retired: true }, // he does not come into the Hotel any more
   { id: 'snooze', name: 'Snooze', text: 'Press the stop of a Wake-Up Call within two seconds of it striking seven.' },
   { id: 'below_stairs', name: 'Below Stairs', text: 'Go down into the Cellars and open Door C17.' },
   { id: 'night_shift', name: 'Night Shift', text: 'Meet everybody who works in the Cellars.' },
@@ -52,6 +54,9 @@ export const BADGES = [
   { id: 'on_time', name: 'On Time', text: 'Clock out with no more than one pair of coats behind you.' },
   { id: 'lost_and_found', name: 'Lost and Found', text: 'Bring Mister Lost something that somebody misses.' },
 ];
+
+/** The pages the book has for somebody who has met `met`: one of somebody who does not come into the Hotel only for whoever has met them. */
+export const shownResidents = (met) => RESIDENTS.filter(({ id }) => met[id] || !NOT_IN_THE_HOTEL.has(id));
 
 /** The badges the book shows to somebody who has `badges`: one that nobody can earn any more only to its owner. */
 export const shownBadges = (badges) => BADGES.filter(({ id, retired }) => !retired || badges.includes(id));
@@ -94,7 +99,8 @@ export function meetResident(id) {
   const first = !register.met[id];
   register.met[id] = (register.met[id] ?? 0) + 1;
   save(register);
-  const all = (below) => RESIDENTS.filter((one) => !one.floor && Boolean(one.below) === below).every((one) => register.met[one.id]);
+  // "Everybody" of the Hotel is everybody who still comes there.
+  const all = (below) => RESIDENTS.filter((one) => !one.floor && Boolean(one.below) === below && (below || !NOT_IN_THE_HOTEL.has(one.id))).every((one) => register.met[one.id]);
   return { first, everybody: all(false), below: all(true) };
 }
 

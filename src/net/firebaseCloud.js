@@ -133,8 +133,9 @@ export function createFirebaseCloud({ config = FIREBASE_CONFIG, sdk = loadSdk, w
       listenLatest: (path, child, count, onValue) => d.onValue(d.query(ref(r, path), d.orderByChild(child), d.limitToLast(count)), (snapshot) => onValue(snapshot.val()), () => {}),
       // The newest few hundred at most, however much somebody has piled up there.
       listenNew: (path, since, onChild) => d.onChildAdded(d.query(ref(r, path), d.orderByKey(), ...(since ? [d.startAt(since)] : []), d.limitToLast(200)), (snapshot) => onChild(snapshot.key, snapshot.val()), () => {}),
-      removeOnDisconnect: (path) => d.onDisconnect(ref(r, path)).remove(),
-      cancelOnDisconnect: (path) => d.onDisconnect(ref(r, path)).cancel(),
+      // A request on its way when the line drops is never answered: give up on it, so that the next one is not held back.
+      removeOnDisconnect: (path) => within(d.onDisconnect(ref(r, path)).remove()),
+      cancelOnDisconnect: (path) => within(d.onDisconnect(ref(r, path)).cancel()),
       onConnected: (onChange) => d.onValue(ref(r, '.info/connected'), (snapshot) => onChange(snapshot.val() === true)),
     };
   }

@@ -7,6 +7,7 @@ import { CloudClient, TIMES } from '../src/net/CloudClient.js';
 import { ACCOUNT_DOMAIN, accountEmail, accountProblem, guestNameFor } from '../src/net/accountRules.js';
 import { PLACES, filterChat, mayRelayCoop } from '../src/net/partyRules.js';
 import { findBackend } from '../src/net/backend.js';
+import { createFirebaseCloud } from '../src/net/firebaseCloud.js';
 import { ADMIN_USERNAMES, commandsFor } from '../Secret Folder/UsernameAdmin.js';
 import { BUILD } from '../src/world/floors.js';
 
@@ -430,6 +431,18 @@ test('a flood from one member is cut off', async () => {
   const gestures = ann.seen.coop.length - 1;
   assert.ok(gestures >= 150 && gestures <= 260, `${gestures} of 1000 came through`);
   await closeAll();
+});
+
+test('a request the database never answers is given up, so the next one is not held back', async () => {
+  const never = () => new Promise(() => {});
+  const sdk = async () => ({
+    app: { initializeApp: () => ({}) },
+    auth: { initializeAuth: () => ({ currentUser: { uid: 'uid-Ann' }, authStateReady: async () => {} }) },
+    database: { getDatabase: () => ({}), ref: () => ({}), onValue: () => () => {}, onDisconnect: () => ({ remove: never, cancel: never }) },
+  });
+  const store = await createFirebaseCloud({ sdk, wait: 20 }).store(true);
+  await assert.rejects(store.removeOnDisconnect('parties/ABCDEF/members/uid-Ann'), { code: 'db/timeout' });
+  await assert.rejects(store.cancelOnDisconnect('parties/ABCDEF'), { code: 'db/timeout' });
 });
 
 test('the main Owner gives and takes the Owner role by username', async () => {

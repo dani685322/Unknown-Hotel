@@ -6,6 +6,7 @@ import { RACE, holdBack, sendAway } from './core/raceClock.js';
 import { WARES } from './data/lostProperty.js';
 import { createLodger } from './entities/smallRules.js';
 import { floorRecord } from './world/floors.js';
+import { hurryClocks } from './entities/visitClock.js';
 
 /** So many doors earlier the next visitor comes when the servants' bells have rung. */
 export const BELLS_BRING = 12;
@@ -48,6 +49,7 @@ export const nightMethods = {
     if (this.bellsRangAt === this.currentRoomNum) return;
     this.bellsRangAt = this.currentRoomNum;
     this.lastEntityRoom -= BELLS_BRING;
+    hurryClocks(this.visits); // the Hotel's visitors go by the clock, not by the doors
     this.sound.playShiftBells(0.4);
     if (own) this.tellPuzzle('bells');
   },

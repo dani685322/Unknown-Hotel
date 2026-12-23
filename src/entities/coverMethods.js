@@ -715,9 +715,12 @@ export const coverMethods = {
       runner: this.runnerNews?.() ?? null,
     };
   },
-  /** Somebody walks into a room where the leader is already: their own game has called the same visitor, and now asks how far it has got. */
-  askAfterCover() {
-    if (!this.multiplayer.party || !(this.rushEntity || this.eyesEntity || this.drizzleEntity || this.wakeupEntity || this.auditorEntity)) return;
+  /**
+   * Somebody walks into a room where the leader is already: their own game has called the same visitor, and now asks how far it has got.
+   * `always`: in the Hotel nothing says who is out, so it asks all the same.
+   */
+  askAfterCover(always = false) {
+    if (!this.multiplayer.party || !(always || this.rushEntity || this.eyesEntity || this.drizzleEntity || this.wakeupEntity || this.auditorEntity)) return;
     this.coverAsked = performance.now() + ASKED;
     this.tellPuzzle('ask');
   },

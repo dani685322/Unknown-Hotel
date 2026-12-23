@@ -1,5 +1,5 @@
 // The guest register on the title screen: an open book. First your stay and the gallery, then a page for every resident, and the badges at the end.
-import { RESIDENTS, loadRegister, shownBadges } from '../data/register.js';
+import { loadRegister, shownBadges, shownResidents } from '../data/register.js';
 import { loadRunStats } from '../data/savedata.js';
 import './register.css';
 
@@ -73,7 +73,7 @@ export class GuestRegister {
     });
   }
 
-  get pages() { return RESIDENTS.length + 2; }
+  get pages() { return shownResidents(loadRegister().met).length + 2; }
 
   open(page = this.page) {
     this.page = page;
@@ -98,7 +98,7 @@ export class GuestRegister {
     const register = loadRegister();
     this.left.replaceChildren();
     this.right.replaceChildren();
-    const resident = RESIDENTS[this.page - 1];
+    const resident = shownResidents(register.met)[this.page - 1];
     if (this.page === 0) this.showStay(register);
     else if (resident) this.showResident(resident, register);
     else this.showBadges(register);
@@ -131,9 +131,10 @@ export class GuestRegister {
     const facts = element('dl', 'book-facts');
     for (const [what, value] of [['Best door', door(stats.bestDoor)], ...(stats.bestBelow ? [['Deepest door', door(stats.bestBelow + 100)]] : []), ...(stats.bestStairs ? [['Back Stairs', `Door S${String(stats.bestStairs).padStart(2, '0')}${stats.fastStairs ? `, out in ${Math.floor(stats.fastStairs / 60)}:${String(stats.fastStairs % 60).padStart(2, '0')}` : ''}`]] : []), ['Runs', stats.runs], ['Left by the lift', stats.escapes], ['Never left', Math.max(0, stats.runs - stats.escapes)], ['Most gold', stats.bestGold], ['Drawers searched', drawers], ['Badges', `${badges.length} of ${shownBadges(badges).length}`]]) facts.append(element('dt', '', what), element('dd', '', String(value)));
     this.left.append(facts);
-    this.right.append(element('h2', '', 'Who lives here'), element('p', '', `You have met ${RESIDENTS.filter(({ id }) => met[id]).length} of ${RESIDENTS.length}.`));
+    const residents = shownResidents(met);
+    this.right.append(element('h2', '', 'Who lives here'), element('p', '', `You have met ${residents.filter(({ id }) => met[id]).length} of ${residents.length}.`));
     const gallery = element('div', 'book-gallery');
-    RESIDENTS.forEach(({ id, name }, index) => {
+    residents.forEach(({ id, name }, index) => {
       const button = element('button');
       button.type = 'button';
       const known = Boolean(met[id]);
