@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unknown Halls: the front desk</title>
+<style>
+  :root { --brass: #c79a4b; --brass-light: #f0d493; --cream: #eadfc8; --dim: rgba(234,223,200,.66); --wine: #4a1512; --ink: #130c08; --plate: linear-gradient(168deg, #f3dc9f, #cfa253 34%, #a87a33 62%, #d9b061); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; color: var(--cream); font: 15px/1.5 Georgia, 'Times New Roman', serif; display: grid; grid-template-columns: 220px 1fr; background-color: #1a0b09;
+    background-image: radial-gradient(ellipse at 60% 0%, rgba(255,190,110,.18), transparent 55%), linear-gradient(45deg, rgba(199,154,75,.06) 25%, transparent 25% 75%, rgba(199,154,75,.06) 75%), linear-gradient(-45deg, rgba(199,154,75,.06) 25%, transparent 25% 75%, rgba(199,154,75,.06) 75%);
+    background-size: 100% 100%, 46px 46px, 46px 46px; background-attachment: fixed; }
+  aside { border-right: 2px solid rgba(199,154,75,.45); background: linear-gradient(180deg, #24130c, #120906); padding: 22px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .crest { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  .crest svg { width: 40px; height: 40px; flex: none; }
+  .crest b { display: block; font-size: 17px; letter-spacing: .04em; color: var(--brass-light); }
+  .crest span { font-size: 12px; font-style: italic; color: var(--dim); }
+  nav button { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 4px; border: 1px solid transparent; background: none; color: var(--cream); font: inherit; cursor: pointer; }
+  nav button:hover, nav button:focus-visible { border-color: rgba(199,154,75,.5); }
+  nav button[aria-selected='true'] { background: var(--plate); color: var(--ink); font-weight: 700; }
+  aside small { margin-top: auto; color: var(--dim); font-style: italic; }
+  main { padding: 58px clamp(16px, 4vw, 48px) 40px; min-width: 0; max-width: 980px; }
+  .date { margin: 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .date em { margin-left: 10px; padding: 2px 10px; border: 1px solid #8fbf8a; color: #bfe3ba; font-style: normal; letter-spacing: 0; text-transform: none; }
+  h1 { margin: 6px 0 2px; font-size: clamp(30px, 5vw, 46px); line-height: 1.1; color: #fff4dc; }
+  h1 button { font: inherit; color: var(--brass-light); background: none; border: 0; border-bottom: 2px dotted rgba(240,212,147,.5); padding: 0; cursor: pointer; }
+  h1 input { font: inherit; width: 9em; color: var(--brass-light); background: rgba(0,0,0,.35); border: 1px solid var(--brass); }
+  .lead { margin: 0 0 22px; color: var(--dim); }
+  .card { border: 1px solid rgba(199,154,75,.5); background: linear-gradient(180deg, rgba(40,20,12,.86), rgba(18,9,6,.9)); box-shadow: 0 14px 40px rgba(0,0,0,.5), inset 0 0 0 5px rgba(0,0,0,.25); padding: 22px 24px; }
+  .hero { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: space-between; background: radial-gradient(ellipse at 90% 10%, rgba(255,185,100,.22), transparent 55%), linear-gradient(180deg, rgba(80,22,18,.9), rgba(30,10,8,.94)); }
+  .plate { display: inline-block; padding: 2px 22px 3px; background: var(--plate); color: var(--ink); font-weight: 800; font-size: 22px; letter-spacing: .12em; border: 1px solid #6e4d1c; font-variant-numeric: lining-nums; }
+  .hero h2 { margin: 10px 0 4px; font-size: 32px; }
+  .hero p { margin: 0 0 12px; max-width: 46ch; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tags span { border: 1px solid rgba(199,154,75,.45); padding: 2px 10px; font-size: 13px; color: var(--dim); }
+  .play { display: grid; gap: 8px; justify-items: center; }
+  .play a.big { display: block; padding: 16px 40px; background: var(--plate); color: var(--ink); font-size: 20px; font-weight: 800; text-decoration: none; border: 1px solid #6e4d1c; box-shadow: 0 6px 0 #5c3f14, 0 12px 24px rgba(0,0,0,.5); }
+  .play a.big:hover { filter: brightness(1.08); }
+  .play a.big:active { transform: translateY(3px); box-shadow: 0 3px 0 #5c3f14; }
+  .play a.small { color: var(--dim); font-size: 13px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; margin-top: 16px; }
+  h3 { margin: 0 0 8px; font-size: 17px; color: var(--brass-light); }
+  ul { margin: 0; padding-left: 18px; }
+  kbd { display: inline-block; min-width: 26px; text-align: center; padding: 0 6px; margin-right: 6px; background: var(--plate); color: var(--ink); font: 700 13px/1.7 Georgia, serif; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; margin: 0; }
+  dt, dd { margin: 0; }
+  section[hidden] { display: none; }
+  .lights { position: fixed; left: 220px; right: 0; top: 0; height: 46px; pointer-events: none; display: flex; justify-content: space-between; padding: 0 10px; border-top: 3px solid #1f5c36; overflow: hidden; }
+  .lights i { width: 9px; height: 13px; margin-top: 7px; border-radius: 50% 50% 55% 55%; background: var(--c); box-shadow: 0 0 10px 3px var(--c); position: relative; animation: glow 3.2s ease-in-out infinite; animation-delay: var(--d); }
+  .lights i:nth-child(even) { margin-top: 17px; }
+  .lights i::before { content: ''; position: absolute; left: 3px; bottom: 100%; width: 2px; height: 40px; background: #1f5c36; }
+  @keyframes glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  .snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .snow i { position: absolute; top: -10px; width: 4px; height: 4px; border-radius: 50%; background: #fff; opacity: .5; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translate(30px, 104vh); } }
+  @media (max-width: 700px) { body { grid-template-columns: 1fr; } aside { flex-direction: row; flex-wrap: wrap; align-items: center; } aside small { display: none; } .crest { margin: 0 12px 0 0; } nav { display: flex; gap: 4px; } .lights { left: 0; display: none; } main { padding-top: 24px; } }
+  @media (prefers-reduced-motion: reduce) { .lights i { animation: none; } .snow { display: none; } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="crest">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="14" cy="14" r="9" fill="none" stroke="#f0d493" stroke-width="4"/><path d="M20 20l15 15M29 29l5-5M25 25l4-4" stroke="#c79a4b" stroke-width="4" stroke-linecap="round" fill="none"/></svg>
+    <div><b>Unknown Halls</b><span>The front desk</span></div>
+  </div>
+  <nav role="tablist" aria-label="Pages">
+    <button type="button" role="tab" aria-selected="true" data-page="lobby">Lobby</button>
+    <button type="button" role="tab" aria-selected="false" data-page="how">How to play</button>
+    <button type="button" role="tab" aria-selected="false" data-page="news">What is new</button>
+  </nav>
+  <small>Update 1.1.9.3</small>
+</aside>
+<main>
+  <p class="date"><span id="today"></span><em id="season" hidden>Merry Christmas</em></p>
+  <h1><span id="hello">Good evening</span>, <button type="button" id="name" title="Change your name">HuNao</button></h1>
+  <p class="lead">Your room key is at the desk.</p>
+
+  <section id="lobby">
+    <div class="card hero">
+      <div>
+        <span class="plate">000</span>
+        <h2>Unknown Halls</h2>
+        <p>One night in a hotel that keeps adding doors. Listen for the rattling, hide when the lamps flicker, and never trust a number that looks wrong.</p>
+        <div class="tags"><span>Our own creatures</span><span>Three difficulties and more</span><span>Keyboard and mouse or touch</span></div>
+      </div>
+      <div class="play">
+        <a class="big" href="./?play=1">Check in and play</a>
+        <a class="small" href="./?play=1" target="_blank" rel="noopener">Open in a new tab</a>
+      </div>
+    </div>
+    <div class="row">
+      <div class="card"><h3>Tonight</h3><ul><li>Search drawers for keys, coins and bandages.</li><li>A wardrobe saves you when something comes down the hall.</li><li>Spend your gold in the Shop before the next night.</li></ul></div>
+      <div class="card"><h3>Playing together</h3><p>On this web page you play on your own. Parties need the game running on the host's computer.</p></div>
+    </div>
+  </section>
+
+  <section id="how" hidden>
+    <div class="card"><h3>Controls</h3>
+      <dl>
+        <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, and the mouse to look</dd>
+        <dt><kbd>Shift</kbd></dt><dd>Run</dd>
+        <dt><kbd>C</kbd></dt><dd>Crouch</dd>
+        <dt><kbd>E</kbd></dt><dd>Use, open, take, hide</dd>
+        <dt><kbd>F</kbd></dt><dd>Your light</dd>
+        <dt><kbd>Q</kbd></dt><dd>Use what you hold</dd>
+        <dt><kbd>T</kbd></dt><dd>Chat</dd>
+        <dt><kbd>G</kbd></dt><dd>Gestures</dd>
+        <dt><kbd>O</kbd></dt><dd>Options</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="news" hidden>
+    <div class="card"><h3>1.1.9.3</h3><ul><li>The chat is a window that pops up, with tabs and whispers.</li><li>You can carry 50 of the same thing in one slot.</li></ul></div>
+    <div class="card" style="margin-top:16px"><h3>1.1.9.2</h3><ul><li>Play as guest, without an account.</li><li>Abandon run, in the options.</li></ul></div>
+    <div class="card" style="margin-top:16px"><h3>1.1.9.0 and 1.1.9.1</h3><ul><li>Your heart beats when somebody hunts you.</li><li>The library books stand on the shelves, and picking things up works better.</li></ul></div>
+  </section>
+</main>
+<div class="lights" id="lights" aria-hidden="true" hidden></div>
+<div class="snow" id="snow" aria-hidden="true" hidden></div>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const now = new Date();
+  byId('today').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  const hour = now.getHours();
+  byId('hello').textContent = hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+
+  if (now.getMonth() === 11) {
+    byId('season').hidden = false;
+    const colors = ['#ff5a4d', '#ffd166', '#5fd38d', '#6cb8ff', '#ff8fc7'];
+    const lights = byId('lights');
+    for (let i = 0; i < 34; i++) {
+      const bulb = document.createElement('i');
+      bulb.style.setProperty('--c', colors[i % colors.length]);
+      bulb.style.setProperty('--d', `${(i % 5) * 0.55}s`);
+      lights.append(bulb);
+    }
+    const snow = byId('snow');
+    for (let i = 0; i < 40; i++) {
+      const flake = document.createElement('i');
+      flake.style.left = `${(i * 61) % 100}%`;
+      flake.style.animationDuration = `${9 + (i % 7) * 2}s`;
+      flake.style.animationDelay = `${-(i % 13)}s`;
+      snow.append(flake);
+    }
+    lights.hidden = false;
+    snow.hidden = false;
+  }
+
+  // The name stays in this browser only, and goes into the page as text, never as HTML.
+  const KEY = 'unknown-halls.launcher-name';
+  const button = byId('name');
+  try { button.textContent = (localStorage.getItem(KEY) || 'HuNao').slice(0, 24); } catch { /* storage may be off */ }
+  button.addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.maxLength = 24;
+    input.value = button.textContent;
+    input.setAttribute('aria-label', 'Your name');
+    const done = () => {
+      const name = input.value.trim().slice(0, 24) || 'guest';
+      button.textContent = name;
+      try { localStorage.setItem(KEY, name); } catch { /* it lasts until the page closes */ }
+      input.replaceWith(button);
+    };
+    input.addEventListener('keydown', (event) => { if (event.key === 'Enter') input.blur(); });
+    input.addEventListener('blur', done);
+    button.replaceWith(input);
+    input.select();
+  });
+
+  const tabs = [...document.querySelectorAll('nav button')];
+  tabs.forEach((tab) => tab.addEventListener('click', () => {
+    tabs.forEach((other) => {
+      other.setAttribute('aria-selected', String(other === tab));
+      byId(other.dataset.page).hidden = other !== tab;
+    });
+  }));
+</script>
+</body>
+</html>
