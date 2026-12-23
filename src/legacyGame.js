@@ -63,7 +63,7 @@ const NIGHT_LAMP = 0xffb45a;
 const COFFEE = { awake: 8, shaky: 15 };
 /** The door sign: seconds you can hold it up, and seconds until you can lift it again. */
 const SIGN = { up: 3, rest: 5 };
-import { BUILDING, carryOldRun } from './data/rebuilt.js';
+import { BUILDING, carryOldRun, discardSavedRun } from './data/rebuilt.js';
 import { floorUnder, installHotelSounds } from './audio/hotelSounds.js';
 import { installMonsterSounds, voicesOf } from './audio/monsterSounds.js';
 import { installCoverSounds } from './audio/coverSounds.js';
@@ -103,7 +103,7 @@ import './ui/chat.css';
 import { ChatWindow } from './ui/ChatWindow.js';
 import { bubbleSprite } from './ui/chatBubble.js';
 import { CHAT } from './core/chatRules.js';
-import { fuelLevel, iconFor, readMessage, slotNote } from './ui/hudParts.js';
+import { fuelLevel, iconFor, playerCount, readMessage, slotNote } from './ui/hudParts.js';
 import './ui/admin-terminal.css';
 
         /***********************************************************************
@@ -1109,7 +1109,7 @@ import './ui/admin-terminal.css';
                     const code = document.createElement('span');
                     code.textContent = `👥 ROOM ${String(this.roomCode).slice(0, 8)}`;
                     const count = document.createElement('span');
-                    count.textContent = `${this.remotePlayers.size + 1} Players`;
+                    count.textContent = playerCount(this.remotePlayers.size + 1);
                     header.append(code, count);
                     box.append(header);
                 }
@@ -4309,7 +4309,7 @@ import './ui/admin-terminal.css';
                     return;
                 }
                 button.dataset.armed = '';
-                clearRunData();
+                discardSavedRun(); // its gold goes to the bank, as at the end of every run
                 game.savedRun = null;
                 document.getElementById('btn-start-game').click();
             });

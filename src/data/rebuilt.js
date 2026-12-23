@@ -1,8 +1,10 @@
 // The hotel was rebuilt: a run that was saved in an older building goes on behind the same door (core/oldRuns.js).
 // Only a run that cannot be read any more is over, and its gold is not lost. Nothing else in the save is touched.
 import { carriedWords, carryRun } from '../core/oldRuns.js';
-import { clearRunData, loadSavedRun, saveRunData } from './savedata.js';
-import { bankRun } from './shop.js';
+import { floorOfRun } from '../world/floors.js';
+import { goldFactor } from './houseRules.js';
+import { clearRunData, loadSavedRun, recordRunResult, saveRunData } from './savedata.js';
+import { bankRun, isSettled } from './shop.js';
 
 /** Goes up whenever saved runs would find another building behind their door. */
 export const BUILDING = 3;
@@ -13,6 +15,19 @@ export function closeOldRun() {
   if (!run || run.building === BUILDING) return null;
   const whole = (value) => Math.max(0, Math.floor(Number(value) || 0));
   const { amount } = bankRun({ id: String(run.runId ?? 'old'), gold: whole(run.gold) + whole(run.bankedSpent), banked: whole(run.goldBanked) + whole(run.bankedSpent), known: false, bonus: 0, factor: 1 });
+  clearRunData();
+  return amount;
+}
+
+/** "New run" on the title screen ends the saved run: as at the end of every run, its gold goes to the bank first. Returns how much that was. */
+export function discardSavedRun() {
+  const run = loadSavedRun();
+  if (!run) return 0;
+  const whole = (value) => Math.max(0, Math.floor(Number(value) || 0));
+  const id = String(run.runId ?? 'old');
+  recordRunResult({ door: whole(run.currentRoomNum), floor: floorOfRun(run.sessionSeed), gold: whole(run.gold), abandoned: true, again: isSettled(id) });
+  const spent = whole(run.bankedSpent); // banked at an earlier death and then paid away: found all the same
+  const { amount } = bankRun({ id, gold: whole(run.gold) + spent, banked: whole(run.goldBanked) + spent, factor: goldFactor(run.difficulty, run.rules) });
   clearRunData();
   return amount;
 }

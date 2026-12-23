@@ -16,6 +16,9 @@ const PARCEL = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strok
 /** The fixed picture of an item. Item names from saves or other players never end up in it. */
 export const iconFor = (id) => (Object.hasOwn(PICTURES, id) ? `<img src="${PICTURES[id]}" alt="" draggable="false">` : PARCEL);
 
+/** How many are in the party, as the badge in the corner says it: the others may all have gone. */
+export const playerCount = (n) => `${n} ${n === 1 ? 'Player' : 'Players'}`;
+
 /** How full a lamp is, from 0 to 1, or null for things that do not run on fuel. */
 export function fuelLevel(item) {
   if (!item || !['lighter', 'flashlight'].includes(item.id)) return null;

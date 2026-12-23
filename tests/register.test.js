@@ -56,3 +56,14 @@ test('the book leaves the other save data alone and survives a broken save', () 
   globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   assert.equal(meetResident('eyes').first, true, 'without storage the game goes on');
 });
+
+test('on a low screen the open book can be scrolled from its top: its row is as tall as the book, and nothing is centred upwards out of reach', () => {
+  const css = fs.readFileSync(new URL('../src/ui/register.css', import.meta.url), 'utf8');
+  const windows = [...css.matchAll(/\.book-window \{[^}]*\}/g)].map(([rule]) => rule);
+  const rows = windows.filter((rule) => rule.includes('grid-template:'));
+  assert.equal(rows.length, 2); // the wide spread and the single column
+  for (const rule of rows) {
+    assert.match(rule, /grid-template: (minmax\(max-content, 1fr\)|max-content) /); // the book's own min-height must not set the row
+    assert.match(rule, /place-content: start center/);
+  }
+});

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { EVERYTHING, PARTY, belongsTo, bubbleLines, chatTabs, heardBy } from '../src/core/chatRules.js';
+import { ChatWindow } from '../src/ui/ChatWindow.js';
 
 test('alone there is one tab, in a party one for everybody and one for each teammate', () => {
   assert.deepEqual(chatTabs([]).map(({ name }) => name), ['All']);
@@ -28,6 +29,27 @@ test('a bubble has at most three lines and cuts words that are too long', () => 
     assert.ok(lines.every((line) => line.length > 0 && line.length <= 22), JSON.stringify(lines));
   }
   assert.ok(bubbleLines('one two three four five six seven eight nine ten eleven twelve thirteen').at(-1).endsWith('…'));
+});
+
+test('a whisper that is being typed when they leave is not sent to everybody instead', () => {
+  const element = () => ({ dataset: {}, style: {}, classList: { toggle() {}, add() {}, remove() {} }, setAttribute() {}, addEventListener() {}, append() {}, replaceChildren() {}, blur() {} });
+  globalThis.document = { createElement: element, activeElement: null };
+  let mates = ['Suki', 'HuNao'];
+  const sent = [];
+  const chat = Object.assign(Object.create(ChatWindow.prototype), {
+    mates: () => mates, send: (text, whom) => sent.push([text, whom]), lingers() {}, messages: [], tab: EVERYTHING, unread: new Map(), pinned: false, typing: false,
+    root: element(), button: element(), tabs: element(), log: element(), input: { ...element(), value: '' }, count: element(),
+  });
+  chat.choose('Suki');
+  chat.typing = true;
+  chat.input.value = 'the key is mine';
+  mates = ['HuNao'];
+  chat.add({ sender: 'Hotel', text: 'Suki left the party.' });
+  chat.submit();
+  assert.deepEqual(sent, [['the key is mine', 'Suki']], 'still for Suki: whoever sends it is told that Suki is not there');
+  chat.drawTabs();
+  assert.equal(chat.tab, EVERYTHING, 'and then the tab of somebody who has gone goes too');
+  delete globalThis.document;
 });
 
 test('nothing that players write is put into the page as HTML', () => {

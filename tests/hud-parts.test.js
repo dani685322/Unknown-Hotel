@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { fuelLevel, iconFor, readMessage, slotNote } from '../src/ui/hudParts.js';
+import { fuelLevel, iconFor, playerCount, readMessage, slotNote } from '../src/ui/hudParts.js';
 import { roomKey } from '../src/core/runRules.js';
 import { COVER_WORDS } from '../src/entities/coverRules.js';
 import { SMALL_WORDS } from '../src/entities/smallRules.js';
+
+test('a party of one is one player, not one players', () => {
+  assert.deepEqual([1, 2, 4].map(playerCount), ['1 Player', '2 Players', '4 Players']);
+});
 
 test('messages show their kind instead of an emoji', () => {
   const { warning } = COVER_WORDS.rosace;

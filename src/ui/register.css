@@ -1,5 +1,6 @@
-/* The guest register: an open book on the dark of the title screen. */
-.book-window { position: fixed; inset: 0; z-index: 110; display: grid; grid-template: 1fr auto / auto minmax(0, 1000px) auto; place-content: center; align-items: center; gap: 10px 14px; padding: 18px; overflow: auto; background: radial-gradient(ellipse at center, rgba(52, 28, 12, 0.62), rgba(5, 2, 2, 0.94) 72%); font-family: Georgia, 'Times New Roman', serif; color: #33200f; }
+/* The guest register: an open book on the dark of the title screen.
+   Its first row is always as tall as the book (max-content), so that on a low screen it scrolls from the top instead of being cut off there. */
+.book-window { position: fixed; inset: 0; z-index: 110; display: grid; grid-template: minmax(max-content, 1fr) auto / auto minmax(0, 1000px) auto; place-content: start center; align-items: center; gap: 10px 14px; padding: 18px; overflow: auto; background: radial-gradient(ellipse at center, rgba(52, 28, 12, 0.62), rgba(5, 2, 2, 0.94) 72%); font-family: Georgia, 'Times New Roman', serif; color: #33200f; }
 .book-window.hidden { display: none; }
 .book-window:focus { outline: none; }
 .book { position: relative; display: grid; grid-template-columns: 1fr 1fr; min-height: min(620px, 78vh); background: #4a1712; padding: 12px; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85), inset 0 0 0 2px rgba(214, 170, 90, 0.35); perspective: 1800px; }
@@ -55,7 +56,7 @@
 /* a low window (a 720p screen with the browser's own bars): the badges still fit on one spread */
 @media (max-height: 700px) and (min-width: 861px) { .book-window { padding-block: 8px; } .book-page { padding-block: 22px 32px; } .book-badges { gap: 3px; } }
 @media (max-width: 860px) {
-  .book-window { grid-template: auto auto auto / 1fr 1fr; place-content: start center; }
+  .book-window { grid-template: max-content auto auto / 1fr 1fr; place-content: start center; }
   .book { grid-column: 1 / -1; grid-template-columns: 1fr; order: -1; }
   .book::after { display: none; }
   .book-page { padding: 24px 24px 34px; }

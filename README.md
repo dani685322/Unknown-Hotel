@@ -295,6 +295,13 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-23: 1.2.1.1, small fixes
+
+- Starting a **New run** from the title screen now banks the saved run's gold, as Abandon run does, instead of throwing it away.
+- A whisper you are still typing is no longer sent to the whole party if that teammate leaves first.
+- The guest register can be scrolled on low screens, such as a phone held sideways.
+- The party badge says 1 Player.
+
 ### 2026-12-23: 1.2.1.0, four new residents, new furniture and moves, better graphics and sounds
 
 **Four new residents**, each with a page and a portrait in the guest register

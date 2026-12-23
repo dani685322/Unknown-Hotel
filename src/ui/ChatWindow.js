@@ -140,7 +140,8 @@ export class ChatWindow {
 
   drawTabs() {
     const tabs = chatTabs(this.mates());
-    if (!tabs.some(({ id }) => id === this.tab)) { this.tab = EVERYTHING; this.drawLog(); } // they have left
+    // They have left. A whisper that is being typed stays theirs, or Enter would send it to everybody: sending it says they are gone.
+    if (!tabs.some(({ id }) => id === this.tab) && !(this.typing && heardBy(this.tab))) { this.tab = EVERYTHING; this.drawLog(); }
     const state = JSON.stringify([tabs, this.tab, [...this.unread]]);
     if (state === this.drawn) return;
     this.drawn = state;
