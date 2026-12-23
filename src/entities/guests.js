@@ -7,6 +7,7 @@ import { createHalo } from '../graphics/Glow.js';
 import { suitsShape } from '../world/hallShapes.js';
 import { createSeededRng } from '../world/legacyRoomGeneration.js';
 import { LINEN, PORTER, SITTER, inSight, linenStep, porterStep, sitterPose, sitterStep } from './guestRules.js';
+import { approach } from '../core/smoothing.js';
 
 /** Which rooms they can walk through: the ordinary hallways, never a big scene. */
 const HALLWAYS = new Set(['standard', 'locked', 'dupe', 'dark']);
@@ -107,7 +108,7 @@ export const guestMethods = {
     const step = Math.hypot(player.x - last.x, player.z - last.z) / Math.max(dt, 0.001);
     this.guestLast = { x: player.x, z: player.z };
     // Smoothed, so that one stumbling frame does not count as standing still. A teleport counts as nothing at all.
-    this.guestSpeed = step > 25 ? 0 : (this.guestSpeed ?? 0) + (step - (this.guestSpeed ?? 0)) * Math.min(1, dt * 8);
+    this.guestSpeed = step > 25 ? 0 : approach(this.guestSpeed ?? 0, step, dt, 8);
     if (this.porterEntity) this.updatePorter(dt);
     if (this.linenEntity) this.updateLinen(dt);
     if (this.sitterEntity) this.updateSitter(dt, lookDir);
@@ -138,11 +139,11 @@ export const guestMethods = {
       const share = Math.max(0, Math.min(1, (at.z - origin.z + p.room.length) / p.room.length));
       const from = p.room.roomType === 'dupe' ? 0 : plan?.exitX ?? 0;
       at.z += speed * dt;
-      at.x += (from + (doorX - from) * share - at.x) * Math.min(1, dt * 1.6);
+      at.x = approach(at.x, from + (doorX - from) * share, dt, 1.6);
     }
     const aim = mode === 'notice' ? goal : { x: at.x + (at.x - before.x), z: at.z + (at.z - before.z || 0.001) };
     const turn = Math.atan2(aim.x - at.x, aim.z - at.z) - p.mesh.rotation.y;
-    p.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 6);
+    p.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 6));
     p.creature.update(dt);
     p.sound -= dt * Math.max(0.4, speed / PORTER.walk);
     if (p.sound <= 0 && speed > 0) { p.sound = 0.62; this.sound.playSqueak?.(near(distance, 24)); }
@@ -173,10 +174,10 @@ export const guestMethods = {
     if (mode === 'crawl') {
       at.z += speed * dt;
       const over = l.state.drawn > 0.2 ? this.playerPos.x : l.side;
-      at.x += (Math.max(-l.reach, Math.min(l.reach, over)) - at.x) * Math.min(1, dt * 1.1);
+      at.x = approach(at.x, Math.max(-l.reach, Math.min(l.reach, over)), dt, 1.1);
     } else if (mode === 'drop' && l.dropAt) {
-      at.x += (l.dropAt.x - at.x) * Math.min(1, dt * 9);
-      at.z += (l.dropAt.z - at.z) * Math.min(1, dt * 9);
+      at.x = approach(at.x, l.dropAt.x, dt, 9);
+      at.z = approach(at.z, l.dropAt.z, dt, 9);
       if (!l.hit && l.state.time > LINEN.dropSeconds * 0.6) {
         l.hit = true;
         if (!this.isHiding && flat(l.dropAt, this.playerPos) < LINEN.width * 0.75 && this.guestCatches('linen', LINEN.damage, 'Linen is drawn to a light in your hand. Put it out [F] when something rustles overhead, and wait until she has crawled past.')) return;

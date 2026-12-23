@@ -2,6 +2,8 @@
 // Added to the game's class.
 import * as THREE from 'three';
 import { GESTURES, HEALTH_AFTER_HELP, HELP_SECONDS, MERCY_SECONDS, canWaitForHelp, downSeconds, stepDown, stepHelp } from './core/teamwork.js';
+import { createFeel } from './core/cameraFeel.js';
+import { fallen } from './core/smoothing.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -32,7 +34,7 @@ export const teamMethods = {
     const { down } = this;
     if (!down) return;
     down.time += dt;
-    const sunk = 1 - Math.exp(-down.time * 4);
+    const sunk = down.sunk = fallen(down.time);
     this.camera.position.set(this.playerPos.x, this.camHeight + (0.34 - this.camHeight) * sunk, this.playerPos.z);
     const look = new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch) + 0.22 * sunk, -Math.cos(this.yaw) * Math.cos(this.pitch));
     this.camera.lookAt(this.camera.position.clone().add(look));
@@ -61,12 +63,16 @@ export const teamMethods = {
   /** A teammate has helped you up. */
   getUp(name) {
     if (!this.down) return;
+    const sunk = this.down.sunk ?? 0;
     this.clearDown();
     this.hp = HEALTH_AFTER_HELP;
     this.stamina = 60;
     this.isAlive = true;
     this.mercy = MERCY_SECONDS;
-    this.camHeight = 0.5; // the eyes come up from the floor
+    this.camHeight = 0.5 - 0.16 * sunk; // the eyes come up from the floor, from where they lay
+    (this.eyeSpring ??= {}).rising = true;
+    (this.feel ??= createFeel()).roll = 0.42 * sunk; // and the head rights itself instead of snapping upright
+    this.pitch = Math.min(1.4, this.pitch + 0.2 * sunk); // still looking where you looked from the floor
     // What caught you must not stand on you when you get up.
     if (this.rushEntity) { this.disposeEntityMesh(this.rushEntity.mesh); this.rushEntity = null; }
     this.keepClearOfMonsters();

@@ -23,6 +23,7 @@ export const lampMethods = {
     const cold = [];
     room.group.traverse((part) => {
       if (part.isMesh && BURNS.test(part.material.name ?? '')) part.material = coldGlass;
+      else if (part.userData.lampWash) part.visible = false; // the light on the wallpaper
       else if (part.isSprite && part.userData.isGlow) cold.push(part);
       else if (part.isRoomLight && part.userData.nook && !hung.has(part)) part.intensity = 0;
     });

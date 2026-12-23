@@ -3,6 +3,8 @@ import { Admin } from './Admin.js';
 import { MultiplayerMenu } from './ui/MultiplayerMenu.js';
 import { clearRunData, loadSavedRun, recordRunResult, saveRunData } from './data/savedata.js';
 import { setPlainSurfaces } from './graphics/plainSurfaces.js';
+import { setDetail, shadeRoom, shadeSamples, updateContactShadows } from './graphics/contactShade.js';
+import { softLamp } from './graphics/lampFeel.js';
 import { GRAPHICS_PRESETS, defaultSettings, lighterSettings, loadSettings, saveSettings } from './data/settings.js';
 import { difficultyTier } from './data/balance.js';
 import { SHOP_ITEMS, bankRun, buyItem, isSettled, loadWallet, takeLoadout } from './data/shop.js';
@@ -13,6 +15,9 @@ import { installLegacyEntityMethods } from './entities/LegacyEntitySystem.js';
 import { installCloseUps } from './closeUpMethods.js';
 import { installPuzzles } from './puzzleMethods.js';
 import { createFeel, stepFeel } from './core/cameraFeel.js';
+import { approach, settle, share, tremor } from './core/smoothing.js';
+import { followTeammate } from './core/teammateTrail.js';
+import { installMotion } from './motionMethods.js';
 import { installTeamwork } from './teamMethods.js';
 import { installRegister, killerPortrait } from './registerMethods.js';
 import { installShop } from './shopMethods.js';
@@ -803,6 +808,7 @@ import './ui/admin-terminal.css';
                     avatar.targetPos.set(THREE.MathUtils.clamp(state[0], -3000, 3000), THREE.MathUtils.clamp(state[1], 0, 4), THREE.MathUtils.clamp(state[2], -3000, 3000));
                     // The avatar is modelled facing +z, while a player at yaw 0 looks toward -z.
                     avatar.targetYaw = THREE.MathUtils.clamp(state[3], -Math.PI * 8, Math.PI * 8) + Math.PI;
+                    avatar.heard = { here: performance.now(), sent: Number(msg.at) }; // for moving evenly between the words
                     const wasDown = avatar.hp <= 0;
                     avatar.hp = THREE.MathUtils.clamp(state[4], 0, 100);
                     avatar.downed = THREE.MathUtils.clamp(Math.trunc(Number(msg.downed)) || 0, 0, 60);
@@ -1078,6 +1084,7 @@ import './ui/admin-terminal.css';
                         type: 'state',
                         id: this.myId,
                         name: this.myName,
+                        at: Math.round(performance.now()), // our clock: it keeps an even beat, the network does not
                         x: this.game.playerPos.x,
                         y: this.game.playerPos.y,
                         z: this.game.playerPos.z,
@@ -1109,7 +1116,7 @@ import './ui/admin-terminal.css';
                         const hw = this.game.currentRoomData.width / 2 - 1.1;
                         desired.x = Math.max(-hw, Math.min(hw, desired.x));
                     }
-                    bot.targetPos.lerp(desired, Math.min(1, dt * 2.8));
+                    bot.targetPos.lerp(desired, share(dt, 2.8));
                     const dx = this.game.playerPos.x - bot.group.position.x;
                     const dz = this.game.playerPos.z - bot.group.position.z;
                     bot.targetYaw = Math.atan2(dx, dz);
@@ -1120,10 +1127,11 @@ import './ui/admin-terminal.css';
                     const prev = av.group.position.clone();
                     // Someone arriving from another room, or a whole party moving, must not glide across the hotel.
                     const jump = !av.group.visible || av.group.position.distanceTo(av.targetPos) > 12;
-                    av.group.position.lerp(new THREE.Vector3(av.targetPos.x, av.hp <= 0 ? 0.12 : 0, av.targetPos.z), jump ? 1 : Math.min(1, dt * 10));
-                    av.group.rotation.y = av.targetYaw;
+                    const seen = followTeammate(av, performance.now(), jump); // evenly, between the last words from them
+                    av.group.position.set(seen.x, jump ? (av.hp <= 0 ? 0.12 : 0) : approach(av.group.position.y, av.hp <= 0 ? 0.12 : 0, dt, 14), seen.z);
+                    av.group.rotation.y = seen.yaw;
                     const down = av.hp <= 0;
-                    av.group.scale.y += ((av.crouching && !down ? 0.84 : 1) - av.group.scale.y) * Math.min(1, dt * 12);
+                    av.group.scale.y = approach(av.group.scale.y, av.crouching && !down ? 0.84 : 1, dt, 12);
                     // A body lies where it fell. Only behind a door that has slammed shut nobody can reach it: hide its name too.
                     const leftBehind = down && av.targetPos.z > (this.game.hotel?.[this.game.firstOpenRoom]?.originZ ?? Infinity);
                     av.group.visible = !av.hiding && !leftBehind && !this.isApart(av);
@@ -1137,7 +1145,7 @@ import './ui/admin-terminal.css';
                     }
 
                     const moved = jump ? 0 : av.group.position.distanceTo(prev);
-                    av.speed += (moved / Math.max(dt, 0.001) - av.speed) * Math.min(1, dt * 9);
+                    av.speed = approach(av.speed, moved / Math.max(dt, 0.001), dt, 12);
                     if (down) {
                         av.action = null;
                         av.speed = 0;
@@ -1145,7 +1153,7 @@ import './ui/admin-terminal.css';
                     } else {
                         av.action = stepAction(av.action, av.speed, dt);
                         if (av.action?.started) av.creature.play(av.action.clip, { next: '' });
-                        else av.creature.play(avatarLoop({ speed: av.speed, crouching: av.crouching, scared: Boolean(this.game.rushEntity) }), { fade: av.down ? 0 : 0.18 });
+                        else av.creature.play(avatarLoop({ speed: av.speed, crouching: av.crouching, scared: Boolean(this.game.rushEntity), was: av.creature.current?.getClip().name }), { fade: av.down ? 0 : 0.18 });
                     }
                     av.down = down;
                     av.creature.update(dt, av.speed);
@@ -1381,6 +1389,7 @@ import './ui/admin-terminal.css';
                 this.hemiLight = new THREE.HemisphereLight(0x5a3a2a, 0x160c0a, 0.72);
                 this.scene.add(this.hemiLight);
                 this.lights = new LightPool(this.scene);
+                this.lights.watch(this.playerSpotLight);
                 // No room is built in advance before the models are there: it would stay bare for the whole run.
                 this.modelsReady = Promise.all([loadMonsterModels(), loadHotelModels()]).then(() => { this.modelsLoaded = true; this.warmup.restart(); });
                 this.modelsReady.then(() => setTimeout(() => this.sound.prepareChaseTheme(), 2500)); // made quietly on the title screen
@@ -2398,6 +2407,7 @@ import './ui/admin-terminal.css';
                 const wasHighQuality = this.highQuality;
                 this.highQuality = Boolean(s.bloom || s.grain);
                 setPlainSurfaces(s.plain);
+                setDetail(s); // contact shadows, lamp light on the walls and wood grain
                 const { lights } = GRAPHICS_PRESETS[s.plain ? 'lowest' : s.shadows ? 'high' : s.bloom || s.grain ? 'medium' : 'low']; // by what is on, so moving one slider changes nothing else
                 const lightsChanged = this.lights.setBudget(lights);
                 if (lightsChanged || wasHighQuality !== this.highQuality || this.renderer.shadowMap.enabled !== s.shadows) this.warmup.restart();
@@ -2826,12 +2836,17 @@ import './ui/admin-terminal.css';
                 this.hotel = layOutHotel(this.sessionSeed);
             }
 
-            /** Builds one more room of the hotel, nearest first, until all of them stand. After that no door has anything to load. */
+            /**
+             * Builds one more room of the hotel, nearest first, until all of them stand. After that no door has anything to load.
+             * The next few doors come one a frame, the rest only every fourth frame, so that a run does not begin with a stutter.
+             */
             prepareNextRoom() {
                 if (!this.modelsLoaded || this.hotelRooms.size > LAST_ROOM) return false;
+                this.buildTurn = ((this.buildTurn ?? 0) + 1) % 4;
                 for (let away = 1; away <= LAST_ROOM; away++) {
                     for (const roomNum of [this.currentRoomNum + away, this.currentRoomNum - away]) {
                         if (roomNum < 0 || roomNum > LAST_ROOM || this.hotelRooms.has(roomNum)) continue;
+                        if (away > 3 && this.buildTurn) return false;
                         this.createRoom(roomNum);
                         return true;
                     }
@@ -2844,20 +2859,27 @@ import './ui/admin-terminal.css';
                 return this.hotel.slice(this.firstOpenRoom, Math.min(LAST_ROOM, this.currentRoomNum) + 1);
             }
 
-            /** Puts the rooms within sight into the scene and takes the others out of it. They keep everything you did to them. */
-            /** Leaves out the rooms you cannot see at the moment: those that lie wholly behind you. */
+            /**
+             * Leaves out the rooms you cannot see at the moment: those that lie wholly behind you. And only the room the
+             * shadow lamp hangs in casts shadows with its wall pieces: of those many copies three.js cannot tell which a
+             * view of the lamp takes in, so every room's were drawn six times over.
+             */
             cullRooms() {
                 this.viewFrustum ??= new THREE.Frustum();
                 this.viewMatrix ??= new THREE.Matrix4();
                 this.camera.updateMatrixWorld();
                 this.viewFrustum.setFromProjectionMatrix(this.viewMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+                const lamp = this.lights.slots[0];
+                const lampZ = (lamp.source ? lamp.light : this.camera).position.z; // where no lamp casts, the room you stand in, for the flashlight
                 this.activeRooms.forEach((room) => {
                     room.bounds ??= new THREE.Box3(new THREE.Vector3(-room.width / 2 - 1, -1, room.origin.z - room.length - 3), new THREE.Vector3(room.width / 2 + 1, 16, room.origin.z + 1));
                     const seen = room.bounds.containsPoint(this.camera.position) || this.viewFrustum.intersectsBox(room.bounds);
-                    if (seen === room.seen) return;
+                    const lit = lampZ <= room.origin.z && lampZ >= room.origin.z - room.length;
+                    if (seen === room.seen && lit === room.lit) return;
                     room.seen = seen;
-                    room.instanced ??= (() => { const all = []; room.group.traverse((part) => { if (part.isInstancedMesh) all.push(part); }); return all; })();
-                    room.instanced.forEach((part) => { part.visible = seen; });
+                    room.lit = lit;
+                    room.instanced ??= (() => { const all = []; room.group.traverse((part) => { if (part.isInstancedMesh) { part.userData.casts = part.castShadow; all.push(part); } }); return all; })();
+                    room.instanced.forEach((part) => { part.visible = seen; part.castShadow = lit && part.userData.casts; });
                 });
             }
 
@@ -2934,7 +2956,7 @@ import './ui/admin-terminal.css';
                     : hall && floorKind !== 'carpet' ? new THREE.MeshStandardMaterial({ ...floorOfKind(floorKind), bumpScale: 0.03, roughness: floorKind === 'wood' ? 0.55 : 0.8, metalness: 0.04 })
                     : new THREE.MeshStandardMaterial({ ...carpetOf(wing), bumpScale: 0.04, roughness: 0.9, metalness: 0.02 });
                 const across = hall && floorKind !== 'carpet' ? FLOOR_METRES : CARPET_METRES;
-                const floor = new THREE.Mesh(plan ? new THREE.PlaneGeometry(width, length) : patternedPlane(width, length, across, across), floorMat);
+                const floor = new THREE.Mesh(plan && setting !== 'library' ? new THREE.PlaneGeometry(width, length) : patternedPlane(width, length, across, across), floorMat); // the library walks on its own carpet, at its true size
                 floor.rotation.x = -Math.PI / 2;
                 floor.position.set(0, SPECIAL_ROOMS[roomType]?.deep ? -SPECIAL_ROOMS[roomType].deep : SCENE_AIR[setting]?.deep ? -SCENE_AIR[setting].deep : plan?.water ? Math.min(...plan.water.map(({ y = 0 }) => y)) - 1.6 : plan && setting !== 'library' ? -0.04 : 0, -length / 2); // their own ground lies on top
                 floor.receiveShadow = true;
@@ -3053,7 +3075,7 @@ import './ui/admin-terminal.css';
                         chandGroup.position.set(0, kind === 'billiard' ? 0 : height - 0.1, lz);
                         group.add(chandGroup);
 
-                        const pLight = new RoomLight(kind === 'bulb' ? 0xe6dca0 : kind === 'billiard' ? 0xffe0a0 : styleOf(wing).lamp, hall.hanging.length > 2 ? 0.85 : 1.05, 18, 1.7);
+                        const pLight = softLamp(new RoomLight(kind === 'bulb' ? 0xe6dca0 : kind === 'billiard' ? 0xffe0a0 : styleOf(wing).lamp, hall.hanging.length > 2 ? 0.79 : 0.97, 18), depthKit ? 0 : 0.2);
                         pLight.position.set(0, height - 1.0, lz);
                         pLight.wantsShadow = i === 0; // costs nothing while Dynamic shadows is off
                         group.add(pLight);
@@ -3224,6 +3246,8 @@ import './ui/admin-terminal.css';
                 if (depthKit === 'works' && hall && !roomObj.drips?.length) this.leakSteam(roomObj, hall); // one thing to look out for at a time
                 roomObj.windows = hall?.placements.filter(({ piece }) => piece === 'window') ?? [];
                 if (hall?.lever) this.setupGate(roomObj, group, originVec, length, exitX, hall.lever, interactables);
+                // Shadows under the furniture, darker corners and the light of the wall lamps (graphics/contactShade.js).
+                shadeRoom(group, { width, length, height, walls: !plan, floor: !flood && floor.position.y > -0.1, ceiling: roomType !== 'courtyard', lamps: depthKit ? [] : hall?.lamps }); // warm light on the paper is for upstairs, not for the cold lamps below
 
                 this.hotelRooms.set(roomNum, roomObj);
                 if (lampsOut(this.difficulty.rules, roomType)) this.blowOut(roomObj);
@@ -3391,12 +3415,7 @@ import './ui/admin-terminal.css';
                 if (doorPivot && doorPivot.userData.opened) return;
                 if (doorPivot) {
                     doorPivot.userData.opened = true;
-                    let openProgress = 0;
-                    const swingIv = setInterval(() => {
-                        openProgress += doorPivot.userData.slide ? 0.02 : 0.14;
-                        this.setDoorOpen(doorPivot, openProgress);
-                        if (openProgress >= 1) clearInterval(swingIv);
-                    }, 16);
+                    this.swingDoor(doorPivot);
                 }
 
                 this.sound.playDoorOpen();
@@ -3422,7 +3441,7 @@ import './ui/admin-terminal.css';
 
             syncDoorAdvance(newRoomNum, nextOriginZ) {
                 if (this.currentRoomData && this.currentRoomData.mainDoorPivot) {
-                    this.setDoorOpen(this.currentRoomData.mainDoorPivot, 1);
+                    if (!this.currentRoomData.mainDoorPivot.userData.opened) this.swingDoor(this.currentRoomData.mainDoorPivot);
                     this.currentRoomData.mainDoorPivot.userData.opened = true;
                     if (this.currentRoomData.roomType === 'library') this.padlockSolved = true; // the lock falls off for everyone
                     this.raiseGate(this.currentRoomData);
@@ -3792,6 +3811,7 @@ import './ui/admin-terminal.css';
                 if (!this.isAlive || !this.currentRoomData || this.isMenuPaused()) {
                     // The rest of the party keeps playing: keep their avatars moving and let them see who is down.
                     if (this.multiplayer.party && this.currentRoomData) this.multiplayer.update(dt, elapsed);
+                    this.halt(); // nobody walks on behind a menu
                     this.updateDown(this.lastFrameDt);
                     this.sound.updateVoices([]);
                     this.renderFrame();
@@ -3829,7 +3849,8 @@ import './ui/admin-terminal.css';
                     // Hide keeps still while something is out there that you have to hide from.
                     this.hideTimer = hideClock(this.hideTimer, dt, Boolean(this.rushEntity || this.gloamEntity));
                     if (this.hideTimer > HIDE.creeps) {
-                        document.getElementById('vignette-layer').classList.add('hide-warning');
+                        const veil = document.getElementById('vignette-layer');
+                        if (!veil.classList.contains('hide-warning')) veil.classList.add('hide-warning');
                         this.screenShake = Math.max(this.screenShake, 0.04);
                         this.sound.playHeartbeat();
                     }
@@ -3868,30 +3889,27 @@ import './ui/admin-terminal.css';
                         baseSpeed *= 0.5;
                     }
 
+                    let wantX = 0;
+                    let wantZ = 0;
                     if (isMoving) {
                         const length = Math.hypot(strafe, forward);
-                        const mag = Math.min(1.0, length);
                         strafe /= length;
                         forward /= length;
                         const sin = Math.sin(this.yaw);
                         const cos = Math.cos(this.yaw);
-                        const dx = (-sin * forward + cos * strafe) * baseSpeed * mag * dt;
-                        const dz = (-cos * forward - sin * strafe) * baseSpeed * mag * dt;
-                        this.playerPos.x += dx;
-                        this.playerPos.z += dz;
-                        this.walkBobTimer += dt * (this.isCrouching ? 6.5 : (sprinting ? 14 : 11.2)) * mag;
-                        const stepGap = this.isCrouching ? 0.55 : (sprinting ? 0.27 : 0.36);
-                        if (elapsed - this.lastStepSound > stepGap) {
-                            this.sound.playFootstep(this.isCrouching);
-                            this.lastStepSound = elapsed;
-                        }
+                        wantX = (-sin * forward + cos * strafe) * baseSpeed;
+                        wantZ = (-cos * forward - sin * strafe) * baseSpeed;
                     }
+                    this.stepCycle(dt, isMoving, this.walk(wantX, wantZ, dt), baseSpeed, sprinting);
 
                     if (!this.noclip) {
                         const open = this.openRooms();
                         keepInside(this.playerPos, this.lastZ ?? this.playerPos.z, open, this.lastZ === undefined ? null : this.lastX);
                         this.activeRooms.forEach((room) => this.resolveFurnitureCollisions(room));
                     }
+                } else {
+                    this.halt();
+                    this.isActuallySprinting = false;
                 }
                 this.lastZ = this.playerPos.z;
                 this.lastX = this.playerPos.x;
@@ -3901,11 +3919,12 @@ import './ui/admin-terminal.css';
 
                 // Camera + Shake
                 this.screenShake = Math.max(0, this.screenShake - dt * 0.9);
-                const shakeX = (Math.random() - 0.5) * this.screenShake;
-                const shakeY = (Math.random() - 0.5) * this.screenShake;
+                const { x: shakeX, y: shakeY } = tremor(elapsed, this.screenShake);
                 // Smooth crouch height, sprint FOV kick and a slight lean when strafing.
                 const targetHeight = this.isCrouching ? 1.05 : 1.72;
-                this.camHeight += (targetHeight - this.camHeight) * (1 - Math.exp(-dt * 12));
+                const eyes = (this.eyeSpring ??= {});
+                this.camHeight = settle(eyes, this.camHeight, targetHeight, dt, eyes.rising ? 8 : 14); // getting up off the floor takes longer
+                if (Math.abs(targetHeight - this.camHeight) < 0.03) eyes.rising = false;
                 const strafeInput = (this.moveState.right ? 1 : 0) - (this.moveState.left ? 1 : 0);
                 const busy = this.isHiding || Boolean(this.lockView) || Boolean(this.arrival && !this.arrival.over); // hands and eyes are elsewhere
                 const pace = Math.hypot(this.playerPos.x - (this.feelFrom?.x ?? this.playerPos.x), this.playerPos.z - (this.feelFrom?.z ?? this.playerPos.z)) / Math.max(dt, 0.001);
@@ -3925,8 +3944,8 @@ import './ui/admin-terminal.css';
                 this.camera.lookAt(this.camera.position.clone().add(lookDir));
                 this.camera.rotateZ(sway.roll);
                 const targetFov = this.settings.fov + (this.isActuallySprinting && !this.isHiding ? 6 : 0) + (this.speedBoostTimer > 0 ? 2 : 0);
-                if (Math.abs(targetFov - this.camFov) > 0.05) {
-                    this.camFov += (targetFov - this.camFov) * (1 - Math.exp(-dt * 7));
+                if (targetFov !== this.camFov) {
+                    this.camFov = settle((this.lensSpring ??= {}), this.camFov, targetFov, dt, 11);
                     this.camera.fov = this.camFov;
                     this.camera.updateProjectionMatrix();
                 }
@@ -3982,14 +4001,13 @@ import './ui/admin-terminal.css';
                 const closest = this.hideView || this.lockView || (this.arrival && !this.arrival.over) ? null : chooseTarget(this.camera.position, lookDir, [...this.interactables, ...this.fallenTeammates()]);
                 this.activeInteractable = closest;
                 const promptEl = document.getElementById('interact-prompt');
-                if (this.hideView || this.lockView) {
-                    promptEl.classList.add('hidden');
-                } else if (closest) {
-                    promptEl.classList.remove('hidden');
-                    document.getElementById('interact-title').textContent = closest.title;
-                    document.getElementById('interact-desc').textContent = closest.desc;
-                } else {
-                    promptEl.classList.add('hidden');
+                const asks = Boolean(closest) && !this.hideView && !this.lockView;
+                // Written only when something changes: a write on every frame made the page's style script go over the whole page every frame.
+                if (promptEl.classList.contains('hidden') === asks) promptEl.classList.toggle('hidden', !asks);
+                if (asks) {
+                    const title = document.getElementById('interact-title'), desc = document.getElementById('interact-desc');
+                    if (title.textContent !== closest.title) title.textContent = closest.title;
+                    if (desc.textContent !== closest.desc) desc.textContent = closest.desc;
                 }
 
                 this.cullRooms();
@@ -4009,7 +4027,7 @@ import './ui/admin-terminal.css';
                 this.noteResidents();
                 // The haze opens while Rush or Ambush is about, so that you see him come down the halls.
                 const haze = (this.haze ?? this.scene.fog.density) * (this.rushEntity ? 0.42 : 1);
-                this.scene.fog.density += (haze - this.scene.fog.density) * Math.min(1, dt * 2.5);
+                this.scene.fog.density = approach(this.scene.fog.density, haze, dt, 2.5);
                 this.sound.updateVoices(voicesOf(this));
                 this.renderFrame();
             }
@@ -4078,8 +4096,9 @@ import './ui/admin-terminal.css';
             renderFrame() {
                 this.renderer.info.reset();
                 this.updateJumpscare(this.lastFrameDt || 0.016);
-                this.lights.update(this.camera.position, this.lastFrameDt || 0.016);
-                this.playerSpotLight.shadow.autoUpdate = this.playerSpotLight.intensity > 0;
+                this.lights.casting = this.renderer.shadowMap.enabled;
+                this.lights.update(this.camera.position, this.lastFrameDt || 0.016); // also says which shadow maps are drawn anew
+                updateContactShadows(this.scene);
                 if (!this.warmup.done) {
                     this.warmup.next(this.lastFrameDt < 0.03 ? 4 : 1); // more at once while the computer keeps up
                     this.playerSpotLight.shadow.autoUpdate = this.lights.slots[0].light.shadow.autoUpdate = true;
@@ -4103,7 +4122,7 @@ import './ui/admin-terminal.css';
                     wall(wallpaperOf('crimson'), 0.05), wall(carpetOf('crimson'), 0.04),
                     standard({ map: this.ceilingTex }), standard({ map: this.stoneTex }),
                     new THREE.Mesh(box, new THREE.MeshBasicMaterial()), new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })), new THREE.Mesh(box, new THREE.MeshBasicMaterial({ map: this.seekEyeTex, transparent: true })),
-                    ...creatureSamples(), ...hotelModelSamples(),
+                    ...creatureSamples(), ...hotelModelSamples(), ...shadeSamples(),
                     TextureFactory.createNameplateSprite('Hotel', '#38bdf8'), createHalo(), createLightShaft(),
                     props.wardrobe(), props.dresser(0).group, props.dresser(1).group, props.dresser(2).group, props.chandelier(false), props.chandelier(true),
                     props.sconce(), props.painting(0), props.painting(1), props.painting(2), props.door('000').frame, props.entrance(), props.keyPickup(),
@@ -4144,6 +4163,7 @@ import './ui/admin-terminal.css';
         installLegacyEntityMethods(DoorsHotelGame);
         installCloseUps(DoorsHotelGame);
         installPuzzles(DoorsHotelGame);
+        installMotion(DoorsHotelGame);
         installTeamwork(DoorsHotelGame);
         installRegister(DoorsHotelGame);
         installShop(DoorsHotelGame);

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { copyPiece } from './props/hotelModels.js';
 import { createCreature } from './entities/monsterModels.js';
 import { createHalo } from './graphics/Glow.js';
+import { share } from './core/smoothing.js';
 import { LOST_PROPERTY_DOOR, WARES, canBuy } from './data/lostProperty.js';
 
 const WELCOME = ['Lost something?', 'Take your time. They all did.', 'Everything here is looking for somebody.'];
@@ -154,7 +155,7 @@ export const shopMethods = {
       const away = Math.hypot(dx, dz);
       const wish = away < 9 ? Math.atan2(dx, dz) - shop.home : 0;
       const turn = Math.max(-0.7, Math.min(0.7, Math.atan2(Math.sin(wish), Math.cos(wish))));
-      keeper.mesh.rotation.y += (shop.home + turn - keeper.mesh.rotation.y) * Math.min(1, dt * 2.5);
+      keeper.mesh.rotation.y += (shop.home + turn - keeper.mesh.rotation.y) * share(dt, 2.5);
       const passing = this.rushEntity?.mesh && Math.abs(this.rushEntity.mesh.position.z - at.z) < 16;
       if (passing && !shop.ducked) {
         shop.ducked = true;

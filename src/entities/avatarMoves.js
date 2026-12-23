@@ -17,7 +17,8 @@ export function stepAction(action, speed, dt) {
 }
 
 /** The clip that repeats for as long as nothing else happens. */
-export function avatarLoop({ speed, crouching, scared }) {
-  if (speed < 0.5) return crouching ? 'crouch' : scared ? 'scared' : 'idle';
-  return crouching ? 'sneak' : speed < 3.8 ? 'walk' : 'run';
+export function avatarLoop({ speed, crouching, scared, was }) {
+  // `was` is the clip playing now: it is held a little past its limit, so a speed on the edge does not flicker.
+  if (speed < (['walk', 'run', 'sneak'].includes(was) ? 0.3 : 0.5)) return crouching ? 'crouch' : scared ? 'scared' : 'idle';
+  return crouching ? 'sneak' : speed < (was === 'run' ? 3.4 : 3.8) ? 'walk' : 'run';
 }

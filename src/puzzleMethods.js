@@ -5,6 +5,7 @@ import { copyPiece } from './props/hotelModels.js';
 import { createHalo } from './graphics/Glow.js';
 import { RoomLight } from './graphics/LightPool.js';
 import { turnBetween } from './core/closeUp.js';
+import { approach } from './core/smoothing.js';
 import { readIndexes } from './core/runRules.js';
 import { FUSES, FUSE_BOX, SYMBOLS, WHEELS, chooseFuseSpots, choosePaperSpot, liftRide, makePadlock, lockAnswer, padlockNotes, padlockOpens, turnWheel } from './core/puzzles.js';
 import { LEVERS, PACE, fuseTimes, mainFree, readLevers } from './core/leverBoard.js';
@@ -264,7 +265,7 @@ export const puzzleMethods = {
     const atBoard = this.lockView?.kind === 'levers';
     const view = atBoard ? null : this.lockView;
     if (padlock?.light) padlock.light.intensity = view && !view.leaving ? 1.5 : 0;
-    padlock?.wheels?.forEach((wheel, i) => { if (wheel) wheel.rotation.x += (padlock.turned[i] * STEP - wheel.rotation.x) * Math.min(1, dt * 16); });
+    padlock?.wheels?.forEach((wheel, i) => { if (wheel) wheel.rotation.x = approach(wheel.rotation.x, padlock.turned[i] * STEP, dt, 16); });
     if (this.padlockSolved && padlock?.mesh.visible) {
       padlock.drop += dt;
       const shackle = padlock.mesh.getObjectByName('shackle');
@@ -510,8 +511,8 @@ export const puzzleMethods = {
     });
     const { fuses } = this;
     if (!fuses || this.currentRoomData?.roomType !== 'finale') return;
-    this.updateLeverBoard(dt);
-    fuses.lever += ((fuses.on ? 1 : 0) - fuses.lever) * Math.min(1, dt * 12);
+    this.updateLeverBoard(dt); // the box's door, the fuses and the four levers
+    fuses.lever = approach(fuses.lever, fuses.on ? 1 : 0, dt, 12);
     const lever = fuses.cabinet.getObjectByName('switch');
     if (lever) lever.rotation.x = 1.75 * fuses.lever;
     this.currentRoomData.dimTo = fuses.on ? 1 : 0.34;

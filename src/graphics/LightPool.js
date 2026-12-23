@@ -3,6 +3,7 @@
 // and rooms, monsters and players only describe the light they want with a RoomLight. Each frame the real lights
 // are lent to the descriptions that matter most from where the player stands.
 import * as THREE from 'three';
+import { ShadowWatch } from './shadowWatch.js';
 
 /** Takes the same arguments as THREE.PointLight, but costs nothing until the pool lends it a real light. */
 export class RoomLight extends THREE.Object3D {
@@ -40,6 +41,14 @@ export class LightPool {
     scene.add(this.moon, this.moon.target);
     this.sources = [];
     this.budget = size;
+    this.casting = true; // whether shadows are drawn at all
+    this.casters = [];
+    this.watches = [new ShadowWatch(this.slots[0].light)];
+  }
+
+  /** Another light with shadows (the flashlight), to be redrawn by the same rules. */
+  watch(light) {
+    this.watches.push(new ShadowWatch(light));
   }
 
   /** How many lights may be on at once. Each one costs time for every pixel. Returns whether anything changed. */
@@ -80,6 +89,7 @@ export class LightPool {
       this.sources.push(object);
       return;
     }
+    if (object.castShadow && object.isMesh && this.casting) this.casters.push(object);
     const { children } = object;
     for (let i = 0; i < children.length; i++) this.collect(children[i]);
   }
@@ -87,6 +97,7 @@ export class LightPool {
   update(viewer, dt) {
     this.viewer = viewer;
     this.sources.length = 0;
+    this.casters.length = 0;
     this.collect(this.scene);
     const [front] = this.slots;
     let caster = this.sources.filter((source) => source.wantsShadow).sort((a, b) => b.score - a.score)[0] ?? null;
@@ -131,8 +142,8 @@ export class LightPool {
         light.distance = source.distance;
         light.decay = source.decay;
       }
-      if (slot.casts) light.shadow.autoUpdate = Boolean(source); // six views per frame, so only when it is lit
     }
+    if (this.casting) for (const watch of this.watches) watch.update(this.casters); // six views for a lamp, so only when needed
   }
 
   /** The real light currently showing a description, if any. */

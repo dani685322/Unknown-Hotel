@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { addSky } from '../graphics/weather.js';
+import { addGrain, findGrain, hasGrain } from '../graphics/woodGrain.js';
 import { patiently } from './patiently.js';
 
 const FILES = {
@@ -72,6 +73,10 @@ export function loadHotelModels(level = 1) {
         part.material.userData.shared = true;
         if (glows) part.material.emissiveIntensity = 2.2;
         if (/^glow-(moon|sky|night)/.test(part.material.name)) addSky(part.material);
+        if (hasGrain(part.material)) {
+          findGrain(part.geometry, part.matrixWorld.getMaxScaleOnAxis());
+          addGrain(part.material);
+        }
       });
       [...scene.children].forEach((piece) => {
         const name = SETS.includes(file) ? `${file}:${piece.name}` : piece.name;
@@ -114,6 +119,7 @@ export function placeSetPieces(file, placements) {
         spot.compose(place.set(x, y, z), turn.setFromAxisAngle(up, rotY), size.set(sx, 1, sz));
         copies.setMatrixAt(i, spot.multiply(part.matrixWorld));
       });
+      copies.userData = { piece: name, spots, base: part.matrixWorld }; // graphics/contactShade.js finds their feet by these
       copies.castShadow = part.castShadow;
       copies.receiveShadow = part.receiveShadow;
       copies.frustumCulled = false; // three.js r128 would judge all copies by the place of the first one

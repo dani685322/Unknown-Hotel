@@ -5,6 +5,7 @@ import { copyPiece, hasSetPieces } from './props/hotelModels.js';
 import { furnishSetRoom, setPlan } from './world/setRooms.js';
 import { createCreature } from './entities/monsterModels.js';
 import { dress } from './entities/outfit.js';
+import { approach, share } from './core/smoothing.js';
 
 const WALK = 3.6;
 const RUN = 6.2;
@@ -154,23 +155,24 @@ export const dawnMethods = {
       const strafe = (this.moveState.right ? 1 : 0) - (this.moveState.left ? 1 : 0);
       const forward = (this.moveState.forward ? 1 : 0) - (this.moveState.backward ? 1 : 0);
       const length = Math.hypot(strafe, forward);
+      const speed = length ? (this.isSprinting ? RUN : WALK) / length : 0;
+      this.walk((-Math.sin(this.yaw) * forward + Math.cos(this.yaw) * strafe) * speed, (-Math.cos(this.yaw) * forward - Math.sin(this.yaw) * strafe) * speed, dt);
       if (length) {
-        const speed = (this.isSprinting ? RUN : WALK) * dt / length;
-        p.x += (-Math.sin(this.yaw) * forward + Math.cos(this.yaw) * strafe) * speed;
-        p.z += (-Math.cos(this.yaw) * forward - Math.sin(this.yaw) * strafe) * speed;
         d.step -= dt * (this.isSprinting ? 1.5 : 1);
         if (d.step <= 0) { d.step = 0.52; this.sound.playGravel?.(); }
       }
       p.x = Math.max(-size.width / 2 + 1, Math.min(size.width / 2 - 1, p.x));
       p.z = Math.min(FAR - 0.9, p.z);
       this.resolveFurnitureCollisions(d.room);
+      this.lastX = p.x; // for walk(): where you stood, so that only a real teleport stops you short
+      this.lastZ = p.z;
       if (p.z <= FAR + gate.z + 1 || d.time > DAWN_SECONDS) { d.leaving = 0.001; this.sound.playGate(); this.dawnSays('Thank you for staying with us.', 5000); }
     } else {
       // Out on the road: a few last steps by themselves, and the gate falls shut behind you.
       d.leaving += dt;
       p.z -= dt * 1.5 * (1 - ease(d.leaving / LEAVING_SECONDS));
-      this.yaw += Math.atan2(Math.sin(-this.yaw), Math.cos(-this.yaw)) * Math.min(1, dt * 1.6);
-      this.pitch += (0.09 - this.pitch) * Math.min(1, dt * 1.6);
+      this.yaw += Math.atan2(Math.sin(-this.yaw), Math.cos(-this.yaw)) * share(dt, 1.6);
+      this.pitch = approach(this.pitch, 0.09, dt, 1.6);
     }
     const shut = ease(d.leaving / 2.2);
     d.leaves.forEach((leaf, i) => { if (leaf) leaf.rotation.y = (i ? gate.openRotRight : gate.openRotLeft) * (1 - shut); });

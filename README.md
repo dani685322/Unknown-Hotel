@@ -327,6 +327,13 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-22: 1.1.9.5, smoother, lighter, more lifelike
+
+- **Movement with weight:** walking eases in and out, crouching, falling, getting up and the sprint view move with weight, and footsteps land when the view dips. You coast about 0.3 m after letting go, a door takes about a quarter of a second to swing open and knocks against its stop, drawers slide softly, and leaving a wardrobe early no longer snaps its doors. Teammates glide at an even speed, and your hand sways when you turn.
+- **Less lag on High:** shadows are drawn again only when a lamp or something that casts one moves, so a frame needs far fewer draw calls (590 to about 205 at Door 005 with two rooms behind you). The rooms ahead are built a little at a time, so a new run stutters less. Low and Medium gain a little; Medium has about 1 ms of new picture work.
+- **More lifelike:** wall lamps light the wallpaper around them, wood has a grain on Medium and High, carpets and wallpaper have a fine weave, the library has a real patterned carpet, furniture and creatures have soft shadows on the floor, corners are a little darker, and the colour is a little less orange.
+- Tested in a hidden browser on this PC; not yet on a Chromebook. If Medium feels slower there, pick Low.
+
 ### 2026-12-22: 1.1.9.4, APEX, a chat of our own beside the game
 
 - **APEX** opens from the launcher (`launcher.html`, the APEX button) or at `apex.html`. It is its own page, not part of the game screen, and it uses the game's accounts. Guests cannot use it.

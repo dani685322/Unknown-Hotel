@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { patiently } from '../props/patiently.js';
+import { footRadius } from '../graphics/contactShade.js';
+import { stepFades } from './clipFades.js';
 
 const FILES = {
   rush: new URL('../assets/creatures/rosace.glb', import.meta.url).href,
@@ -34,6 +36,8 @@ const CELLAR_FILES = {
 };
 /** Metres covered by one cycle of each walking clip, so feet keep pace with the ground at any speed. */
 const STRIDE = { prowl: 4.6, charge: 4.0, run: 4.3, reach: 4.3, walk: 1.9, sneak: 1.9, crawl: 3.52 };
+/** Where a creature's legs are shorter than that: the players' avatar (a run also has a moment in the air). */
+const OWN_STRIDE = { explorer: { run: 2.8, walk: 1.45, sneak: 1.6 } };
 /** The last clip of a beaten monster, and how long it takes in seconds. The Figure gets up again afterwards. */
 export const SEND_OFF = {
   rush: { clip: 'banish', seconds: 1.0 }, ambush: { clip: 'banish', seconds: 1.0 }, eyes: { clip: 'banish', seconds: 1.1 },
@@ -87,9 +91,13 @@ class Creature {
   constructor(name, recolor) {
     const { scene, animations } = loaded.get(name) ?? standIn();
     this.mesh = scene.clone(true);
+    this.mesh.userData.footShadow = footRadius(name);
     this.clips = animations;
     this.mixer = new THREE.AnimationMixer(this.mesh);
     this.current = null;
+    this.fading = new Set(); // every clip that is heard at all: the one playing and those on their way out
+    this.fadeSeconds = 0.18;
+    this.stride = OWN_STRIDE[name] ? { ...STRIDE, ...OWN_STRIDE[name] } : STRIDE;
     this.eyes = [];
     const own = new Map();
     this.mesh.traverse((part) => {
@@ -111,14 +119,23 @@ class Creature {
     if (this.current?.getClip().name === clip) return;
     const found = THREE.AnimationClip.findByName(this.clips, clip);
     if (!found) return;
-    const action = this.mixer.clipAction(found).reset();
+    const action = this.mixer.clipAction(found);
     const once = next !== null;
+    const heard = this.fading.has(action) ? action.weight : null; // still on its way out: take it up from there
+    if (heard === null || once) action.reset();
+    action.paused = false;
+    action.enabled = true;
     action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
     action.clampWhenFinished = true;
     const before = this.current?.getClip();
-    if (STRIDE[clip] && STRIDE[before?.name]) action.time = (this.current.time / before.duration) * found.duration; // stay in step
-    if (this.current && fade) action.crossFadeFrom(this.current, fade, false);
-    else this.current?.stop();
+    if (this.stride[clip] && this.stride[before?.name]) action.time = (this.current.time / before.duration) * found.duration; // stay in step
+    if (!this.current || !fade) {
+      this.fading.forEach((other) => { if (other !== action) other.stop(); });
+      this.fading.clear();
+    }
+    action.setEffectiveWeight(!this.current || !fade ? 1 : heard ?? 0);
+    this.fadeSeconds = fade;
+    this.fading.add(action);
     action.play();
     this.current = action;
     if (!next) return;
@@ -133,17 +150,20 @@ class Creature {
   /** Moves the animation on. Give `metresPerSecond` for walking clips, to match the steps to the speed. */
   update(dt, metresPerSecond = null) {
     const clip = this.current?.getClip();
-    const pace = clip && metresPerSecond !== null && STRIDE[clip.name] ? (metresPerSecond * clip.duration) / STRIDE[clip.name] : 1;
+    const pace = clip && metresPerSecond !== null && this.stride[clip.name] ? (metresPerSecond * clip.duration) / this.stride[clip.name] : 1;
+    if (this.current) stepFades(this.fading, this.current, dt, this.fadeSeconds); // in real time, however fast the legs go
     this.mixer.update(dt * Math.min(2.2, Math.max(0.35, pace)));
   }
 
   /** Turns every eyeball to stare at a point, each a moment late and at its own pace. */
   stareAt(target, time) {
+    const frames = Math.min(6, Math.max(0, time - (this.staredAt ?? time - 1 / 60)) * 60); // frames of a sixtieth
+    this.staredAt = time;
     this.eyes.forEach((eye, i) => {
       eye.parent.worldToLocal(toward.copy(target)).sub(eye.position).normalize();
       toward.x += Math.sin(time * (5 + i) + i * 2) * 0.03;
       facing.setFromRotationMatrix(upright.lookAt(toward, origin, up));
-      eye.quaternion.slerp(facing, 0.12 + (i % 3) * 0.05);
+      eye.quaternion.slerp(facing, 1 - (1 - 0.12 - (i % 3) * 0.05) ** frames);
     });
   }
 }

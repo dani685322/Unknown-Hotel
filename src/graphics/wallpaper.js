@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { DEPTHS, WINGS } from '../world/wings.js';
 import { drawCellarWall, drawGround } from './cellarWalls.js';
+import { weave } from './weave.js';
 
 /** How many metres of wall or floor one picture covers. */
 export const PAPER_METRES = 2.4;
@@ -247,16 +248,16 @@ const drawn = new Map();
 const once = (key, draw) => { if (!drawn.has(key)) drawn.set(key, toMaps(draw())); return drawn.get(key); };
 
 /** The wallpaper of a wing; `aged` for its dark rooms. */
-export const wallpaperOf = (wing, aged = false) => once(`${wing}:paper:${aged}`, () => (DEPTHS[wing] ? drawCellarWall(new Pair(...PAPER), ...PAPER, DEPTHS[wing], aged) : drawPaper(WINGS[wing], aged)));
+export const wallpaperOf = (wing, aged = false) => once(`${wing}:paper:${aged}`, () => (DEPTHS[wing] ? drawCellarWall(new Pair(...PAPER), ...PAPER, DEPTHS[wing], aged) : weave(drawPaper(WINGS[wing], aged), 'paper')));
 /** What you walk on in a depth of the Cellars. */
 export const groundOf = (depth) => once(`${depth}:ground`, () => drawGround(new Pair(CARPET, CARPET), CARPET, DEPTHS[depth]));
 export const RUNNER = { wide: 2.8, metres: 2.8 };
-export const runnerOf = (wing) => once(`${wing}:runner`, () => drawRunner(WINGS[wing]));
+export const runnerOf = (wing) => once(`${wing}:runner`, () => weave(drawRunner(WINGS[wing]), 'carpet'));
 /** Floors that are no carpet: 'wood' in the finer halls, 'stone' behind the scenes. */
 export const FLOOR_METRES = 3.2;
 export const floorOfKind = (kind) => once(`floor:${kind}`, kind === 'wood' ? drawParquet : drawTiles);
 export const plasterOf = (aged = false) => once(`plaster:${aged}`, () => drawPlaster(aged));
-export const carpetOf = (wing) => once(`${wing}:carpet`, () => drawCarpet(WINGS[wing]));
+export const carpetOf = (wing) => once(`${wing}:carpet`, () => weave(drawCarpet(WINGS[wing]), 'carpet'));
 
 /** A flat wall or floor whose pattern keeps its true size, whatever the size of the room. */
 export function patternedPlane(width, height, metresAcross, metresUp) {

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createCreature } from './monsterModels.js';
 import { createSeededRng } from '../world/legacyRoomGeneration.js';
 import { CREEPER, creeperSpots, isTaken, someoneAtWindow, windowInSight } from './frightRules.js';
+import { approach } from '../core/smoothing.js';
 
 /** The glass of a hallway window: half its width, bottom, top, and how far it stands off the wall (see graphics/weather.js). */
 const PANE = { half: 0.71, bottom: 1.33, top: 3.98, out: 0.045 };
@@ -63,8 +64,8 @@ export const frightMethods = {
         if (vine.closed > 0) {
           vine.closed -= dt;
           if (vine.holding && this.rooted) { // drawn into the middle of the ring
-            this.playerPos.x += (vine.x - this.playerPos.x) * Math.min(1, dt * 7);
-            this.playerPos.z += (vine.z - this.playerPos.z) * Math.min(1, dt * 7);
+            this.playerPos.x = approach(this.playerPos.x, vine.x, dt, 7);
+            this.playerPos.z = approach(this.playerPos.z, vine.z, dt, 7);
           }
           if (vine.holding && !this.rooted) { vine.holding = false; vine.creature.play('release', { fade: 0.1, next: 'open' }); }
           continue;

@@ -74,6 +74,8 @@ export const GradeShader = {
       // Saturation: low health and fear drain colour, damage flashes push red.
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, uSaturation);
+      // What the lamps reach turns candle-warm, the dim places keep a little of the night, so it is not all one orange.
+      col *= mix(vec3(0.93, 0.99, 1.09), vec3(1.035, 1.0, 0.945), smoothstep(0.01, 0.28, luma));
       col = mix(col, vec3(col.r * 1.5 + 0.05, col.g * 0.35, col.b * 0.3), uDamage * 0.55);
 
       // Gentle filmic contrast curve around mid grey (applied in linear space).
@@ -96,6 +98,8 @@ export const GradeShader = {
   `,
 };
 
+const samplesFor = (renderer) => Math.min(renderer.getPixelRatio() >= 1.4 ? 2 : 4, renderer.capabilities.maxSamples || 4);
+
 function createRenderTarget(renderer, width, height) {
   const pixelRatio = renderer.getPixelRatio();
   const w = Math.max(1, Math.floor(width * pixelRatio));
@@ -109,7 +113,7 @@ function createRenderTarget(renderer, width, height) {
         ...options,
         type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
       });
-      target.samples = Math.min(4, renderer.capabilities.maxSamples || 4);
+      target.samples = samplesFor(renderer);
       return target;
     } catch (error) {
       console.warn('Multisampled render target unavailable; using a plain target.', error);
@@ -125,6 +129,13 @@ export class PostFX {
     this.composer = new EffectComposer(renderer, createRenderTarget(renderer, size.x, size.y));
     this.composer.addPass(new RenderPass(scene, camera));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.3, 0.7, 0.82);
+    // The bloom is all soft edges: on a dense screen it is worked out as if the screen were not, which also keeps its
+    // glow as wide as on an ordinary one. The composer hands every pass its size in device pixels.
+    const resize = this.bloomPass.setSize.bind(this.bloomPass);
+    this.bloomPass.setSize = (width, height) => {
+      const dense = Math.max(1, renderer.getPixelRatio());
+      resize(width / dense, height / dense);
+    };
     this.composer.addPass(this.bloomPass);
     this.gradePass = new ShaderPass(GradeShader);
     this.composer.addPass(this.gradePass);
@@ -153,7 +164,7 @@ export class PostFX {
     this.fear += (fear - this.fear) * smooth;
     this.damage += (hurt - this.damage) * (1 - Math.exp(-dt * 9));
     const lowHealth = 1 - Math.max(0, Math.min(1, hpFraction * 1.6));
-    const targetSaturation = 1.04 - lowHealth * 0.55 - this.fear * 0.25;
+    const targetSaturation = 0.97 - lowHealth * 0.55 - this.fear * 0.25;
     this.saturation += (targetSaturation - this.saturation) * smooth;
     this.uniforms.uTime.value = elapsed % 1000;
     this.uniforms.uFear.value = this.fear;
@@ -161,7 +172,7 @@ export class PostFX {
     this.uniforms.uSaturation.value = this.saturation;
     this.uniforms.uVignette.value = 0.5 + lowHealth * 0.28 + this.fear * 0.12;
     const grading = this.grainEnabled !== false;
-    this.uniforms.uGrain.value = grading ? 0.045 : 0;
+    this.uniforms.uGrain.value = grading ? 0.032 : 0; // lighter: the weave and the wood carry the fine detail now
     this.uniforms.uAberration.value = grading ? 0.0009 : 0;
   }
 
@@ -177,6 +188,13 @@ export class PostFX {
   }
 
   render() {
+    // Where the screen's dots are small, two samples a dot smooth an edge as well as four do on a coarse screen.
+    const samples = samplesFor(this.renderer);
+    for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (target.samples === undefined || target.samples === samples) continue;
+      target.samples = samples;
+      target.dispose(); // built anew with the next use
+    }
     this.composer.render();
   }
 

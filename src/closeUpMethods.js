@@ -5,8 +5,9 @@ import { createSeededRng } from './world/legacyRoomGeneration.js';
 import { isSpentKey, roomKey } from './core/runRules.js';
 import { thinOut } from './data/houseRules.js';
 import {
-  CLOSET_IN_SECONDS, DOOR_ANGLE, DRAWERS, DRAWER_SLIDE, climbIn, climbOut, closetSpots, fillDrawers, findLabel, turnBetween,
+  CLOSET_IN_SECONDS, CLOSET_OUT_SECONDS, DOOR_ANGLE, DRAWERS, DRAWER_SLIDE, climbIn, climbOut, closetSpots, fillDrawers, findLabel, turnBetween,
 } from './core/closeUp.js';
+import { slideDrawer, stepOver } from './core/smoothing.js';
 
 const smooth = (t) => t * t * (3 - 2 * t);
 const SWING_SECONDS = 0.8;
@@ -34,7 +35,7 @@ export const closeUpMethods = {
       if (this.hideView && this.hideView.leaving === false && this.hideView.time < CLOSET_IN_SECONDS * 0.6) return; // still climbing in
       this.isHiding = false;
       this.hideTimer = 0;
-      if (this.hideView) Object.assign(this.hideView, { leaving: true, time: 0 });
+      if (this.hideView) Object.assign(this.hideView, { leaving: true, time: 0, was: this.hideView.now }); // from where you are, also halfway in
       document.getElementById('closet-overlay').classList.add('hidden');
       document.getElementById('vignette-layer').classList.remove('hide-warning');
       this.sound.playCloset(false);
@@ -64,6 +65,12 @@ export const closeUpMethods = {
     if (!view) return false;
     view.time += dt;
     const step = view.leaving ? climbOut(view.time) : climbIn(view.time);
+    if (view.leaving && view.was) { // left before you were settled: the doors and your eyes carry on from there
+      const share = smooth(Math.min(1, view.time / 0.2));
+      step.doors = view.was.doors + (step.doors - view.was.doors) * share;
+      step.inside = view.was.inside + (step.inside - view.was.inside) * share;
+    }
+    view.now = { doors: step.doors, inside: step.inside };
     const { front, eyes, yaw } = view.spots;
     this.setClosetDoors(view.closet, step.doors);
     if (!view.leaving) {
@@ -81,7 +88,7 @@ export const closeUpMethods = {
     const outside = view.leaving ? { x: front.x, y: this.camHeight, z: front.z } : view.from;
     this.camera.position.set(
       outside.x + (eyes.x - outside.x) * step.inside,
-      outside.y + (eyes.y - outside.y) * step.inside,
+      outside.y + (eyes.y - outside.y) * step.inside + (this.settings?.headBob === false ? 0 : stepOver(view.time / (view.leaving ? CLOSET_OUT_SECONDS : CLOSET_IN_SECONDS))), // over the sill and down on your feet
       outside.z + (eyes.z - outside.z) * step.inside,
     );
     if (view.leaving && step.done) this.forgetCloset();
@@ -249,6 +256,7 @@ export const closeUpMethods = {
   reachFor(point, action, thing = null) {
     this.dropCarried();
     this.reach = { point: point.clone(), action, thing, time: 0 };
+    this.viewmodel?.dip(); // the other hand gives way a little
   },
 
   dropCarried() {
@@ -294,9 +302,7 @@ export const closeUpMethods = {
   /** Drawers slide and other people's wardrobes swing; called every frame. */
   updateCloseUps(dt) {
     this.movingDrawers?.forEach((drawer) => {
-      const target = drawer.open ? DRAWER_SLIDE : 0;
-      drawer.slide += (target - drawer.slide) * Math.min(1, dt * 15);
-      if (Math.abs(target - drawer.slide) < 0.002) { drawer.slide = target; this.movingDrawers.delete(drawer); }
+      if (slideDrawer(drawer, drawer.open ? DRAWER_SLIDE : 0, dt)) this.movingDrawers.delete(drawer);
       if (drawer.slider) drawer.slider.position.z = drawer.slide;
     });
     this.activeRooms.forEach((room) => room.interactables.forEach(({ closet }) => {

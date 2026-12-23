@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { copyPiece } from './hotelModels.js';
 import { createHalo } from '../graphics/Glow.js';
+import { approach, spring } from '../core/smoothing.js';
 
 /** Where the thing in the hand is (right, up, back, in metres from the eyes) and how it is turned. */
 const PLACES = {
@@ -54,6 +55,12 @@ export class HeldItems {
     this.raised = 0; // 0 out of sight, 1 in front of you
     this.lid = 0;
     this.number = null;
+    this.jolt = { at: 0, speed: 0 };
+  }
+
+  /** The hand dips when you use something, and comes back. */
+  dip() {
+    this.jolt.speed = -0.9;
   }
 
   /** Builds a thing the first time it is taken out. Until the models have loaded there is nothing to build. */
@@ -123,14 +130,15 @@ export class HeldItems {
     } else if (wanted) this.raised = Math.min(1, this.raised + dt / CHANGE_SECONDS);
     const holder = this.shown ? this.model(this.shown) : null;
     Object.values(this.models).forEach((model) => { model.visible = model === holder; });
+    spring(this.jolt, 0, dt, 16, 0.7); // settles after you have used something
     if (!holder) return;
     const down = 1 - ease(this.raised);
-    this.root.position.set((sway?.handX ?? 0) + down * 0.05, (sway?.handY ?? 0) - down * 0.36, 0);
-    this.root.rotation.set(down * -0.5, (sway?.handX ?? 0) * 0.9, (sway?.handX ?? 0) * -0.7);
+    this.root.position.set((sway?.handX ?? 0) + down * 0.05, (sway?.handY ?? 0) - down * 0.36 + this.jolt.at, 0);
+    this.root.rotation.set(down * -0.5 + this.jolt.at * 2.5, (sway?.handX ?? 0) * 0.9, (sway?.handX ?? 0) * -0.7);
     const burning = lightOn && item?.id === this.shown && item.charges > 0;
     const { flame, lid, beam, glass } = holder.userData;
     if (this.shown === 'lighter') {
-      this.lid += ((burning ? 1 : 0) - this.lid) * Math.min(1, dt * 16);
+      this.lid = approach(this.lid, burning ? 1 : 0, dt, 16);
       if (lid) lid.rotation.z = LID_OPEN * this.lid;
       if (flame) {
         flame.visible = burning && this.lid > 0.6;

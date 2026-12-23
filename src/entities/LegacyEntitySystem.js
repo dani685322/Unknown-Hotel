@@ -5,6 +5,7 @@ import { createWalkGrid, defaultPatrol, findPath, lineClear, walkPath } from './
 import { chaseSpeed, distanceAlong, measureRoute, placeAlong, touchesArm } from './chase.js';
 import { screechSpot } from '../core/runRules.js';
 import { HUNTER_SPEED, STEP_SHAKE, feetHeard, hearAt, listenOn, loudest, mateSteps, stepJolt, stepOn } from '../core/hearing.js';
+import { share } from '../core/smoothing.js';
 import { roomAt } from '../world/hotelLayout.js';
 import { lampMethods } from './lamps.js';
 import { GUESTS, guestMethods } from './guests.js';
@@ -682,7 +683,7 @@ export const legacyEntityMethods = {
                     if (!this.isHiding) s.timer -= dt; // it cannot get at you in a wardrobe
                     if (s.offset) { // it keeps hanging behind you while you walk on
                         const spot = screechSpot(this.playerPos, s.offset, this.roomOfPlayer());
-                        const follow = Math.min(1, dt * 8);
+                        const follow = share(dt, 8);
                         s.mesh.position.x += (spot.x - s.mesh.position.x) * follow;
                         s.mesh.position.z += (spot.z - s.mesh.position.z) * follow;
                     }
@@ -716,7 +717,7 @@ export const legacyEntityMethods = {
                     eMesh.position.y = this.eyesEntity.baseY + Math.sin(elapsed * 1.7) * 0.12;
                     // The whole chandelier creaks round toward you; the eyes get there first.
                     const turn = Math.atan2(this.playerPos.x - eMesh.position.x, this.playerPos.z - eMesh.position.z) - eMesh.rotation.y;
-                    eMesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 1.2);
+                    eMesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * share(dt, 1.2);
                     this.eyesEntity.creature?.update(dt);
                     this.eyesEntity.creature?.stareAt(this.camera.position, elapsed);
                     const dot = lookDir.dot(eMesh.position.clone().sub(this.camera.position).normalize());
@@ -770,7 +771,7 @@ export const legacyEntityMethods = {
                     const moveDelta = f.mesh.position.clone().sub(prevPos);
                     if (moveDelta.lengthSq() > 0.00001) {
                         const turn = Math.atan2(moveDelta.x, moveDelta.z) - f.mesh.rotation.y;
-                        f.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10);
+                        f.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * share(dt, 10);
                     }
                     if (f.creature) {
                         if (f.heard?.there) f.creature.play('listen', { fade: 0.25 });
@@ -827,7 +828,7 @@ export const legacyEntityMethods = {
                     const dir = new THREE.Vector3(goal.x - from.x, 0, goal.z - from.z).normalize();
                     sk.mesh.position.add(dir.multiplyScalar(sk.speed * dt));
                     const turn = Math.atan2(dir.x, dir.z) - sk.mesh.rotation.y;
-                    sk.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9);
+                    sk.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * share(dt, 9);
                     const reachFrom = sk.reaching ? 5.3 : 4.5; // a little slack, so it does not flicker between the two
                     sk.reaching = Math.hypot(sk.mesh.position.x - this.playerPos.x, sk.mesh.position.z - this.playerPos.z) < reachFrom;
                     sk.creature?.play(sk.reaching ? 'reach' : 'run');

@@ -5,6 +5,7 @@ import { createCreature } from './monsterModels.js';
 import { RoomLight } from '../graphics/LightPool.js';
 import { createHalo } from '../graphics/Glow.js';
 import { CONCIERGE, conciergeStep } from './conciergeRules.js';
+import { share } from '../core/smoothing.js';
 
 const LANTERN = new THREE.Vector3(0, -0.415, 0); // the flame, seen from the ring he holds the lantern by
 const ADVICE = 'Always walk away from the Concierge. When his bell rings twice he is on your other side: turn round at once.';
@@ -56,14 +57,14 @@ export const conciergeMethods = {
     c.leaving = Math.max(0, (c.leaving ?? 0) - dt);
     c.mesh.visible = there;
     // He comes out of the mist: his light first, then the rest of him.
-    c.shown = (c.shown ?? 0) + ((there && !(c.leaving > 0 && mode === 'waiting') ? 1 : 0) - (c.shown ?? 0)) * Math.min(1, dt * 5);
+    c.shown = (c.shown ?? 0) + ((there && !(c.leaving > 0 && mode === 'waiting') ? 1 : 0) - (c.shown ?? 0)) * share(dt, 5);
     c.light.intensity = 2.6 * c.shown * (0.9 + 0.1 * Math.sin(performance.now() * 0.009));
     c.flame.material.opacity = 0.95 * c.shown;
     if (!there) return;
-    if (mode !== 'waiting') c.mesh.position.set(c.mesh.position.x + (this.playerPos.x * 0.5 - c.mesh.position.x) * Math.min(1, dt * 0.8), 0, origin.z - at);
+    if (mode !== 'waiting') c.mesh.position.set(c.mesh.position.x + (this.playerPos.x * 0.5 - c.mesh.position.x) * share(dt, 0.8), 0, origin.z - at);
     const facing = Math.atan2(this.playerPos.x - c.mesh.position.x, this.playerPos.z - c.mesh.position.z);
     const turn = facing - c.mesh.rotation.y;
-    c.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 9);
+    c.mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * share(dt, 9);
     c.creature.update(dt);
     // A low note that swells as he comes near: you hear him behind you.
     c.hum -= dt;
