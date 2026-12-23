@@ -19,6 +19,11 @@
   nav button:hover, nav button:focus-visible { border-color: rgba(199,154,75,.5); }
   nav button[aria-selected='true'] { background: var(--plate); color: var(--ink); font-weight: 700; }
   aside small { margin-top: auto; color: var(--dim); font-style: italic; }
+  .apex { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 9px 12px; border: 1px solid rgba(255,154,98,.55); border-radius: 4px 14px 4px 14px; color: var(--cream); text-decoration: none; }
+  .apex:hover, .apex:focus-visible { border-color: #ff9a62; background: rgba(255,154,98,.12); }
+  .apex svg { width: 24px; height: 24px; flex: none; fill: #ff9a62; }
+  .apex span { font-size: 12px; font-style: italic; color: var(--dim); }
+  .apex b { display: block; font-size: 15px; font-style: normal; letter-spacing: .18em; color: var(--cream); }
   main { padding: 58px clamp(16px, 4vw, 48px) 40px; min-width: 0; max-width: 980px; }
   .date { margin: 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
   .date em { margin-left: 10px; padding: 2px 10px; border: 1px solid #8fbf8a; color: #bfe3ba; font-style: normal; letter-spacing: 0; text-transform: none; }
@@ -68,7 +73,8 @@
     <button type="button" role="tab" aria-selected="false" data-page="how">How to play</button>
     <button type="button" role="tab" aria-selected="false" data-page="news">What is new</button>
   </nav>
-  <small>Update 1.1.9.3</small>
+  <a class="apex" href="apex.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26 16 4l12 22h-6.5L16 15.5 10.5 26z"/><path d="m16 20 3 4-3 4-3-4z"/></svg><span><b>APEX</b>Talk with everybody</span></a>
+  <small>Update 1.1.9.4</small>
 </aside>
 <main>
   <p class="date"><span id="today"></span><em id="season" hidden>Merry Christmas</em></p>
@@ -111,7 +117,8 @@
   </section>
 
   <section id="news" hidden>
-    <div class="card"><h3>1.1.9.3</h3><ul><li>The chat is a window that pops up, with tabs and whispers.</li><li>You can carry 50 of the same thing in one slot.</li></ul></div>
+    <div class="card"><h3>1.1.9.4</h3><ul><li>APEX, a chat of our own beside the game: spaces, channels and direct messages. It works while the host's game server is running.</li><li>The lever board at the last door: flick four switches, then pull the main lever. The hunter follows the last sound it heard, and its heavy steps shake your view.</li><li>Our own chase theme and a new heartbeat, both made by code.</li><li>On a Chromebook, Open-Unknown-Halls.html always opens the newest version.</li></ul></div>
+    <div class="card" style="margin-top:16px"><h3>1.1.9.3</h3><ul><li>The chat is a window that pops up, with tabs and whispers.</li><li>You can carry 50 of the same thing in one slot.</li></ul></div>
     <div class="card" style="margin-top:16px"><h3>1.1.9.2</h3><ul><li>Play as guest, without an account.</li><li>Abandon run, in the options.</li></ul></div>
     <div class="card" style="margin-top:16px"><h3>1.1.9.0 and 1.1.9.1</h3><ul><li>Your heart beats when somebody hunts you.</li><li>The library books stand on the shelves, and picking things up works better.</li></ul></div>
   </section>
