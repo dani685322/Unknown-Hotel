@@ -353,7 +353,8 @@ export const smallOneMethods = {
     const speed = this.smallPace(dt);
     const latchling = this.screechEntity;
     if (!latchling) return;
-    const danger = this.bigOneAbout();
+    // Those that keep you walking count here too: with the Gazelier, the Porter or the Sitter about, it holds its breath.
+    const danger = this.bigOneAbout() || Boolean(this.eyesEntity || this.porterEntity || this.sitterEntity);
     const event = stepLatchling(latchling.state, dt, { speed, danger });
     this.placeLatchling(dt);
     latchling.creature.update(dt);

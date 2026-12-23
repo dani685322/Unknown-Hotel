@@ -25,11 +25,13 @@ export async function guestNameFor(wish, taken, random = Math.random) {
   return `Guest-${100 + Math.floor(random() * 9900)}`; // accounts cannot have the dash
 }
 
+// Firebase does not say which of the two was wrong, or that there is no such account yet: the message has to allow for all three.
+const WRONG = 'Wrong username or password. No account online yet? Choose Sign up.';
 const MESSAGES = {
   'auth/email-already-in-use': 'That username is taken. Log in instead, or pick another.',
-  'auth/invalid-credential': 'Wrong username or password.',
-  'auth/wrong-password': 'Wrong username or password.',
-  'auth/user-not-found': 'Wrong username or password.',
+  'auth/invalid-credential': WRONG,
+  'auth/wrong-password': WRONG,
+  'auth/user-not-found': WRONG,
   'auth/invalid-email': 'That username cannot be used.',
   'auth/weak-password': `Use a password of at least ${PASSWORD_LENGTH} characters.`,
   'auth/too-many-requests': 'Too many tries. Wait a minute and try again.',

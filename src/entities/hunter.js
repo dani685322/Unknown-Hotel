@@ -11,10 +11,18 @@ import { POWER_PATROL } from '../core/puzzles.js';
 import { share } from '../core/smoothing.js';
 import { HUNTER_SPEED, STEP_SHAKE, feetHeard, hearAt, inRoom, listenOn, loudest, mateSteps, stepJolt, stepOn } from '../core/hearing.js';
 
+/** The point of a round farthest from `from` (on the floor). */
+const farthestOf = (round, from) => {
+  const away = (point) => Math.hypot(point.x - from.x, point.z - from.z);
+  return round.reduce((far, point, index) => (away(point) > away(round[far]) ? index : far), 0);
+};
+
 /** Further than this in one frame is not a step: it was put there (by a word from the leader, a save, a teleport). */
 const NO_STEP = 1.5;
 /** How near it has to come to reach you, in metres along the floor. */
 const REACH = 1.3;
+/** He cannot see: somebody crouched in the library is only found when he walks right into them. */
+const BUMP = 0.7;
 const LIGHT = { figure: { color: 0xffcf98, high: 2.7 }, stoker: { color: 0xff7a2a, high: 1.55 } }; // the Stoker carries his fire in his chest
 
 export const hunterMethods = {
@@ -24,9 +32,12 @@ export const hunterMethods = {
     return capital ? name[0].toUpperCase() + name.slice(1) : name;
   },
 
-  /** Puts the hunter into the last room, in its middle. `room` must have the fuse box (puzzleMethods.js). */
+  /** Where he hunts: the last room of a floor, and the Hotel's library, between the shelves, while you return the books. */
+  huntsIn(room) { return room?.roomType === 'finale' || room?.errands?.kind === 'library'; },
+
+  /** Puts the hunter into the last room, in its middle, or into the library at the point of his round farthest from you. */
   spawnHunter(room = this.currentRoomData) {
-    if (!room || room.roomType !== 'finale' || this.figureEntity) return;
+    if (!this.huntsIn(room) || this.figureEntity) return;
     const kind = castOf('figure', this.sessionSeed);
     const creature = createCreature(kind);
     creature.play('prowl');
@@ -35,10 +46,12 @@ export const hunterMethods = {
     lamp.priority = 3;
     lamp.position.set(0, high, 1.5);
     creature.mesh.add(lamp);
-    creature.mesh.position.set(0, 0, room.origin.z - room.length * 0.5);
-    this.scene.add(creature.mesh);
     const patrol = (room.plan?.patrol ?? POWER_PATROL).map(({ x, z }) => ({ x: (room.origin.x ?? 0) + x, z: room.origin.z + z }));
-    this.figureEntity = { id: this.nextEntityId('figure'), kind, mesh: creature.mesh, creature, listenIn: 5, pause: 0, stagger: 0, patrol, next: 0 };
+    const next = room.roomType === 'finale' ? 0 : farthestOf(patrol, this.playerPos);
+    const start = room.roomType === 'finale' ? { x: 0, z: room.origin.z - room.length * 0.5 } : patrol[next];
+    creature.mesh.position.set(start.x, 0, start.z);
+    this.scene.add(creature.mesh);
+    this.figureEntity = { id: this.nextEntityId('figure'), kind, mesh: creature.mesh, creature, listenIn: 5, pause: 0, stagger: 0, patrol, next };
     this.updateHUD();
   },
 
@@ -62,9 +75,7 @@ export const hunterMethods = {
     if (!f || f.errands) return;
     f.heard = null;
     if (!f.patrol?.length) return;
-    const { x, z } = this.playerPos;
-    const away = (point) => Math.hypot(point.x - x, point.z - z);
-    f.next = f.patrol.reduce((far, point, index) => (away(point) > away(f.patrol[far]) ? index : far), 0);
+    f.next = farthestOf(f.patrol, this.playerPos);
     f.mesh.position.set(f.patrol[f.next].x, 0, f.patrol[f.next].z);
   },
 
@@ -134,7 +145,8 @@ export const hunterMethods = {
     const away = Math.hypot(f.mesh.position.x - this.playerPos.x, f.mesh.position.z - this.playerPos.z); // it stands on the floor, your eyes are higher up
     const heart = this.isAlive && heartOf(away);
     if (heart) this.sound.playHeartbeat(heart);
-    if (away >= REACH || this.isHiding || this.godmode || this.mercy > 0 || !this.isAlive || !lineClear(room.colliders, f.mesh.position, this.playerPos)) return; // not through a shelf
+    const reach = room.errands && this.isCrouching ? BUMP : REACH;
+    if (away >= reach || this.isHiding || this.godmode || this.mercy > 0 || !this.isAlive || !lineClear(room.colliders, f.mesh.position, this.playerPos)) return; // not through a shelf
     const name = this.hunterName(true);
     if (this.tryCrucifixBanish(this.hunterName())) {
       f.creature?.play((SEND_OFF[f.kind] ?? SEND_OFF.figure).clip, { fade: 0.08, next: 'prowl' });
@@ -145,6 +157,7 @@ export const hunterMethods = {
     }
     this.sound.playScare(f.kind ?? 'figure');
     this.triggerJumpscareVisual(f.kind ?? 'figure');
-    this.damagePlayer(100, name, `${name} hunts by ear in here. Crouch [C], keep your distance, and hide in a wardrobe when he comes.`);
+    const hide = room.errands ? 'keep a bookcase between you when he comes' : 'hide in a wardrobe when he comes'; // the library has no wardrobes
+    this.damagePlayer(100, name, `${name} hunts by ear in here. Crouch [C], keep your distance, and ${hide}.`);
   },
 };

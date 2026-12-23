@@ -90,7 +90,7 @@ export function findLabel(find, seed = 0) {
   switch (find?.kind) {
     case 'roomkey': return `Key to Door ${doorName(find.door, seed)}`;
     case 'coins_small': case 'coins_large': return `${find.gold} gold`;
-    case 'lockpicks': return 'Pass key';
+    case 'lockpicks': return 'Hairpin';
     case 'vitamins': return 'Night coffee';
     case 'bandage': return 'Bandage';
     case 'battery': return 'Lamp battery';

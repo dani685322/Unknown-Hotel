@@ -165,6 +165,35 @@ test('the Butler hunts in the Power House and the Stoker in the Winding House, e
   assert.equal(elsewhere.figureEntity, undefined, 'nobody hunts like this in other rooms');
 });
 
+test('in the library he cannot see you: crouched, you are only found when he walks into you', () => {
+  const origin = new THREE.Vector3(0, 0, -900);
+  const caught = (away, crouching) => {
+    const game = powerHouse(1);
+    game.currentRoomData = { roomType: 'library', errands: { kind: 'library' }, plan: layoutOf('library'), origin, width: 34, length: 46, colliders: [] };
+    const hits = [];
+    Object.assign(game, { godmode: false, isCrouching: crouching, damagePlayer: () => hits.push(1), triggerJumpscareVisual() {}, tryCrucifixBanish: () => false, walkFigure: () => false });
+    game.playerPos.set(0, 1.7, origin.z - 1);
+    game.spawnHunter();
+    game.figureEntity.mesh.position.set(0, 0, origin.z - 1 - away);
+    game.updateHunter(1 / 60);
+    return hits.length > 0;
+  };
+  assert.deepEqual([caught(1, false), caught(1, true), caught(0.5, true)], [true, false, true]);
+});
+
+test('he hunts in the library as well, starting at the far end of his round from you', () => {
+  const plan = layoutOf('library');
+  const game = powerHouse(1);
+  const origin = new THREE.Vector3(0, 0, -900);
+  game.currentRoomData = { roomNum: 85, roomType: 'library', errands: { kind: 'library' }, plan, origin, width: 34, length: 46, colliders: [] };
+  game.playerPos.set(0, 1.7, origin.z - 1);
+  game.spawnHunter();
+  const hunter = game.figureEntity;
+  assert.equal(hunter.kind, 'figure');
+  const far = Math.hypot(hunter.mesh.position.x, hunter.mesh.position.z - (origin.z - 1));
+  assert.ok(hunter.patrol.every(({ x, z }) => Math.hypot(x, z - (origin.z - 1)) <= far + 1e-9) && far > 30, `${far}`);
+});
+
 test('the cage of the Winding House hangs far below until the main lever, and comes up in the five seconds the lift takes', () => {
   const game = powerHouse(2);
   const { cage } = game.fuses;

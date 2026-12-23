@@ -275,7 +275,12 @@ export const keyRingMethods = {
   hearOfRing(room, { type, door, id }) {
     const { me, ring, doors } = room.keyRing;
     const runs = !me.out && !me.through && !ring.caught.me; // whoever it has passed need not be hurried
-    if (type === 'rolls') { if (this.isAlive || this.down) this.sound.playHoopDrop(); }
+    if (type === 'rolls' || type === 'recovers') { if (this.isAlive || this.down) this.sound.playHoopDrop(); }
+    else if (type === 'crashes') {
+      this.sound.playDoorSlam?.();
+      this.screenShake = Math.max(this.screenShake, 0.12);
+      if (runs) this.showBanner(`✨ ${RING_WORDS.crashes}`, 2400);
+    }
     else if (type === 'rattles' && runs && !doors[door].told) this.showBanner(`🔒 ${RING_WORDS.bolted}`);
     else if (type === 'opens' && runs) this.showBanner(`⚡ ${RING_WORDS.opens}`);
     else if (type === 'catches' && id === me.id) this.ringCatches(room);
@@ -344,7 +349,7 @@ export const keyRingMethods = {
     seek.mesh.position.set(room.origin.x + x, 0, room.origin.z + z);
     seek.mesh.rotation.y = yaw;
     if (mode === 'gathers') showAt(seek.creature, 'gather', ring.time / RING.gathers);
-    else if (mode === 'rattles') seek.creature.play('rattle');
+    else if (mode === 'rattles' || mode === 'dazed') seek.creature.play('rattle');
     else { const turns = turned / (Math.PI * 2); showAt(seek.creature, 'roll', turns - Math.floor(turns)); }
     seek.creature.update(dt);
   },

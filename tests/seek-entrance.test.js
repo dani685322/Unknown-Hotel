@@ -102,7 +102,8 @@ test('E bolts the door behind you: it falls shut, can be walked against, and fli
   assert.ok(end.z > START - 24, 'nobody gets past it while it is shut');
   pastDoor(game, 1, 6);
   while (game.seekEntity.mode !== 'rattles') step(game, 0.05);
-  assert.equal(last(game.log.banners), `🔒 ${RING_WORDS.bolted}`);
+  assert.ok(game.log.banners.includes(`🔒 ${RING_WORDS.bolted}`));
+  assert.ok(game.log.banners.includes(`✨ ${RING_WORDS.crashes}`), 'two walls lie before the first door');
   step(game, RING.holds[0] + 0.5);
   assert.deepEqual(closed(game), [false, false, false]);
   assert.equal(game.room.colliders.length, boxes, 'its walls are gone with it');
@@ -153,8 +154,8 @@ function play({ bolts = [], sprints = true, fps = 60 } = {}) {
   return game;
 }
 
-test('a whole chase: two bolted doors save a runner, three a walker, and running alone nobody', () => {
-  for (const [how, away] of [[{ bolts: [0, 1] }, true], [{ bolts: [0, 1, 2], sprints: false }, true], [{ bolts: [0, 1], fps: 12 }, true], [{}, false], [{ bolts: [0], sprints: false }, false]]) {
+test('a whole chase: the walls that stop it let a runner or a walker through, with or without doors', () => {
+  for (const [how, away] of [[{ bolts: [0, 1] }, true], [{ bolts: [0, 1, 2], sprints: false }, true], [{ bolts: [0, 1], fps: 12 }, true], [{}, true], [{ sprints: false }, true]]) {
     const game = play(how);
     assert.equal(game.isAlive, away, JSON.stringify(how));
     if (!away) assert.deepEqual(game.log.hits, [[RING_WORDS.killer, RING.damage, RING_WORDS.tip]], 'it hits once');
@@ -169,7 +170,7 @@ test('whoever it has caught is spared when they get up again, and the way out is
   assert.equal(game.log.hits.length, 1);
   assert.equal(game.log.scare, 'seek');
   Object.assign(game, { isAlive: true, hp: 40, down: null });
-  step(game, 12);
+  step(game, 32);
   assert.equal(game.log.hits.length, 1);
   assert.equal(game.room.keyRing.over, true, 'it has fallen over in front of the last door');
   put(game, 0, -length + 1.6);
@@ -270,7 +271,7 @@ test('Door 061 waits for the last of them, also for one who lies on the floor', 
   run(2);
   assert.equal(a.room.keyRing.over, false, 'it still rolls after B');
   assert.equal(a.log.hits.length, 0);
-  run(3);
+  run(6);
   assert.equal(b.log.hits.length, 1);
   assert.equal(a.room.keyRing.over, true);
   assert.equal(a.firstOpenRoom, HALL, 'B could still be helped up');
@@ -297,7 +298,7 @@ test('somebody who joins in the middle hears of it, and it has nothing to do wit
   assert.ok(late.seekEntity);
   assert.equal(late.door.locked, false);
   assert.ok(Math.abs(late.room.keyRing.ring.time - a.room.keyRing.ring.time) < 0.02);
-  step(late, 14);
+  step(late, 40);
   assert.deepEqual(late.log.hits, []);
   assert.equal(late.room.keyRing.over, true);
   const later = guest({ id: 'D', party: { leader: 'A' }, x: 0, z: -2.5 });
@@ -371,7 +372,7 @@ test('a run saved in the middle of the chase begins it again at the entrance, on
   assert.deepEqual([again.playerPos.z - START, again.seekEntity ?? null, again.door.locked, thing(again, 'masterkey').done ?? false], [-2.5, null, true, false]);
 
   game.godmode = true;
-  step(game, 14);
+  step(game, 40);
   const after = JSON.parse(JSON.stringify(game.ringNews()));
   const back = guest({ x: -10, z: -41 });
   back.restoreKeyRing(after);
@@ -398,6 +399,7 @@ test('it gathers, rolls, tries its keys and falls over; and it turns exactly as 
   let turns = 0; let before = null; let metres = 0; let at = null;
   while (game.seekEntity.mode !== 'rattles') {
     step(game, 1 / 60);
+    if (game.seekEntity.mode !== 'rolls') { before = null; continue; } // against a wall it lies still
     if (!actions.roll) continue;
     if (before !== null) { turns += (actions.roll.time - before + 1.5) % 1 - 0.5; metres += Math.hypot(game.seekEntity.mesh.position.x - at.x, game.seekEntity.mesh.position.z - at.z); }
     before = actions.roll.time;
@@ -405,8 +407,9 @@ test('it gathers, rolls, tries its keys and falls over; and it turns exactly as 
   }
   assert.ok(turns > 2 && Math.abs(metres / turns - 6.91) < 0.35, `${(metres / turns).toFixed(2)} m a turn`);
   game.godmode = true;
-  step(game, 12);
-  assert.deepEqual(shown, ['gather', 'roll', 'rattle', 'roll', 'banish']);
+  step(game, 40);
+  // Six walls and one bolted door: it rattles there, and rolls on.
+  assert.deepEqual(shown, ['gather', 'roll', ...Array(7).fill(['rattle', 'roll']).flat(), 'banish']);
 });
 
 test('teleports and new runs end it without a word, and nothing is left in the scene', () => {

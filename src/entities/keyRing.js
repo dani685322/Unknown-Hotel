@@ -10,6 +10,8 @@ export const RING = {
   look: 6, gentle: 20, sharp: 50, // it looks so many metres back and ahead; up to 20 degrees is straight on, from 50 it is a bend
   holds: [4.5, 4, 3.5], // seconds it tries its keys at the first, second and third bolted door
   stops: 1.3, // metres in front of a bolted door
+  dazed: 3, // seconds it lies against the wall after running into it, at every bend
+  hit: 0.2, back: 0.5, // seconds to get to the wall, and to get back on its way before it rolls on
   reach: 1.5, damage: 100,
   past: 0.5, arm: 2.6, // you stand at least this far past a door to bolt it, and at most so far away
   radius: 1.1, // of the ring, to turn it by as much as it rolls
@@ -23,6 +25,7 @@ export const RING_WORDS = {
   bolt: 'Bolt the door',
   bolted: 'Bolted. It is trying its keys.',
   opens: 'One of the keys fits. It is rolling again!',
+  crashes: 'It has run into the wall! Run!',
   friend: 'Wait! Somebody is still behind this door.',
   late: 'Too late for this door. Run!',
   used: 'This bolt is bent. It will not hold again.',
@@ -49,15 +52,44 @@ export function ringSpeed(route, along) {
   return RING.straight + (RING.bend - RING.straight) * bend;
 }
 
-/** Measures the hall once per chase: the way, the doors on it, and how many seconds of rolling it is to every place. */
-export function measureHall({ route: points, crossdoors, keyboard }) {
+/**
+ * The walls it runs into: at every bend, where the way turns most sharply, it rolls on straight until the wall stops it.
+ * { along, into: { x, z } }: how far along the way, and where against the wall it lies. `plan` says what is solid, if it can.
+ */
+function wallsOf(route, plan) {
+  const bends = [];
+  let sharpest = null;
+  for (let along = RING.look; along <= route.total - RING.look; along += STEP) {
+    const turn = turnAt(route, along);
+    if (turn >= RING.sharp) { if (!sharpest || turn > sharpest.turn) sharpest = { along, turn }; } else if (sharpest) { bends.push(sharpest); sharpest = null; }
+  }
+  if (sharpest) bends.push(sharpest);
+  const { size, colliders = [] } = plan;
+  const solid = (x, z) => Math.abs(x) > size.width / 2 - 0.3 || z < -size.length + 0.3 || z > -0.3 || colliders.some((c) => x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ);
+  return bends.map(({ along }) => {
+    const [at, from, to] = [0, -6, -2].map((more) => placeAlong(route, along + more));
+    const length = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+    const [dx, dz] = [(to.x - from.x) / length, (to.z - from.z) / length];
+    let far = 0;
+    while (size && far < 3.6 && !solid(at.x + dx * far, at.z + dz * far)) far += 0.1;
+    const reach = size ? Math.max(0, far - RING.radius) : 1.2;
+    return { along, into: { x: at.x + dx * reach, z: at.z + dz * reach } };
+  });
+}
+
+/** Measures the hall once per chase: the way, the doors and walls on it, and how many seconds of rolling it is to every place. */
+export function measureHall(plan) {
+  const { route: points, crossdoors, keyboard } = plan;
   const route = measureRoute(points);
   const listed = Array.isArray(crossdoors) && crossdoors.length === RING.holds.length ? crossdoors : CROSS_DOORS;
   const doors = listed.map(({ x, z, rotY = 0 }) => ({ x, z, rotY, along: distanceAlong(route, { x, z }) }))
     .sort((a, b) => a.along - b.along).map((door, i) => ({ ...door, hold: RING.holds[i] }));
   const seconds = [0];
   while (seconds.length * STEP < route.total + STEP) seconds.push(seconds.at(-1) + STEP / ringSpeed(route, (seconds.length - 0.5) * STEP));
-  return { route, doors, seconds, board: keyboard ?? KEY_BOARD };
+  const walls = wallsOf(route, plan);
+  // Its way in order: where a bolted door can stop it, and where a wall does.
+  const stops = [...doors.map((door, i) => ({ along: door.along - RING.stops, door: i })), ...walls.map((wall, i) => ({ along: wall.along, wall: i }))].sort((a, b) => a.along - b.along);
+  return { route, doors, walls, stops, seconds, board: keyboard ?? KEY_BOARD };
 }
 const secondsTo = ({ seconds }, along) => {
   const at = Math.max(0, Math.min(seconds.length - 1.001, along / STEP));
@@ -92,22 +124,26 @@ export function timetable(hall, ring) {
 function writeTimetable(hall, ring) {
   const list = [{ at: RING.gathers, type: 'rolls', along: 0 }];
   let [clock, from] = [RING.gathers, 0];
-  hall.doors.forEach((door, i) => {
+  for (const { along: stop, door: i, wall } of hall.stops) {
+    const arrives = clock + secondsTo(hall, stop) - secondsTo(hall, from);
+    if (wall !== undefined) {
+      list.push({ at: arrives, type: 'crashes', wall, along: stop }, { at: arrives + RING.dazed, type: 'recovers', along: stop });
+      [clock, from] = [arrives + RING.dazed, stop];
+      continue;
+    }
     const bolt = ring.bolts[i];
     const knock = ring.knocks[i] ?? -1;
-    const stop = door.along - RING.stops;
-    const arrives = clock + secondsTo(hall, stop) - secondsTo(hall, from);
-    if (bolt === undefined || bolt <= knock && knock <= arrives || bolt > arrives) return; // it stands open
-    const leaves = knock > bolt ? Math.max(arrives, Math.min(arrives + door.hold, knock)) : arrives + door.hold;
+    if (bolt === undefined || bolt <= knock && knock <= arrives || bolt > arrives) continue; // it stands open
+    const leaves = knock > bolt ? Math.max(arrives, Math.min(arrives + hall.doors[i].hold, knock)) : arrives + hall.doors[i].hold;
     list.push({ at: arrives, type: 'rattles', door: i, along: stop }, { at: leaves, type: 'opens', door: i, along: stop });
     [clock, from] = [leaves, stop];
-  });
+  }
   list.push({ at: clock + secondsTo(hall, hall.route.total) - secondsTo(hall, from), type: 'ends', along: hall.route.total });
   return list;
 }
 
-const MODES = { rolls: 'rolls', rattles: 'rattles', opens: 'rolls', ends: 'lies' };
-/** Where it is: { mode, along, door }. Modes: 'sleeps', 'gathers', 'rolls', 'rattles' (at a bolted door), 'lies' (at the end), 'shut' (you are away). */
+const MODES = { rolls: 'rolls', rattles: 'rattles', opens: 'rolls', crashes: 'dazed', recovers: 'rolls', ends: 'lies' };
+/** Where it is: { mode, along, door }. Modes: 'sleeps', 'gathers', 'rolls', 'rattles' (at a bolted door), 'dazed' (against a wall, with `wall` and `since`), 'lies' (at the end), 'shut' (you are away). */
 export function ringAt(hall, ring, time = ring.time) {
   if (time === null) return { mode: 'sleeps', along: 0 };
   if (ring.shut !== null && time >= ring.shut) return { ...ringAt(hall, { ...ring, shut: null }, ring.shut), mode: 'shut' };
@@ -115,16 +151,24 @@ export function ringAt(hall, ring, time = ring.time) {
   for (const entry of timetable(hall, ring)) if (entry.at <= time) last = entry;
   if (!last) return { mode: 'gathers', along: 0 };
   const mode = MODES[last.type];
-  return { mode, door: mode === 'rattles' ? last.door : undefined, along: mode === 'rolls' ? metresAfter(hall, secondsTo(hall, last.along) + time - last.at) : last.along };
+  const along = mode === 'rolls' ? metresAfter(hall, secondsTo(hall, last.along) + time - last.at) : last.along;
+  return mode === 'dazed' ? { mode, door: undefined, along, wall: last.wall, since: time - last.at } : { mode, door: mode === 'rattles' ? last.door : undefined, along };
 }
 
 /** For drawing it: the place, the way it faces, how far it has turned, and how many keys hang on it already. */
 export function ringPose(hall, ring) {
-  const { along, mode, door } = ringAt(hall, ring);
+  const { along, mode, door, wall, since } = ringAt(hall, ring);
   const [at, next] = [placeAlong(hall.route, along), placeAlong(hall.route, Math.min(hall.route.total, along + 1.5))];
   const back = placeAlong(hall.route, Math.max(0, along - 1.5));
   const share = ring.time === null ? 0 : Math.min(1, ring.time / RING.gathers);
-  return { mode, door, x: at.x, z: at.z, yaw: Math.atan2(next.x - back.x, next.z - back.z), turned: along / RING.radius, keys: Math.floor(RING.keys * share + 1e-9) };
+  let [x, z] = [at.x, at.z];
+  if (mode === 'dazed') { // it runs on into the wall, lies against it, and finds its way again
+    const { into } = hall.walls[wall];
+    const gone = Math.max(0, Math.min(1, since / RING.hit, (RING.dazed - since) / RING.back));
+    x += (into.x - x) * gone;
+    z += (into.z - z) * gone;
+  }
+  return { mode, door, x, z, yaw: Math.atan2(next.x - back.x, next.z - back.z), turned: along / RING.radius, keys: Math.floor(RING.keys * share + 1e-9) };
 }
 
 /** Whether a door is shut at this moment. A shut door needs its collider from wall to wall. */
@@ -175,7 +219,7 @@ export function stepRing(hall, ring, dt, people = []) {
   const events = timetable(hall, ring).filter(({ at }) => at > since && at <= ring.time).map(({ type, door }) => (door === undefined ? { type } : { type, door }));
   const now = ringAt(hall, ring);
   ring.seen = now.along;
-  if (now.mode !== 'gathers') {
+  if (now.mode !== 'gathers' && !(now.mode === 'dazed' && before >= now.along)) { // against the wall it catches nobody
     // Everything between its last place and this one counts, or it would jump over people on a slow computer.
     // Only the distance along the way counts: there is no squeezing past it along the wall.
     const wall = now.mode === 'rattles' ? hall.doors[now.door].along : Infinity;

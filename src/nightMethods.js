@@ -1,4 +1,4 @@
-// The night goes on: the clock strikes on the first door of every hour (eight or nine doors apart), the Night Lamp wakes you at the last full hour, and a pass key rings the servants' bells.
+// The night goes on: the clock strikes on the first door of every hour (eight or nine doors apart), the Night Lamp wakes you at the last full hour, and a hairpin in a lock rings the servants' bells.
 // The hours are worked out in core/nightHours.js. Added to the game's class.
 import { hourWords, lampWords, NIGHT_LAMP, strikeBetween, wakeByLamp } from './core/nightHours.js';
 import { createLostBag, readLostBag } from './core/lostThings.js';
@@ -44,7 +44,7 @@ export const nightMethods = {
   },
 
   // ---------------------------------------------------------------- the servants' bells
-  /** A pass key turns in a lock that was not made for guests. Told to the party, because its leader decides who comes next. Once for every door. */
+  /** A hairpin works a lock that was not made for guests. Told to the party, because its leader decides who comes next. Once for every door. */
   ringServants(own = true) {
     if (this.bellsRangAt === this.currentRoomNum) return;
     this.bellsRangAt = this.currentRoomNum;

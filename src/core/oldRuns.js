@@ -11,7 +11,7 @@ import { DIFFICULTIES, readRules } from '../data/houseRules.js';
 /** Everything a bag can hold here. A room key is left out on purpose: it belongs to the puzzle of its room, which starts afresh. */
 export const KEPT = Object.keys(ITEM_NAMES).filter((id) => id !== 'key');
 const LAMPS = ['lighter', 'flashlight'];
-const ICONS = { lighter: '🔥', flashlight: '🔦', vitamins: '☕', lockpick: '🗝️', crucifix: '🔕', receipt: '🧾' };
+const ICONS = { lighter: '🔥', flashlight: '🔦', vitamins: '☕', lockpick: '📌', crucifix: '🔕', receipt: '🧾' };
 /**
  * What the Cloakroom of the live game asked for one of each thing (1.1.9.5: one torch 90, two lockpicks 45, so 23 each, rounded up; two vitamins 40, one crucifix 140).
  * Today this building has all of them. If one is ever taken out of the game, an old save is paid this for each one it carries.

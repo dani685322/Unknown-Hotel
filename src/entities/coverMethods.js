@@ -14,6 +14,7 @@ import { RoomLight } from '../graphics/LightPool.js';
 import { createHalo } from '../graphics/Glow.js';
 import { visitorFits } from '../world/legacyRoomGeneration.js';
 import { castOf, floorOfRun } from '../world/floors.js';
+import { GUESTS } from './guests.js';
 
 const HALLS_BACK = 3; // it starts this many halls behind the newest door, so that you see it coming
 const UNDER_CEILING = 0.8; // how far the middle of the Rosace hangs below it
@@ -713,6 +714,7 @@ export const coverMethods = {
       wakeup: this.wakeupNews?.() ?? null,
       auditor: this.auditorNews?.() ?? null,
       runner: this.runnerNews?.() ?? null,
+      about: [...(this.gloamEntity?.room === this.currentRoomData ? ['gloam'] : []), ...Object.keys(GUESTS).filter((kind) => this[GUESTS[kind].slot]?.room === this.currentRoomData)], // no seed tells a late comer of these
     };
   },
   /**
@@ -746,6 +748,10 @@ export const coverMethods = {
     else if (asked && this.auditorEntity?.room === room) this.clearAuditor();
     if (cover.runner) this.restoreRunner?.(cover.runner, room);
     if (from === null) return; // whoever was called has moved on meanwhile
+    for (const kind of Array.isArray(cover.about) ? cover.about : []) {
+      if (kind === 'gloam') this.spawnGloam(room, true);
+      else if (Object.hasOwn(GUESTS, kind)) this.spawnGuest(kind, true);
+    }
     const { called } = cover;
     if (called === null && asked && this.rushEntity && !this.rushEntity.timetable) {
       this.clearTraces();

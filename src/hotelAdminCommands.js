@@ -25,7 +25,13 @@ const ENTITIES = {
   porter: { slot: 'porterEntity', spawn: (game) => game.spawnGuest('porter') },
   linen: { slot: 'linenEntity', spawn: (game) => game.spawnGuest('linen') },
   sitter: { slot: 'sitterEntity', spawn: (game) => game.spawnGuest('sitter') },
-  concierge: { slot: 'conciergeEntity', spawn: (game) => game.sendConcierge(game.currentRoomData) }, // only in his corridor
+  concierge: {
+    slot: 'conciergeEntity',
+    spawn: (game) => {
+      game.sendConcierge(game.currentRoomData); // only in his corridor, and then for everybody in it
+      if (game.conciergeEntity) game.multiplayer?.broadcast({ type: 'spawnEntity', entityType: 'concierge', room: game.currentRoomNum });
+    },
+  },
   figure: {
     slot: 'figureEntity',
     spawn: (game) => {
@@ -53,7 +59,7 @@ const OTHER_NAMES = new Set(['chaser', 'clatter', 'stoker']);
 /** What `give` understands: name, picture, uses, and the key the game knows it by where that is another word. */
 const ITEMS = {
   lighter: ['Lighter', '🔥', 100], torch: ['Torch', '🔦', 100, 'flashlight'],
-  coffee: ['Night coffee', '☕', 3, 'vitamins'], passkey: ['Pass key', '🗝️', 3, 'lockpick'], sign: ['Do Not Disturb sign', '🔕', 1, 'crucifix'],
+  coffee: ['Night coffee', '☕', 3, 'vitamins'], hairpin: ['Hairpin', '📌', 3, 'lockpick'], sign: ['Do Not Disturb sign', '🔕', 1, 'crucifix'],
   key: ['Room key', '🔑', 1], receipt: ['Paid receipt', '🧾', 2],
 };
 

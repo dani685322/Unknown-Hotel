@@ -10,8 +10,6 @@ import { hasPage } from './coverDrawing.js';
 import { CALLS, CALL_WORDS, callStep, createRound, exitOpen, guestDoors, mergeRound, readRound, roundState } from './callRules.js';
 import { callCard, callLamps } from './callLamps.js';
 import { share } from '../core/smoothing.js';
-import { staysAway } from './visitClock.js';
-import { floorOfRun } from '../world/floors.js';
 
 const LANTERN = new THREE.Vector3(0, -0.415, 0); // the flame, seen from the ring he holds the lantern by
 const GREEN = 0x58a141; // 0x9fd08a on the screen, see callLamps.js
@@ -55,11 +53,8 @@ export const conciergeMethods = {
       this.showBanner(`🔒 ${CALL_WORDS.wait}`);
     };
     room.calls.shut = (shut) => Object.assign(exit, { locked: shut, desc: shut ? 'The Concierge has not finished his round' : desc });
-    if (this.conciergeComes()) room.calls.shut(true);
-    else this.endRound(room, true); // nothing keeps the door
+    room.calls.shut(true);
   },
-  /** Whether he goes on his round by himself. He does not any more (visitClock.js): an administrator can still send him. */
-  conciergeComes() { return !staysAway('concierge', floorOfRun(this.sessionSeed)); },
   /** The corridor of this run, or null when it has not been built or has been taken down with its hotel. */
   midnightHall() {
     if (this.midnight && this.hotelRooms.get(this.midnight.roomNum) !== this.midnight) { this.midnight = null; this.takeConciergeAway(); }
@@ -352,7 +347,6 @@ export const conciergeMethods = {
   restoreRound(state, from = null) {
     const room = this.midnightHall();
     if (!room || room !== this.currentRoomData || (from !== null && !this.saysTheLeader(from))) return;
-    if (from === null && !this.conciergeComes()) return; // a round of a run saved before he stopped coming
     const { hall, round } = room.calls;
     const theirs = readRound(hall, state);
     if (!theirs) return;

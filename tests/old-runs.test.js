@@ -76,7 +76,7 @@ test('a hotel run of the live game at Door 037 goes on at Door 037, with its gol
   assert.deepEqual(run.inventory, [
     { id: 'lighter', name: 'Lighter', icon: '🔥', charges: 41.5, maxCharges: 100 },
     { id: 'flashlight', name: 'Torch', icon: '🔦', charges: 73.25, maxCharges: 100 },
-    { id: 'lockpick', name: 'Pass key', icon: '🗝️', charges: 5, maxCharges: 50 },
+    { id: 'lockpick', name: 'Hairpin', icon: '📌', charges: 5, maxCharges: 50 },
     { id: 'vitamins', name: 'Night coffee', icon: '☕', charges: 1, maxCharges: 50 },
     { id: 'crucifix', name: 'Do Not Disturb sign', icon: '🔕', charges: 1, maxCharges: 50 },
   ], 'our own names; the key to Door 038 stays with the room, whose puzzle starts afresh');
@@ -142,9 +142,9 @@ test('something this building does not have is paid at its shop price, and that 
   // Should torches and pass keys ever leave the game, a live save is paid what the live Cloakroom asked for each one.
   const lamps = live.livePlayer({ seed, room: 12, gold: 5, bag: [live.CLOAKROOM.flashlight, live.CLOAKROOM.lockpick, live.drawerFind('lockpick', 'Lockpick'), live.drawerFind('vitamins', 'Vitamins')] });
   const carried = carryRun(live.snapshot.call(lamps), BUILDING, KEPT.filter((id) => !['flashlight', 'lockpick'].includes(id)));
-  assert.deepEqual(carried.sold.map(({ name, pieces, gold }) => [name, pieces, gold]), [['Torch', 1, OLD_PRICES.flashlight], ['Pass key', 3, 3 * OLD_PRICES.lockpick]]);
+  assert.deepEqual(carried.sold.map(({ name, pieces, gold }) => [name, pieces, gold]), [['Torch', 1, OLD_PRICES.flashlight], ['Hairpin', 3, 3 * OLD_PRICES.lockpick]]);
   assert.deepEqual([carried.run.gold, carried.run.inventory.map(({ id, charges }) => [id, charges])], [5 + 90 + 69, [['vitamins', 1]]]);
-  assert.equal(carriedWords(carried), 'The hotel has been rebuilt since your last visit. Your run goes on at Door 012. Your Torch and Pass key are not made any more, so you have their price instead: 159 gold.');
+  assert.equal(carriedWords(carried), 'The hotel has been rebuilt since your last visit. Your run goes on at Door 012. Your Torch and Hairpin are not made any more, so you have their price instead: 159 gold.');
   assert.deepEqual(carryRun(live.snapshot.call(live.livePlayer({ seed, room: 12, bag: [{ ...live.LIGHTER, charges: 0 }, { id: 'compass', name: 'Brass compass', icon: '', charges: 0, maxCharges: 1 }] })), BUILDING).run.inventory.map(({ id, charges }) => [id, charges]),
     [['lighter', 0]], 'an empty lamp is kept, as it was; a thing used up is worth nothing');
   const odd = carryRun({ mode: 'legacy', sessionSeed: 9, currentRoomNum: 3, gold: 1, inventory: [{ id: 'toString', charges: 1 }, { id: '__proto__', name: '', charges: 2 }] }, BUILDING);

@@ -279,6 +279,7 @@ export const errandMethods = {
     const er = room.errands;
     er.heardAt = performance.now();
     this.spawnFigure(room);
+    if (er.kind === 'library') this.spawnHunter?.(room); // nobody carries there: the Butler walks his round and listens
     this.layErrands(er);
     this.showBanner(er.open ? 'The door on the other side is open.' : er.texts.enter, 6000);
   },

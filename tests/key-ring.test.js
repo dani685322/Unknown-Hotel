@@ -111,13 +111,30 @@ test('for 3.2 seconds the keys gather, and nobody is touched, wherever they stan
   assert.deepEqual(next, [{ type: 'rolls' }, { type: 'catches', id: 'close' }]);
 });
 
-test('running alone is never enough, not even for somebody who knows the hall by heart and does not hesitate at all', () => {
-  for (const react of [0, 0.3, 0.6]) {
-    const run = alone({ react });
-    assert.equal(run.away, false, `${react} s`);
-    assert.ok(run.caught.me > 55, `it is close: caught ${run.caught.me} m into the hall of ${total.toFixed(0)}`);
+test('it runs into the wall at every bend and lies there three seconds', () => {
+  assert.equal(hall.walls.length, 6);
+  const ring = createRing(); wakeRing(ring);
+  const crashes = timetable(hall, ring).filter(({ type }) => type === 'crashes');
+  assert.deepEqual(crashes.map(({ wall }) => wall), [0, 1, 2, 3, 4, 5]);
+  for (const { at, wall } of crashes) {
+    const lies = ringAt(hall, ring, at + 1.5);
+    assert.deepEqual([lies.mode, lies.wall, lies.along], ['dazed', wall, hall.walls[wall].along]);
+    assert.equal(ringAt(hall, ring, at + RING.dazed + 0.05).mode, 'rolls', 'and then rolls on');
+    assert.equal(ringAt(hall, ring, at + RING.dazed - 0.01).mode, 'dazed');
   }
-  assert.equal(alone({ react: 0, breath: Infinity }).away, false, 'not with night coffee or the Running Shoes either: they save breath, not time');
+  ring.time = crashes[2].at + 1;
+  const pose = ringPose(hall, ring);
+  const on = placeAlong(hall.route, hall.walls[2].along);
+  assert.ok(Math.hypot(pose.x - hall.walls[2].into.x, pose.z - hall.walls[2].into.z) < 0.01, 'it lies against the wall');
+  assert.ok(Math.hypot(pose.x - on.x, pose.z - on.z) > 0.5, 'away from its way');
+});
+
+test('its pauses make running enough, and walking too; standing still is still no good', () => {
+  for (const how of [{ react: 0 }, { react: 0.6 }, { sprints: false }, { react: 0.9, sprints: false }]) {
+    const run = alone(how);
+    assert.ok(run.away, `${JSON.stringify(how)}: caught at ${run.caught.me} m of ${total.toFixed(0)}`);
+  }
+  assert.equal(alone({ stands: true }).away, false);
 });
 
 test('whoever sprints and bolts any two doors gets away, and the first door is worth the most', () => {
@@ -134,8 +151,6 @@ test('three bolted doors allow a steady walk, so nobody needs quick fingers', ()
   const run = alone({ bolts: [0, 1, 2], sprints: false });
   assert.ok(run.away && run.closest > 2, `caught at ${run.caught.me} m, closest ${run.closest.toFixed(1)} m`);
   assert.ok(alone({ bolts: [0, 1, 2], sprints: false, react: 0.8 }).away, 'and not even quick thinking');
-  assert.equal(alone({ bolts: [0], sprints: false }).away, false, 'one door is not enough for a walk');
-  assert.equal(alone({ sprints: false }).away, false);
 });
 
 test('doing nothing does not help: not at the board, not at the entrance, not behind a bolted door', () => {
@@ -171,7 +186,7 @@ test('a bolt holds once, and only for somebody who has got past the door in time
   assert.ok(!isShut(hall, ring, 0));
   assert.equal(boltProblem(hall, ring, 0, past), 'used');
   const open = createRing(); wakeRing(open);
-  stepRing(hall, open, 8);
+  stepRing(hall, open, 12); // past the first door, two walls and all
   assert.equal(boltProblem(hall, open, 0, past), 'late');
 });
 
@@ -221,7 +236,7 @@ test('it stays with the slowest: whoever is through is safe, and the hall shuts 
 test('it plays the same on slow and fast computers', () => {
   for (const fps of [10, 30, 144]) {
     assert.ok(alone({ bolts: [0, 1] }, { fps }).away, `${fps} pictures a second`);
-    assert.equal(alone({}, { fps }).away, false, `${fps} pictures a second`);
+    assert.ok(alone({}, { fps }).away, `${fps} pictures a second`);
     assert.equal(alone({ stands: true }, { fps }).away, false);
   }
   const [slow, quick] = [createRing(), createRing()];
@@ -235,7 +250,7 @@ test('it never leaps: on every step it moves as fast as it may, also when it set
   const ring = createRing(); wakeRing(ring);
   throwBolt(hall, ring, 1, { id: 'me', along: hall.doors[1].along + 1 });
   let last = 0;
-  for (let time = 0; time < 20; time += 1 / 60) {
+  for (let time = 0; time < 45; time += 1 / 60) {
     stepRing(hall, ring, 1 / 60);
     const { along } = ringAt(hall, ring);
     assert.ok(along >= last && along - last <= RING.straight / 60 + 0.01, `${last} to ${along}`);
@@ -268,7 +283,7 @@ test('when the leader sets the clock on, it has rolled over that piece of the wa
     const pass = (seconds) => { for (let time = 0; time < seconds; time += 0.05) caught.push(...stepRing(hall, ring, 0.05, people).filter(({ type }) => type === 'catches')); };
     pass(4.6);
     mergeRing(ring, { ...ringState(ring), time: ring.time + more }, true);
-    pass(8);
+    pass(14);
     assert.equal(caught.length, 1, `set on by ${more.toFixed(1)} s`);
   }
   // Whoever comes in late, behind it, is not caught for a way it has rolled before they were there.

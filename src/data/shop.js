@@ -6,7 +6,7 @@ const SAVE_KEY = 'unknown-hotel.save-data';
 
 export const SHOP_ITEMS = [
   { id: 'flashlight', name: 'Torch', icon: '🔦', price: 90, max: 1, blurb: 'A steady beam that reaches the far end of a hall.', give: { id: 'flashlight', name: 'Torch', icon: '🔦', charges: 100, maxCharges: 100 } },
-  { id: 'lockpick', name: 'Pass key ×2', icon: '🗝️', price: 45, max: MOST_OF_A_KIND / 2, blurb: 'Opens two locked doors. But the servants\' bells hear it.', give: { id: 'lockpick', name: 'Pass key', icon: '🗝️', charges: 2, maxCharges: 3 } },
+  { id: 'lockpick', name: 'Hairpin ×2', icon: '📌', price: 45, max: MOST_OF_A_KIND / 2, blurb: 'Opens two locked doors. But the servants\' bells hear it.', give: { id: 'lockpick', name: 'Hairpin', icon: '📌', charges: 2, maxCharges: 3 } },
   { id: 'vitamins', name: 'Night coffee', icon: '☕', price: 40, max: Math.floor(MOST_OF_A_KIND / 3), blurb: 'A flask with three sips. Eight seconds without losing your breath.', give: { id: 'vitamins', name: 'Night coffee', icon: '☕', charges: 3, maxCharges: 3 } }, // three sips a flask, so the slot is never fuller than fifty
   { id: 'crucifix', name: 'Do Not Disturb sign', icon: '🔕', price: 140, max: MOST_OF_A_KIND, blurb: 'Hold it up, and whoever reaches you has to leave you in peace. Once.', give: { id: 'crucifix', name: 'Do Not Disturb sign', icon: '🔕', charges: 1, maxCharges: 1 } },
   { id: 'revive', name: 'Oil for the Night Lamp', icon: '✨', price: 220, max: 2, blurb: 'Gets you on your feet once more in the next run.', give: null },

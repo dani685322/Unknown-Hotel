@@ -23,7 +23,6 @@ function guest({ id = 'me', party = null, z = -1.2, seed = 7 } = {}) {
   const log = { banners: [], sounds: [], hits: [], sent: [], doors: 0, badges: [], locks: 0 };
   const game = Object.assign(Object.create(methods), {
     log, isAlive: true, godmode: false, mercy: 0, sessionSeed: seed, currentRoomNum: HALL, hp: 100, yaw: 0, pitch: 0, screenShake: 0, signUp: 0, strikesUntil: 0,
-    conciergeComes: () => true, // by himself he stays away these days (visits.test.js): these are about his round when he does it
     hotelRooms: new Map(), activeRooms: [], inventory: [], selectedSlot: 0, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), playerPos: new THREE.Vector3(0, 1.7, START + z),
     multiplayer: {
       party, mode: !party ? 'solo' : party.leader === id ? 'host' : 'client', myId: id, botId: 'bot', remotePlayers: new Map(), broadcast() {},

@@ -83,7 +83,7 @@ import { AUDIT_WORDS } from './entities/auditorRules.js';
 import { installRunnerSounds } from './audio/runnerSounds.js';
 import { runnerSamples } from './entities/runnerDrawing.js';
 import { RUNNER_WORDS, runnerRooms } from './entities/runnerRules.js';
-import { createClocks, staysAway } from './entities/visitClock.js';
+import { createClocks } from './entities/visitClock.js';
 import { CHASE_STAMINA } from './entities/chase.js';
 import { CALL_WORDS } from './entities/callRules.js';
 import { callSamples } from './entities/callLamps.js';
@@ -882,6 +882,7 @@ import './ui/admin-terminal.css';
                     if (msg.entityType === 'wakeup' && this.game.currentRoomData) this.game.spawnWakeup(this.game.currentRoomData, true);
                     if (msg.entityType === 'auditor' && this.game.currentRoomData) this.game.spawnAuditor(this.game.currentRoomData, true);
                     if (msg.entityType === 'runner' && this.game.currentRoomData) this.game.layRunner(this.game.currentRoomData, { fromNetwork: true }); // an administrator's
+                    if (msg.entityType === 'concierge') this.game.sendConcierge(this.game.currentRoomData);
                 } else if (msg.type === 'gesture') {
                     this.act(senderPeerId, String(msg.clip));
                 } else if (msg.type === 'helpUp') {
@@ -2014,7 +2015,7 @@ import './ui/admin-terminal.css';
                 } else if (this.starterChoice === 'vitamins') {
                     this.addItem({ id: 'vitamins', name: 'Night coffee', icon: '☕', charges: 3, maxCharges: 3 });
                 } else if (this.starterChoice === 'lockpick') {
-                    this.addItem({ id: 'lockpick', name: 'Pass key', icon: '🗝️', charges: 2, maxCharges: 2 });
+                    this.addItem({ id: 'lockpick', name: 'Hairpin', icon: '📌', charges: 2, maxCharges: 2 });
                 }
                 if (!saved) this.applyShopLoadout();
 
@@ -2841,7 +2842,7 @@ import './ui/admin-terminal.css';
                 const hints = {
                     drawers: 'Search the drawers. Batteries, bandages and charms are hidden inside, and one holds the key when a door is locked.',
                     dark: 'In the dark something climbs on to jingling keys. If yours jingle by themselves, stand still for a moment.',
-                    locked: 'A locked door needs its key or a pass key. The key lies in one of the drawers in the room.',
+                    locked: 'A locked door needs its key or a hairpin. The key lies in one of the drawers in the room.',
                     lost: `Somebody will be glad of that. Mister Lost sits behind Door ${this.doorNo(placeOf('lostproperty', this.sessionSeed))} and lets you choose something for it.`,
                     dupe: 'One of these two doors was made the wrong way round. Look at its number and at its handle.',
                     rush: COVER_WORDS.rosace.tip, clatter: COVER_WORDS.clatter.tip, ambush: COVER_WORDS.girandole.tip, eyes: COVER_WORDS.gazelier.tip,
@@ -3123,7 +3124,7 @@ import './ui/admin-terminal.css';
                 }
 
                 // Panels, pilasters, ceiling, guest doors and everything that stands or hangs along the walls
-                const theRunner = Boolean(hall) && !staysAway('runner', this.floorNow) && runnerRooms(this.sessionSeed).has(roomNum); // its carpet lies here instead of the hall's own rugs
+                const theRunner = Boolean(hall) && runnerRooms(this.sessionSeed).has(roomNum); // its carpet lies here instead of the hall's own rugs
                 if (hall) {
                     for (const kit of ['hall', 'parts', 'service', 'backstairs', depthKit].filter(Boolean)) {
                         const here = hall.placements.filter(({ file = 'hall', piece }) => file === kit && !(theRunner && (piece === 'runner_a' || piece === 'runner_b')));
@@ -3295,7 +3296,7 @@ import './ui/admin-terminal.css';
                         locked: isLocked,
                         worldPos: new THREE.Vector3(0, 1.5, -length + 0.6).add(originVec),
                         title: isLocked ? `Locked Door ${nextNumStr} 🔒` : `${roomType === 'finale' ? `The ${this.liftWord()} · ` : ''}Door ${nextNumStr}`,
-                        desc: isLocked ? 'It needs its key or a pass key' : roomType === 'finale' ? 'The way out. It needs power' : 'Open to enter the next room',
+                        desc: isLocked ? 'It needs its key or a hairpin' : roomType === 'finale' ? 'The way out. It needs power' : 'Open to enter the next room',
                         onInteract: (interObj) => {
                             if (this.auditorHoldsDoor?.(roomObj)) return; // on account: nothing is used up on it either
                             if (roomObj.errands && !this.errandExit(roomObj.errands)) return;
@@ -3314,7 +3315,7 @@ import './ui/admin-terminal.css';
                                     interObj.locked = false;
                                     this.sound.playUnlock();
                                     this.ringServants();
-                                    this.showBanner(`🔔 The pass key turns in Door ${nextNumStr}, and the servants' bells ring. Somebody will come sooner now.`, 4600);
+                                    this.showBanner(`🔔 The hairpin springs the lock of Door ${nextNumStr}, and the servants' bells ring. Somebody will come sooner now.`, 4600);
                                 } else {
                                     this.sound.playLocked?.();
                                     this.showBanner('🔒 Locked. The key must be in one of the drawers.');
@@ -3403,7 +3404,7 @@ import './ui/admin-terminal.css';
                 if (roomType === 'longhall') this.meetConcierge(roomObj);
 
                 // A note from housekeeping for the first time each kind of room shows up.
-                const roomHint = roomNum === 1 ? 'drawers' : roomObj.gate ? 'gate' : (['dark', 'locked', 'dupe', 'library', 'dining', 'finale', 'longhall', 'glasshouse'].includes(roomType) && !(roomType === 'longhall' && staysAway('concierge', this.floorNow)) ? sceneOf(roomType, this.sessionSeed) : null);
+                const roomHint = roomNum === 1 ? 'drawers' : roomObj.gate ? 'gate' : (['dark', 'locked', 'dupe', 'library', 'dining', 'finale', 'longhall', 'glasshouse'].includes(roomType) ? sceneOf(roomType, this.sessionSeed) : null);
                 if (roomHint) setTimeout(() => { if (this.currentRoomData === roomObj && this.isAlive) this.maybeShowHint(roomHint); }, 1800);
 
                 // One player picks each room's monsters and tells the others in it.
@@ -3934,6 +3935,7 @@ import './ui/admin-terminal.css';
                     const isMoving = strafe !== 0 || forward !== 0;
 
                     // Sprinting spends stamina. Running dry forces a short exhausted jog until it recovers.
+                    if (this.roomOfPlayer().roomType === 'seek') { this.stamina = 100; this.exhausted = false; } // in the Long Way Round nobody runs out of breath
                     const wantsSprint = this.isSprinting && isMoving && !this.isCrouching && forward >= 0;
                     const sprinting = wantsSprint && !this.exhausted && this.stamina > 0;
                     if (sprinting) {

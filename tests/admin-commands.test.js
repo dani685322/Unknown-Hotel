@@ -30,7 +30,7 @@ function createTerminal(roomNum = 5) {
 
 test('give puts the real thing into the bag, whatever it is called on the terminal', () => {
   const { game, type } = createTerminal();
-  for (const [word, id] of [['lighter', 'lighter'], ['torch', 'flashlight'], ['coffee', 'vitamins'], ['passkey', 'lockpick'], ['sign', 'crucifix'], ['key', 'key']]) {
+  for (const [word, id] of [['lighter', 'lighter'], ['torch', 'flashlight'], ['coffee', 'vitamins'], ['hairpin', 'lockpick'], ['sign', 'crucifix'], ['key', 'key']]) {
     assert.match(type(`give ${word}`), /^Added /, word);
     const item = game.inventory.at(-1);
     assert.equal(item.id, id, word);
@@ -39,7 +39,7 @@ test('give puts the real thing into the bag, whatever it is called on the termin
   }
   assert.equal(fuelLevel(game.inventory[1]), 1, 'a torch that shines');
   assert.match(type('give torch'), /Already carrying/);
-  assert.equal(type('give crucifix').startsWith('Usage: give <lighter|torch|coffee|passkey|sign|key|receipt>'), true, 'the old words are gone');
+  assert.equal(type('give crucifix').startsWith('Usage: give <lighter|torch|coffee|hairpin|sign|key|receipt>'), true, 'the old words are gone');
   const fresh = createTerminal();
   assert.equal(fresh.type('give receipt'), 'Added Paid receipt.');
   assert.deepEqual([fresh.game.inventory[0].id, fresh.game.inventory[0].name, fresh.game.inventory[0].charges], ['receipt', ITEM_NAMES.receipt, 2]);

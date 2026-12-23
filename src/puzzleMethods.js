@@ -335,7 +335,7 @@ export const puzzleMethods = {
     const leaf = picture.getObjectByName('leaf');
     const at = (y, out) => new THREE.Vector3(x + Math.sin(rotY) * out, y, z + Math.cos(rotY) * out).add(originVec);
     const loot = {
-      type: 'loot', reach: 2.6, near: true, done: true, worldPos: at(0.7, -0.1), title: find.gold ? `${find.gold} gold` : { crucifix: 'Do Not Disturb sign', vitamins: 'Night coffee', lockpicks: 'Pass key' }[find.kind], desc: 'Take',
+      type: 'loot', reach: 2.6, near: true, done: true, worldPos: at(0.7, -0.1), title: find.gold ? `${find.gold} gold` : { crucifix: 'Do Not Disturb sign', vitamins: 'Night coffee', lockpicks: 'Hairpin' }[find.kind], desc: 'Take',
       onInteract: () => {
         if (!this.keepFind(find)) { this.showBanner('You cannot carry any more of these.', 2600); return; }
         loot.markGone();

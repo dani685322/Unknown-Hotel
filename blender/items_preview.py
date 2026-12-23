@@ -238,13 +238,10 @@ def icon_vitamins():
 
 
 def icon_lockpick():
-    """Bow at the top left, the three teeth at the lower right, the tag in the free corner."""
-    pass_key()
-    fatten(parts, 0.0016)
-    turn_z(parts[:], -138)
-    first = len(parts)
-    ribbon_and_tag((0, 0, 0), 0.044)
-    carry(parts[first:], Matrix.Translation(V(-0.012, -0.014, 0.004)) @ Matrix.Scale(1.35, 4))
+    """The hairpin from the lower left to the upper right."""
+    hairpin()
+    fatten(parts, 0.0014)
+    turn_z(parts[:], -42)
 
 
 # name: (what to build, turn about y, tip about x, roll in the picture)

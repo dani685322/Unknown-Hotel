@@ -2,7 +2,7 @@
 
     blender --background --factory-startup --python blender/items.py [-- held_key crucifix ...]   (names: build only those, no file)
 
-The ids of the game stay: crucifix is the Do Not Disturb sign, vitamins the night coffee, lockpick(s) the pass key.
+The ids of the game stay: crucifix is the Do Not Disturb sign, vitamins the night coffee, lockpick(s) the hairpin.
 Padlock, code paper, fuse and fuse box are in items_before_sign.py; the errands took their place (errands.py).
 
 All helpers take GAME axes (x right, y up, front +z). Every piece is a top-level empty at the origin.
@@ -520,41 +520,36 @@ def held_key():
     held('held_key', thing_key, around, (moving,))
 
 
-# ---------------------------------------------------------------- pass key (lockpick)
-def pass_key():
-    """Upright, the bow round (0, 0): one slim shank, three teeth like a comb, a green ribbon through the bow, a round tag with an H."""
-    long = 0.150
-    rod(brass, [(0.0230 * math.sin(math.tau * k / 16), 0.0170 * math.cos(math.tau * k / 16), 0) for k in range(16)], 0.0040, 6, True)
-    spun(brass, [(0.0040, 0.0150), (0.0088, 0.0175), (0.0088, 0.0215), (0.0055, 0.0240), (0.0055, 0.0270), (0.0074, 0.0295), (0.0046, 0.0320), (0.0043, long - 0.006), (0.0060, long - 0.003), (0.0060, long + 0.001), (0.0030, long + 0.006), (0, long + 0.007)], sides=9, angle=50)
-    plate(brass, [(-0.0090, long - 0.050), (-0.0020, long - 0.050), (-0.0020, long - 0.004), (-0.0090, long - 0.004)], [(0, -0.0030), (0, 0.0024), (0.0008, 0.0032)])
-    for k, reach in enumerate((0.0300, 0.0215, 0.0300)):   # the three teeth
-        y = long - 0.046 + 0.0165 * k
-        plate(brass, [(-reach, y), (-0.0080, y - 0.0012), (-0.0080, y + 0.0092), (-reach, y + 0.0080)], [(0, -0.0030), (0, 0.0024), (0.0008, 0.0032)])
-
-
-def ribbon_and_tag(at, drop=0.052):
-    """A green ribbon looped through the bow, and the round brass tag on it. `at`: where it hangs."""
+# ---------------------------------------------------------------- hairpin (lockpick)
+def ribbon_bow(at):
+    """A green ribbon tied round both legs of the hairpin: a knot, two loops and two short ends. `at`: the knot."""
     x, y, z = at
-    first = len(parts)
-    for s in (-1, 1):   # two ends of the ribbon side by side
-        path = curve([(s * 0.0012, 0.0050, -0.0010), (s * 0.0030, -0.004, 0.0052), (s * 0.0046, -drop * 0.45, 0.0040 + 0.0018 * s), (s * 0.0014, -drop + 0.010, 0.0030)], 3)
-        rings = [[(p[0] + a * 0.0042, p[1], p[2] + b * 0.0005) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for p in path]
+    for s in (-1, 1):
+        keep(torus('part', ribbon_green, 0.0068, 0.0019, B((x + s * 0.0082, y + 0.0022, z)), (90, 0, s * 24), 12, 4))
+        path = curve([(s * 0.0020, -0.001, 0.0006), (s * 0.0064, -0.011, 0.0016), (s * 0.0108, -0.022, 0.0004)], 3)
+        rings = [[(x + p[0] + a * 0.0029, y + p[1], z + p[2] + b * 0.0006) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for p in path]
         loft(ribbon_green, rings, angle=40)
-    keep(torus('part', brass, 0.0046, 0.0012, B((0, -drop + 0.006, 0.0022)), (90, 0, 20), 9, 3))
-    cy = -drop - 0.0165
-    disc = [(0.0205 * math.cos(math.tau * k / 24), 0.0205 * math.sin(math.tau * k / 24)) for k in range(24)]
-    plate(brass, disc, [(0, -0.0012), (0, 0.0012), (0.0010, 0.0024), (0.0026, 0.0024), (0.0034, 0.0014)], (0, cy, 0.0010))
-    flat(tag_face, [(px * 0.84, py * 0.84) for px, py in disc], 0.0027, (0, cy, 0))
-    words_on(ink, 'H', 0, cy, 0.0185, 0.018, lambda px, py, up: (px, py, 0.0028 + up), 0.13)
-    return carry(parts[first:], Matrix.Translation(V(x, y, z)))
+    bead(ribbon_green, (x, y, z + 0.0008), (0.0044, 0.0036, 0.0040))
+
+
+def hairpin():
+    """A housekeeper's hairpin, bent to open locks: upright, the bend round (0, 0). One leg straight with a round tip,
+    the other crimped and ending in a little hook, and a green ribbon tied round both. Nothing about it looks like a key."""
+    left = [(-0.0170, 0.150, 0), (-0.0130, 0.075, 0), (-0.0108, 0.012, 0)]
+    bend = [(0.0108 * math.cos(a), 0.006 + 0.0165 * math.sin(a), 0) for a in (math.pi + math.pi * k / 12 for k in range(13))]
+    right = [(0.0108 + 0.0060 * s + (0.0030 * math.sin(s * math.tau * 3.4) if 0.12 < s < 0.80 else 0), 0.012 + 0.128 * s, 0) for s in (k / 34 for k in range(35))]
+    hook = [(0.0190, 0.147, 0), (0.0232, 0.152, 0), (0.0276, 0.150, 0), (0.0286, 0.143, 0)]
+    rod(steel, left + bend[1:-1] + right + hook, 0.0033, 7)
+    bead(steel, (-0.0170, 0.1515, 0), (0.0050, 0.0050, 0.0050))
+    bead(steel, (0.0286, 0.1425, 0), (0.0036, 0.0036, 0.0036))
+    ribbon_bow((0.0, 0.028, 0.0040))
 
 
 def thing_lockpick():
     first = len(parts)
-    pass_key()
-    a = math.radians(33)
-    turn_z(parts[first:], 33)
-    ribbon_and_tag((-0.0175, -0.0110, 0.0040), 0.046)
+    hairpin()
+    carry(parts[first:], Matrix.Translation(V(0, -0.028, 0)))   # held by the ribbon, the bend under the fingers
+    turn_z(parts[first:], 30)
 
 
 def held_lockpick():
@@ -569,13 +564,10 @@ def held_lockpick():
 
 
 def lockpicks():
-    """The pass key as it lies in a drawer."""
+    """The hairpin as it lies in a drawer."""
     first = len(parts)
-    pass_key()
-    move(parts[first:], (0, 0.0088, 0), 0, 90)
-    first = len(parts)
-    ribbon_and_tag((0, 0, 0), 0.050)
-    move(parts[first:], (0.012, 0.0036, 0.014), 38, 90)
+    hairpin()
+    move(parts[first:], (0, 0.0045, 0), 0, 90)
     move(parts[:], yaw=-24)
     small('lockpicks')
 
@@ -1154,6 +1146,7 @@ oil_wood, oil_dark, oil_plaster, oil_light = look('oil_wood', '#8a5230', paper),
 leather, leather_light, leather_black = look('leather_brown', '#7a4a2a', leather_real), look('leather_light', '#96623a', leather_real), look('leather_black', '#2a2422', leather_real)
 thread_pale = look('thread_pale', '#d8c49a', leather_real)
 bone, bone_nail = look('bone_pale', '#d9c4a0', ivory), look('bone_nail', '#ead9ba', ivory)
+TIMBER.update(oldwood='old', floorwood='old')   # the helpers are read only up to their first build, which would be too early for this
 
 BUILD = {'held_lighter': held_lighter, 'held_flashlight': held_flashlight, 'held_key': held_key, 'held_lockpick': held_lockpick, 'held_vitamins': held_vitamins, 'held_crucifix': held_crucifix,
          'crucifix': crucifix, 'vitamins': vitamins, 'lockpicks': lockpicks, 'wall_lever': wall_lever, 'iron_gate': iron_gate, 'secret_picture': secret_picture, 'secret_niche': secret_niche}

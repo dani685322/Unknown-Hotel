@@ -309,7 +309,7 @@ export const closeUpMethods = {
       case 'crucifix': return stack('crucifix', 'Do Not Disturb sign') && (this.showBanner('🔕 A DO NOT DISTURB sign! Hold it up [Q] when somebody reaches you.'), true);
       case 'vitamins': return stack('vitamins', 'Night coffee') && (this.showBanner('☕ A sip of night coffee. Press Q to drink it.', 2600), true);
       case 'receipt': return stack('receipt', 'Paid receipt') && (this.showBanner(`🧾 ${AUDIT_WORDS.found}`, 4200), true);
-      case 'lockpicks': return stack('lockpick', 'Pass key') && (this.showBanner('🗝️ A pass key. It opens one locked door, but the bells hear it.', 2600), true);
+      case 'lockpicks': return stack('lockpick', 'Hairpin') && (this.showBanner('🔓 A hairpin. It opens one locked door, but the bells hear it.', 2600), true);
       case 'bandage':
         if (this.hp >= 100) return false;
         this.hp = Math.min(100, this.hp + 20);

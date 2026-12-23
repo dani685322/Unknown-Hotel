@@ -11,7 +11,7 @@ test('whatever can be in your bag can be seen in your hand, the Paid receipt too
   const held = read('props/heldItems.js');
   const places = held.match(/const PLACES = \{([\s\S]*?)\n\};/)[1];
   for (const id of Object.keys(ITEM_NAMES)) assert.match(places, new RegExp(`\\n  ${id}: \\{`), `${id} has no place in the hand`);
-  // It borrows the pass key's hand: the parts it takes away from it are there to be taken.
+  // It borrows the room key's hand: the parts it takes away from it are there to be taken.
   const data = fs.readFileSync(new URL('../src/assets/rooms/items.glb', import.meta.url));
   const gltf = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)).toString());
   const borrowed = held.match(/receipt: \{ hand: '(\w+)', without: \[([^\]]*)\]/);
