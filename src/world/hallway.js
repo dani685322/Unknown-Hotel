@@ -3,6 +3,7 @@
 import { createSeededRng } from './legacyRoomGeneration.js';
 import { BAY, HALL_SHAPES } from './hallShapes.js';
 import { floorRecord } from './floors.js';
+import { hallFurniture } from './furnishings.js';
 
 const PITCH = 3.25; // about the width of one bay, from pilaster to pilaster
 const PANEL = 3.0; // the modelled width of a wainscot, which is stretched a little to fit
@@ -339,8 +340,11 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
   if (race) delete weights.timeclock;
   if (variation === 'arches') delete weights.bookcase; // too wide between two walls
   let doorsSoFar = 0;
+  const stands = []; // what each bay has been given, for the newer furniture (furnishings.js)
   for (const side of [-1, 1]) {
     for (const bay of [...free[side]].sort((a, b) => a - b)) {
+      const stand = { side, bay, z: middles[bay], names: [] };
+      stands.push(stand);
       if (rng() < 0.08) continue; // a bare wall now and then
       let name = pick(rng, weights);
       if (name === 'picture') name = PICTURES[Math.floor(rng() * PICTURES.length)];
@@ -348,6 +352,7 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
       const z = middles[bay];
       const add = (thing) => {
         const { piece = Boolean(depthKit), out = 0.1, half, deep, number, shift = 0 } = things[thing];
+        stand.names.push(thing);
         const hangs = !deep;
         if (piece) put(thing, wall(side) - side * (hangs ? things[thing].out ?? (depthKit ? 0.1 : 0.02) : out), z, facing(side));
         else props.push({ kind: thing, x: wall(side) - side * (deep / 2 + 0.06), z: z - side * shift, rotY: facing(side) });
@@ -371,5 +376,7 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
     put('chandelier_fallen', side * 1.9, z + 0.68, 0);
     block(side * 1.9, z, 0.74, 0.68);
   }
-  return { placements, props, colliders, wardrobes, dressers, lamps, nooks, numbers, lever, niche, clock, hanging, runner, height };
+  // The newer furniture, on the guest floor only: nothing new in the Cellars, nor on the Back Stairs, where one is chased.
+  const furniture = depthKit || race ? [] : hallFurniture({ seed, roomNum, roomType, variation, width, length, entranceX, exitDoors, stands, colliders, wardrobes, dressers, spots: [lever, niche, clock] });
+  return { placements, props, colliders, wardrobes, dressers, lamps, nooks, numbers, lever, niche, clock, hanging, runner, height, furniture };
 }

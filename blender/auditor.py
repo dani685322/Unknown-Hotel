@@ -18,7 +18,9 @@ NAME = 'auditor'
 LENGTHS = {'walk': 1.0, 'count': 1.6, 'charge': 0.8, 'bow': 1.0, 'banish': 1.0}
 LOOPS = ('walk', 'count')
 LEGS = [f'leg_{i}' for i in range(1, 9)]
-NODES = ['root', 'body', 'keys', 'keys_2', 'crank', 'drawer', 'paper'] + LEGS
+NODES = ['root', 'body', 'lamp', 'keys', 'keys_2', 'crank', 'drawer', 'paper'] + LEGS
+LAMP = V((0, -0.020, 0.70))                # the green eyeshade: the game knows it at (0, 0.70, 0.02), and lights it
+SHINE = 0.25                               # strength of its glow
 STRIDE, STEPS, DOWN = 0.40, 3, 0.56        # floor under one step of a leg; steps in one walk loop; part of a step on the floor
 MID = V((0, 0, 0.20))                      # the body leans from here
 SLOPE = 26.0
@@ -141,19 +143,29 @@ def build():
         y, z = cos(a) * r * lerp(1.0, long, 0.5), sin(a) * (HIGH_ - d) * (1 - 0.30 * abs(u) ** 4) + 0.012 * ease(v, 0.8, 1.0)
         return V((u * WIDE * (1 - 0.07 * ease(v, 0.7, 1.0)), y, z))
     us, vs = [lerp(-1, 1, k / 12) for k in range(13)], [k / 11 for k in range(12)]
-    shade = [sheet('shade', enamel, [[shade_at(u, v) for u in us] for v in vs], lambda i, j, p: mix(mix(GREEN, dim(GREEN, 0.40), 0.30 + 0.5 * noise.noise(p * 9) + 0.35 * bell(vs[i] - 0.45, 0.20)), PALE, 0.30 * (i in (0, 11))), (0, 0, 1)),
-             sheet('inner', enamel, [[shade_at(u, v, 0.004) for u in us] for v in vs], lambda i, j, p: mix(PALE, GREEN, 0.18 + 0.30 * (i in (0, 11))), (0, 0, -1))]
+    # the green glass and the bulb shine by themselves (the game sets how brightly); unlit they are dark bottle glass
+    shine = material('glow-auditor', '#0f2a14', 0.25, 0.0, emit='#6dff8e')
+    # at full strength the game's tone mapping turns it cream white (the loader shines glow 2.4 times): a quarter stays green
+    shine.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = SHINE
+    glass = lambda i, j, p: mix((1.0, 1.0, 1.0), (0.55, 0.62, 0.55), 0.35 + 0.9 * noise.noise(p * 11))
+    shade = [sheet('shade', shine, [[shade_at(u, v) for u in us] for v in vs], glass, (0, 0, 1)),
+             sheet('inner', shine, [[shade_at(u, v, 0.004) for u in us] for v in vs], glass, (0, 0, -1))]
     for s in (-1, 1):                                             # its ends are closed
         fan = [[shade_at(s, v) for v in vs], [V((s * WIDE * 0.985, lerp(0.050, -0.070, k / 11), -0.006)) for k in range(12)]]
-        shade.append(sheet('end', enamel, fan, lambda i, j, p: dim(GREEN, 0.8), (s, 0, 0)))
-        shade.append(sheet('end', enamel, [[p - V((s * 0.003, 0, 0)) for p in row] for row in fan], lambda i, j, p: PALE, (-s, 0, 0)))
+        shade.append(sheet('end', shine, fan, glass, (s, 0, 0)))
+        shade.append(sheet('end', shine, [[p - V((s * 0.003, 0, 0)) for p in row] for row in fan], glass, (-s, 0, 0)))
+    shade.append(dye(lathe('tube', shine, [(0.0, -0.105), (0.013, -0.100), (0.013, 0.100), (0.0, 0.105)], 9, (0, 0, 0.018), (0, 90, 0)), (1.0, 1.0, 1.0)))
     edge = [shade_at(u, 1.0) for u in us] + [shade_at(u, 0.0) for u in us[::-1]]
-    shade.append(paint(tube('hem', enamel, edge, 0.0036, 4, closed=True), brassy))
-    shade.append(paint(lathe('cap', enamel, [(0.020, 0.054), (0.020, 0.064), (0.011, 0.069), (0.009, 0.082), (0.0, 0.084)], 10), brassy))
-    shade.append(dye(lathe('tube', enamel, [(0.0, -0.105), (0.013, -0.100), (0.013, 0.100), (0.0, 0.105)], 9, (0, 0, 0.018), (0, 90, 0)), srgb('#fff3cf')))
-    shade.append(paint(tube('chain', enamel, [V((0.110, 0.030, 0.0)), V((0.110, 0.030, -0.052))], 0.0018, 4), brassy))
-    shade.append(paint(ball('bob', enamel, (0.110, 0.030, -0.058), (0.0075, 0.0075, 0.009), 1), brassy))
-    body += move(shade, T(0, -0.020, 0.704) @ R(9, 'X'))
+    metal = [paint(tube('hem', enamel, edge, 0.0046, 4, closed=True), brassy)]
+    for u in (-0.985, -0.5, 0.0, 0.5, 0.985):                     # brass ribs hold the panes, so that the shade keeps its shape when lit
+        rib = [shade_at(u, v, -0.0022) for v in [k / 14 for k in range(15)]]
+        metal.append(paint(tube('rib', enamel, rib, 0.0034 if abs(u) > 0.9 else 0.0026, 4), brassy))
+    metal.append(paint(lathe('cap', enamel, [(0.020, 0.054), (0.020, 0.064), (0.011, 0.069), (0.009, 0.082), (0.0, 0.084)], 10), brassy))
+    metal.append(paint(tube('chain', enamel, [V((0.110, 0.030, 0.0)), V((0.110, 0.030, -0.052))], 0.0018, 4), brassy))
+    metal.append(paint(ball('bob', enamel, (0.110, 0.030, -0.058), (0.0075, 0.0075, 0.009), 1), brassy))
+    seat = T(0, -0.020, 0.704) @ R(9, 'X')
+    lamp = move(shade, seat)                                      # its own node: the glass that lights up
+    body += move(metal, seat)
 
     # ---- keys: seven columns of nine, and four that nobody dares to press
     cap = [(0.0, 0.0140), (0.0172, 0.0155), (0.0160, 0.0225), (0.0, 0.0205)]
@@ -258,13 +270,14 @@ def build():
 
     # ---- shade, sizes, nodes
     keys, keys2 = move(even_, KEYBED), move(odd, KEYBED)
-    crease(body + keys + keys2, 3, 14, 0.09, 0.42, 1.0)
+    crease(body + lamp + keys + keys2, 3, 14, 0.09, 0.42, 1.0)     # the glass takes no shade, but it casts it as before
     crease(drawer, 3, 10, 0.05, 0.45)
     for parts in [crank, strip, *legs]:
         crease(parts, 3, 8, 0.03, 0.70)
     move(keys + keys2, T(BED) @ KEYBED.inverted())
-    print('SIZE', {'body': count(body), 'keys': (count(keys), count(keys2)), 'crank': count(crank), 'drawer': count(drawer), 'leg': count(legs[0]), 'paper': count(strip)})
+    print('SIZE', {'body': count(body), 'lamp': count(lamp), 'keys': (count(keys), count(keys2)), 'crank': count(crank), 'drawer': count(drawer), 'leg': count(legs[0]), 'paper': count(strip)})
     node('body', MID, body)
+    node('lamp', LAMP, lamp, 'body')
     node('keys', BED, keys, 'body')
     node('keys_2', BED, keys2, 'body')
     rests('keys', turn=(SLOPE, 0, 0))

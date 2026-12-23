@@ -8,6 +8,7 @@ import { createRoomPlan } from '../src/world/legacyRoomGeneration.js';
 import { innerWalls } from '../src/entities/LegacyEntitySystem.js';
 import { lineClear } from '../src/entities/pathing.js';
 import { FLOORS } from '../src/world/floors.js';
+import { footOf } from '../src/world/furnishings.js';
 
 const ORDINARY = ['standard', 'dark', 'locked', 'dupe'];
 const piecesOf = (file) => {
@@ -63,7 +64,7 @@ test('the middle stays free for whoever runs, and a wardrobe is never far', () =
     const where = `room ${roomNum} (${variation}, ${roomType})`;
     if (variation !== 'salon' && roomType !== 'dark') {
       const doorAt = (z) => entranceX + ((roomType === 'dupe' ? 0 : exitX) - entranceX) * Math.min(1, Math.max(0, -z / length));
-      hall.colliders.forEach((c) => [c.minZ, c.maxZ].forEach((z) => assert.ok(c.maxX < doorAt(z) - 0.45 || c.minX > doorAt(z) + 0.45, `something stands in the way in ${where}`)));
+      [...hall.colliders, ...hall.furniture.map(footOf)].forEach((c) => [c.minZ, c.maxZ].forEach((z) => assert.ok(c.maxX < doorAt(z) - 0.45 || c.minX > doorAt(z) + 0.45, `something stands in the way in ${where}`)));
     }
     for (let z = -1; z > -length + 1; z -= 1) {
       const nearest = Math.min(...hall.wardrobes.map((w) => Math.hypot(Math.abs(w.x) - 1.35, w.z - z)));

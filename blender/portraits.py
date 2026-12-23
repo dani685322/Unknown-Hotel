@@ -52,6 +52,11 @@ SITTERS = {
     'clatter': dict(file='clatter', clip='fly', at=0.045, face='stack_mesh', spot=(0.50, 0.50), tall=3.80, turn=27, rise=5, cloth=UMBER, light=(40, 24, 5), glow=1.6),
     'drip': dict(file='drip', clip='twitch', at=0.7, face='head_mesh', spot=(0.50, 0.46), tall=0.98, turn=-10, rise=-14, cloth=PRUSSIAN),
     'stoker': dict(file='stoker', clip='listen', at=0.3, face='cowl_mesh', spot=(0.50, 0.30), tall=2.5, turn=-28, rise=-3, cloth=OXBLOOD, glow=2.6),
+    # the four of the night shift
+    'drizzle': dict(file='drizzle', clip='rain', at=0.2, face='canopy_4_mesh', spot=(0.52, 0.47), tall=2.35, turn=-55, rise=-5, cloth=AUBERGINE, samples=24),
+    'runner': dict(file='runner', clip='tuck', at=0.39, face='roll_mesh', spot=(0.53, 0.60), tall=2.75, turn=132, rise=12, cloth=PRUSSIAN, samples=24),
+    'auditor': dict(file='auditor', clip='count', at=0.1, face='body_mesh', spot=(0.47, 0.54), tall=1.5, turn=23, rise=13, cloth=OXBLOOD, glow=1.5, samples=24),
+    'wakeup': dict(file='wakeup', clip='ring', at=0.02, face='body_mesh', spot=(0.45, 0.53), tall=0.76, turn=28, rise=5, cloth=OLIVE, light=(36, 16, 4), samples=20),
 }
 ORDER = [*SITTERS, 'locked']
 
@@ -251,9 +256,43 @@ def coat(x, y, top, wide, color, seed, long=1.9, trim=None):
             sheet_of('lapel', 8, 24, lapel, edge)
 
 
+def boards(wide, deep, middle=0.0, plank=0.15):
+    """A floor of old boards for a sitter to stand on."""
+    wood = principled('boards', hexa('#4a2c19'), rough=0.42)
+    gap = principled('gap between boards', hexa('#140b06'), rough=0.9)
+    box('floor', (0, middle, -0.0125), (wide, deep, 0.02), wood)
+    for i in range(-int(wide / plank / 2), int(wide / plank / 2) + 1):
+        box('seam', (i * plank + plank * 0.37, middle, -0.0024), (0.006, deep, 0.001), gap)
+
+
+def rain(parts, drops=26):
+    """It rains under every open umbrella: thin streaks that run off the rim."""
+    water = principled('rain', hexa('#9fb6c4'), rough=0.2, emit=hexa('#a9c4d8'), strength=0.55)
+    rnd = random.Random(7)
+    for i in range(1, 8):
+        low, high = bounds(parts[f'canopy_{i}_mesh'])
+        middle, r = (low + high) / 2, (high.x - low.x + high.y - low.y) / 4
+        for _ in range(drops):
+            a, far = rnd.uniform(0, math.tau), r * rnd.uniform(0.72, 1.06)
+            x, y = middle.x + far * math.cos(a), middle.y + far * math.sin(a)
+            z = low.z + rnd.uniform(-0.55, 0.06)
+            long = rnd.uniform(0.03, 0.085)
+            box('drop', (x, y, z - long / 2), (0.0032, 0.0032, long), water)
+
+
 def surroundings(name, parts):
     name = name.split('-')[0]
-    if name == 'timothy':  # on the sewing table, beside the reel his thread came from
+    if name == 'drizzle':  # their washing line under the ceiling, and their weather
+        line = principled('cord', hexa('#8a7452'), rough=0.8)
+        box('line', (0, 0.0, 0.004), (4.2, 0.012, 0.012), line)
+        rain(parts)
+    elif name == 'runner':
+        boards(6.0, 6.0, 0.6, 0.2)
+    elif name == 'auditor':
+        boards(3.0, 4.0, 0.6)
+    elif name == 'wakeup':
+        boards(2.0, 2.4, 0.4, 0.12)
+    elif name == 'timothy':  # on the sewing table, beside the reel his thread came from
         box('table', (0, 0.0, -0.011), (2, 0.50, 0.022), principled('table', hexa('#5a3520'), rough=0.45))
         wood, thread = principled('reel', hexa('#b98a55'), rough=0.5), principled('silk', hexa('#a8262a'), rough=0.6, sheen=0.3)
         def reel(u, v):

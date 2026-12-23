@@ -4,6 +4,7 @@ import { copyPiece } from './hotelModels.js';
 import { createHalo } from '../graphics/Glow.js';
 import { tintGlow } from '../graphics/plainSurfaces.js';
 import { approach, spring } from '../core/smoothing.js';
+import { heldReceipt } from './receiptSlip.js';
 
 /** Where the thing in the hand is (right, up, back, in metres from the eyes) and how it is turned. */
 const PLACES = {
@@ -13,7 +14,10 @@ const PLACES = {
   lockpick: { at: [0.29, -0.185, -0.54], turn: [0.05, 0.15, 0] },
   vitamins: { at: [0.3, -0.215, -0.54], turn: [0.05, 0.1, 0] },
   crucifix: { at: [0.3, -0.26, -0.58], turn: [0, 0.12, 0] },
+  receipt: { at: [0.29, -0.2, -0.54], turn: [0.05, 0.12, 0] },
 };
+/** The receipt has no hand of its own in items.glb: it borrows the room key's, without the key, its tag and the other brass. */
+const BORROWS = { receipt: { hand: 'held_key', without: ['brass'] } };
 const CHANGE_SECONDS = 0.3;
 const LID_OPEN = 1.95;
 const ease = (t) => t * t * (3 - 2 * t);
@@ -32,6 +36,10 @@ function beamTexture() {
   pen.fillRect(0, 0, 4, 64);
   return new THREE.CanvasTexture(canvas);
 }
+
+const beamMaterial = () => new THREE.MeshBasicMaterial({ color: 0xfff4d0, map: beamTexture(), transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+/** For the warm-up on the title screen: the torch's beam and the receipt have shaders of their own, which the first would otherwise build. */
+export const heldSamples = () => [new THREE.Mesh(new THREE.PlaneGeometry(1, 1), beamMaterial()), heldReceipt()].filter(Boolean);
 
 /** The oval tag of a room key, with the number of its door. */
 function keyTag(number) {
@@ -67,7 +75,8 @@ export class HeldItems {
   /** Builds a thing the first time it is taken out. Until the models have loaded there is nothing to build. */
   model(id) {
     if (this.models[id] || !PLACES[id]) return this.models[id] ?? null;
-    const piece = copyPiece(`held_${id}`);
+    const borrowed = BORROWS[id];
+    const piece = copyPiece(borrowed?.hand ?? `held_${id}`);
     if (!piece) return null;
     const holder = new THREE.Group();
     holder.add(piece);
@@ -92,7 +101,7 @@ export class HeldItems {
       holder.userData = { flame, lid: piece.getObjectByName('lid') };
     }
     if (id === 'flashlight') {
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.6, 18, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff4d0, map: beamTexture(), transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.6, 18, 1, true), beamMaterial());
       beam.rotation.x = Math.PI / 2;
       beam.position.z = -1.8;
       (piece.getObjectByName('beam') ?? piece).add(beam);
@@ -102,6 +111,11 @@ export class HeldItems {
       holder.userData = { beam, glass };
     }
     if (id === 'key') holder.userData = { tag: piece.getObjectByName('tag') };
+    if (borrowed) piece.traverse((part) => { if (part.isMesh && borrowed.without.includes(part.material.name)) part.visible = false; });
+    if (id === 'receipt') {
+      const slip = heldReceipt();
+      if (slip) { slip.position.set(-0.03, 0.045, 0.004); slip.rotation.z = 0.22; piece.add(slip); }
+    }
     this.root.add(holder);
     this.models[id] = holder;
     return holder;

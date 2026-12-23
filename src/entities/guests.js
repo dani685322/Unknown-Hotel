@@ -162,7 +162,7 @@ export const guestMethods = {
     const l = this.linenEntity;
     const at = l.mesh.position;
     const lamp = this.inventory[this.selectedSlot];
-    const lit = Boolean(this.itemLightOn && lamp && ['lighter', 'flashlight'].includes(lamp.id) && lamp.charges > 0);
+    const lit = Boolean(this.itemLightOn && lamp && ['lighter', 'flashlight'].includes(lamp.id) && lamp.charges > 0 && !(lamp.id === 'lighter' && this.lighterWet > 0));
     const distance = flat(at, this.playerPos);
     const before = l.state.mode;
     const speed = linenStep(l.state, dt, { lit, hiding: this.isHiding, distance });

@@ -33,7 +33,8 @@ export const nightMethods = {
     if (!strike) return;
     this.sound.playClockStrike(strike.strokes, strike.gap);
     this.strikesUntil = performance.now() + strike.strokes * strike.gap * 1000; // nobody else should ring a bell meanwhile
-    this.showBanner(`🕰️ ${strike.words}`, 3600);
+    const heard = this.wakeupHearsClock?.() ?? ''; // a Wake-Up Call that is about hears that it is not seven
+    this.showBanner(`🕰️ ${strike.words}${heard}`, heard ? 5200 : 3600);
   },
   /** ', at 2 am' for the end page, or nothing on a floor without a clock. */
   atHour(room = this.currentRoomNum) {
@@ -93,6 +94,7 @@ export const nightMethods = {
     } else this.calmBoard?.(); // nobody rings in the first moment
     this.updateHUD();
     this.saveRunSnapshot();
+    this.sound?.playWake?.();
     const open = woken.moved ? `Every door up to ${this.doorNo(this.currentRoomNum)} is still open. ` : '';
     const left = open + (this.revivesLeft === 0 ? 'That was the last of the oil.' : `Oil for ${this.revivesLeft} more.`);
     this.showBanner(`✨ ${lampWords(woken, { floor: record, name: this.doorNo(woken.room) })} ${left}`, 6500);

@@ -1,6 +1,8 @@
 // The small sounds of the rooms: drips, a clock, a crackling range, and in the hallways now and then something that makes you stop.
 // Each room has a few of them, and each comes at its own uneven pace from its own side. Added to the game's SoundEngine.
 import { puff, thunder, tone } from './hotelSounds.js';
+import { tickTock } from './clockwork.js';
+import { doorFarOff, houseCreak } from './woodwork.js';
 
 const between = (low, high) => low + Math.random() * (high - low);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -13,13 +15,13 @@ const drip = (ctx, out, at, level) => {
 };
 const crackle = (ctx, out, at, level) => { for (let i = 0; i < 5; i++) puff(ctx, out, at + Math.random() * 0.5, { type: 'highpass', from: between(1800, 4200), level: between(0.04, 0.13) * level, attack: 0.001, length: between(0.01, 0.035) }); };
 const clink = (ctx, out, at, level) => { for (const [late, pitch] of [[0, between(1500, 2300)], [0.07, between(2000, 3000)]]) { tone(ctx, out, at + late, { type: 'triangle', from: pitch, level: 0.05 * level, length: 0.5 }); tone(ctx, out, at + late, { from: pitch * 2.76, level: 0.02 * level, length: 0.3 }); } };
-const creak = (ctx, out, at, level) => { const start = between(150, 260); for (let i = 0; i < 9; i++) tone(ctx, out, at + i * between(0.04, 0.075), { type: 'sawtooth', from: start * (1 + i * 0.045), level: 0.062 * level, attack: 0.004, length: 0.05 }); };
-const tick = (ctx, out, at, level) => { puff(ctx, out, at, { type: 'bandpass', from: 2300, q: 5, level: 0.4 * level, attack: 0.001, length: 0.02 }); puff(ctx, out, at + 0.5, { type: 'bandpass', from: 1700, q: 5, level: 0.33 * level, attack: 0.001, length: 0.022 }); };
+const creak = (ctx, out, at, level) => houseCreak(ctx, out, at, level);
+const tick = (ctx, out, at, level) => tickTock(ctx, out, at, level);
 const thump = (ctx, out, at, level) => { tone(ctx, out, at, { from: 74, to: 40, level: 0.17 * level, attack: 0.01, length: 0.22 }); puff(ctx, out, at, { from: 320, to: 110, level: 0.08 * level, attack: 0.01, length: 0.16 }); };
 const flap = (ctx, out, at, level) => { puff(ctx, out, at, { type: 'bandpass', from: 700, to: 1500, q: 0.8, level: 0.2 * level, attack: 0.07, length: 0.3 }); };
 const gust = (ctx, out, at, level) => { puff(ctx, out, at, { type: 'bandpass', from: 320, to: 760, q: 1.6, level: 0.2 * level, attack: 1.2, length: 3.6 }); };
 const zap = (ctx, out, at, level) => { for (let i = 0; i < 6; i++) puff(ctx, out, at + i * between(0.02, 0.05), { type: 'highpass', from: 2600, level: 0.12 * level, attack: 0.001, length: 0.018 }); tone(ctx, out, at, { type: 'sawtooth', from: 100, level: 0.05 * level, length: 0.24 }); };
-const farDoor = (ctx, out, at, level) => { puff(ctx, out, at, { from: 420, to: 60, level: 0.3 * level, attack: 0.003, length: 0.5 }); tone(ctx, out, at, { from: 82, to: 44, level: 0.16 * level, length: 0.5 }); };
+const farDoor = (ctx, out, at, level) => doorFarOff(ctx, out, at, level);
 const stepsAbove = (ctx, out, at, level) => { const count = 4 + Math.floor(Math.random() * 4); for (let i = 0; i < count; i++) { const when = at + i * between(0.52, 0.62); tone(ctx, out, when, { from: 92, to: 50, level: 0.12 * level, length: 0.13 }); puff(ctx, out, when, { from: 260, to: 100, level: 0.09 * level, length: 0.1 }); } };
 const pipes = (ctx, out, at, level) => { const count = 3 + Math.floor(Math.random() * 3); for (let i = 0; i < count; i++) { const when = at + i * between(0.17, 0.3); tone(ctx, out, when, { type: 'triangle', from: 330, to: 300, level: 0.05 * level, length: 0.3 }); tone(ctx, out, when, { from: 872, level: 0.025 * level, length: 0.24 }); } };
 const scratch = (ctx, out, at, level) => { for (let i = 0; i < 4; i++) puff(ctx, out, at + i * 0.17, { type: 'bandpass', from: between(1800, 2600), to: between(900, 1300), q: 2.5, level: 0.2 * level, attack: 0.02, length: 0.14 }); };

@@ -5,6 +5,8 @@ import { HALL_SHAPES, hallShapesOf, suitsShape } from './hallShapes.js';
 import { floorOfRun, floorRecord } from './floors.js';
 import { DEPTHS, wingOf } from './wings.js';
 import { hasRails } from '../entities/coverRules.js';
+import { NEWCOMER_VISITORS, makingRoom } from './newcomers.js';
+import { runnerFits, runnerRooms } from '../entities/runnerRules.js';
 
 export function createSeededRng(seed) {
   let a = seed >>> 0;
@@ -120,13 +122,14 @@ const NO_PLASTER = new Set(['lake', 'courtyard', 'glasshouse']);
 const NO_FLIGHT = new Set(['lake', 'bedrooms', 'railway', 'seek']);
 /** Who may come: from which door on, how often compared to the others, and in which rooms. In the Cellars Clatter has the place of the Rosace, and keeps to its rails. */
 const ENCOUNTERS = [
-  { kind: 'rush', from: 4, weight: () => 42, fits: ({ roomType, variation, floor }) => (floor === 2 ? hasRails({ roomType, variation }) : !NO_PLASTER.has(roomType)) },
+  { kind: 'rush', from: 4, weight: (room, floor, plan) => makingRoom('rush', 42, room, floor, plan), fits: ({ roomType, variation, floor }) => (floor === 2 ? hasRails({ roomType, variation }) : !NO_PLASTER.has(roomType)) },
   { kind: 'ambush', from: 12, weight: (room) => 4 + room * 0.07, fits: ({ roomType }) => !NO_FLIGHT.has(roomType) },
   { kind: 'eyes', from: 5, weight: () => 20 },
   { kind: 'gloam', from: 8, weight: () => 10, fits: ({ roomType }) => roomType !== 'dark' }, // it needs lamps to put out
   { kind: 'porter', from: 14, weight: () => 12, fits: ({ roomType }) => HALLWAY.has(roomType) },
   { kind: 'linen', from: 22, weight: () => 18, fits: ({ roomType }) => HALLWAY.has(roomType) && roomType !== 'dark' },
   { kind: 'sitter', from: 30, weight: () => 14.5, fits: ({ roomType }) => HALLWAY.has(roomType) },
+  ...NEWCOMER_VISITORS, // the Drizzle, the Night Auditor and the Wake-Up Call: where and how often stands in world/newcomers.js
 ];
 /** Whether one of them can come into a room at all, whoever calls. */
 export const visitorFits = (kind, { roomType, variation }, floor = 1) => ENCOUNTERS.find((one) => one.kind === kind)?.fits?.({ roomType, variation, floor }) ?? true;
@@ -140,6 +143,7 @@ export function chooseEntityEncounter({ roomType, variation, roomNum, sessionSee
   const [whether, which, screech] = [roll(), roll(), roll()];
   const mode = floorRecord(sessionSeed).monsters; // a floor may keep some of them out, and leave more doors between two
   if (SPECIAL_ROOMS[roomType]?.quiet || roomType === 'railway') return null; // the shop is a safe place, the Concierge shares his corridor with nobody, and on the railway the train is enough
+  if (runnerFits({ roomType, variation }) && runnerRooms(sessionSeed).has(roomNum)) return null; // the seed has laid the Runner in this hall: no visitor comes into it, not even the Latchling
   // Screech belongs to the dark rooms and does not count as one of the big ones.
   if (roomType === 'dark' && screech < Math.min(pause < QUIET ? 0.93 : 0.85, (mode?.screech ?? 0.45) * chance)) return 'screech';
   const quiet = roomNum - Math.max(0, lastEntityRoom);
@@ -147,7 +151,7 @@ export function chooseEntityEncounter({ roomType, variation, roomNum, sessionSee
   const likely = (0.36 + Math.min(0.16, roomNum * 0.002)) * chance * (mode?.chance ?? 1) + Math.max(0, quiet - LONG_QUIET) * (mode?.longQuiet ?? 0.09);
   if (whether >= Math.min(pause < QUIET ? 0.93 : 0.9, likely)) return null;
   const floor = floorOfRun(sessionSeed);
-  const able = ENCOUNTERS.filter(({ kind, from }) => roomNum >= from && (mode?.only.includes(kind) ?? true) && suitsShape(kind, variation, floor) && visitorFits(kind, { roomType, variation }, floor)).map(({ kind, weight }) => ({ kind, weight: weight(roomNum) }));
+  const able = ENCOUNTERS.filter(({ kind, from }) => roomNum >= from && (mode?.only.includes(kind) ?? true) && suitsShape(kind, variation, floor) && visitorFits(kind, { roomType, variation }, floor)).map(({ kind, weight }) => ({ kind, weight: weight(roomNum, floor, { roomType, variation }) })).filter(({ weight }) => weight > 0);
   let left = which * able.reduce((sum, { weight }) => sum + weight, 0);
   for (const { kind, weight } of able) { left -= weight; if (left <= 0) return kind; }
   return able.at(-1)?.kind ?? null;

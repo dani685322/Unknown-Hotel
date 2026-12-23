@@ -367,7 +367,7 @@ export const errandMethods = {
     };
     this.playerPos.set(er.origin.x + x, this.playerPos.y, er.origin.z + z);
     if (this.isCrouching) this.toggleCrouch();
-    this.sound.playRustle();
+    this.sound.playChair?.(true);
     this.doErrand(er, events);
     this.showBanner(`✨ ${er.texts.seated}`, 2600);
   },
@@ -380,7 +380,7 @@ export const errandMethods = {
     this.playerPos.set(er.origin.x + x, this.playerPos.y, er.origin.z + z);
     this.lastZ = undefined;
     if (this.seat) Object.assign(this.seat, { leaving: true, time: 0, from: this.camera.position.clone() });
-    this.sound.playRustle(0.7);
+    this.sound.playChair?.(false);
   },
   /** Off the chair at once, without any movement: for teleports, new runs and doors that slam. */
   leaveSeat() {

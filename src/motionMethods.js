@@ -27,7 +27,7 @@ export const motionMethods = {
     if (!moving && speed < 2) return;
     const before = this.walkBobTimer;
     this.walkBobTimer += dt * (this.isCrouching ? CADENCE.crouch : sprinting ? CADENCE.sprint : CADENCE.walk) * Math.min(1, speed / fullSpeed);
-    if (footfalls(before, this.walkBobTimer)) this.sound.playFootstep(this.isCrouching);
+    if (footfalls(before, this.walkBobTimer)) this.sound.playFootstep(this.isCrouching, this.soaked > 0 ? 'water' : undefined, sprinting); // wet shoes squelch
   },
 
   /** Opens a door with some weight to it, or draws the lift gate aside. */

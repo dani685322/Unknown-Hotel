@@ -174,8 +174,26 @@
 .flying-coin { position: fixed; left: 0; top: 0; z-index: 30; width: 13px; height: 13px; border-radius: 50%; border: 1px solid #7a5520; background: radial-gradient(circle at 35% 30%, #fff1b8, #e0aa3e 55%, #8f6420); box-shadow: 0 0 9px rgba(255, 200, 90, 0.75); pointer-events: none; }
 #closet-overlay { position: absolute; inset: 0; z-index: 12; pointer-events: none; background: radial-gradient(ellipse 46% 78% at 50% 48%, transparent 30%, rgba(4, 2, 1, 0.55) 70%, rgba(4, 2, 1, 0.9)); }
 #closet-overlay.hidden { display: none; }
+/* inside the Runner's carpet: dark wine, its weave, and a thin slit of warm light at one side. Over the picture, under everything written. */
+#roll-overlay { position: fixed; inset: -6%; z-index: 13; touch-action: none; opacity: 0; transition: opacity 0.4s ease, transform 0.25s ease;
+  background:
+    linear-gradient(97deg, transparent 0 82%, rgba(107, 58, 30, 0.2) 83.6%, #6b3a1e 84.6%, rgba(232, 160, 86, 0.75) 84.95%, #6b3a1e 85.3%, rgba(107, 58, 30, 0.2) 86.6%, transparent 88%),
+    repeating-linear-gradient(0deg, rgba(255, 214, 160, 0.04) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.24) 0 3px, transparent 3px 9px),
+    radial-gradient(ellipse at 50% 46%, #2c100a, #1c0907 55%, #0c0302); }
+#roll-overlay.is-in { opacity: 1; transition: opacity 0.52s ease-in, transform 0.25s ease; }
+#roll-overlay[data-tilt='-1'] { transform: rotate(-3deg); }
+#roll-overlay[data-tilt='1'] { transform: rotate(3deg); }
+/* what the Night Auditor's strip says now, on a slip of its ledger with the green of its lamp */
+#audit-bill { justify-self: start; pointer-events: auto; margin: 0; padding: 5px 14px 6px 12px; border: 0; border-left: 4px solid #3f9d58; border-radius: 0; background: #e9ddbc; color: #2b1a10; font: 700 15px/1.25 Georgia, 'Times New Roman', serif; font-variant-numeric: tabular-nums lining-nums; text-align: left; text-shadow: none; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55); cursor: default; }
+#audit-bill.is-mine { cursor: pointer; }
 /* the moment in which the Miscount puts you back at the entrance: over the picture, under the texts */
 #dark-moment { position: absolute; inset: 0; z-index: 13; pointer-events: none; opacity: 0; background: #040201; }
+/* the Drizzle has soaked you: drops run down your eyes for a moment, over the picture and under the texts, never more than a third opaque */
+#wet-screen { position: fixed; left: 0; right: 0; top: -10%; bottom: 0; z-index: 13; pointer-events: none; opacity: 0; }
+#wet-screen.is-running { animation: wet-run 1.2s cubic-bezier(0.3, 0.1, 0.7, 1) forwards; }
+@keyframes wet-run { 0% { opacity: 0; transform: translateY(0); } 12% { opacity: 0.35; } 100% { opacity: 0; transform: translateY(9%); } }
+@media (prefers-reduced-motion: reduce) { #wet-screen.is-running { animation-name: wet-fade; } @keyframes wet-fade { 0% { opacity: 0; } 12% { opacity: 0.35; } 100% { opacity: 0; } } }
 
 /* ---- advice, on a slip of the hotel's note paper ---- */
 #house-hint#house-hint { left: 24px; top: 30vh; transform: translateX(-18px); width: min(300px, calc(100vw - 48px)); max-width: none; padding: 13px 20px 14px; border: 0; border-radius: 0; background: radial-gradient(ellipse at 15% 0%, rgba(255, 250, 230, 0.55), transparent 60%), #d9c79f; color: #33211a; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(92, 58, 22, 0.4); font: 15px/1.42 Georgia, 'Times New Roman', serif; font-variant: normal; letter-spacing: 0; text-transform: none; text-shadow: none; text-align: left; rotate: -0.6deg; }

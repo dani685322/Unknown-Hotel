@@ -4,9 +4,9 @@ import { portraitOf } from './ui/GuestRegister.js';
 import { isHard, isKind } from './data/houseRules.js';
 import { placeOf } from './world/floors.js';
 
-const SLOTS = [['screechEntity', 'screech'], ['eyesEntity', 'eyes'], ['gloamEntity', 'gloam'], ['porterEntity', 'porter'], ['linenEntity', 'linen'], ['sitterEntity', 'sitter'], ['conciergeEntity', 'concierge'], ['seekEntity', 'seek'], ['figureEntity', 'figure'], ['liveryEntity', 'livery']];
+const SLOTS = [['screechEntity', 'screech'], ['eyesEntity', 'eyes'], ['gloamEntity', 'gloam'], ['porterEntity', 'porter'], ['linenEntity', 'linen'], ['sitterEntity', 'sitter'], ['conciergeEntity', 'concierge'], ['seekEntity', 'seek'], ['figureEntity', 'figure'], ['liveryEntity', 'livery'], ['drizzleEntity', 'drizzle'], ['wakeupEntity', 'wakeup']];
 /** The names that stand in "Eliminated by …", and whose portrait belongs to them. */
-const KILLERS = { 'The Rosace': 'rush', 'The Girandole': 'ambush', 'The Latchling': 'screech', 'The Gazelier': 'eyes', 'The Butler': 'figure', 'The Latchkey': 'seek', Gloam: 'gloam', 'The Porter': 'porter', Linen: 'linen', 'The Sitter': 'sitter', 'The Concierge': 'concierge', Thimble: 'timothy', 'The Miscount': 'dupe', 'The Lodger': 'hide', Clatter: 'clatter', 'The Stoker': 'stoker', 'The Drip': 'drip', 'The Livery': 'livery' };
+const KILLERS = { 'The Rosace': 'rush', 'The Girandole': 'ambush', 'The Latchling': 'screech', 'The Gazelier': 'eyes', 'The Butler': 'figure', 'The Latchkey': 'seek', Gloam: 'gloam', 'The Porter': 'porter', Linen: 'linen', 'The Sitter': 'sitter', 'The Concierge': 'concierge', Thimble: 'timothy', 'The Miscount': 'dupe', 'The Lodger': 'hide', Clatter: 'clatter', 'The Stoker': 'stoker', 'The Drip': 'drip', 'The Livery': 'livery', 'The Drizzle': 'drizzle', 'The Night Auditor': 'auditor', 'The Runner': 'runner' };
 export const killerPortrait = (name) => (Object.hasOwn(KILLERS, name) ? portraitOf(KILLERS[name]) : null);
 
 const SLEEPWALK_DOORS = 20;

@@ -39,7 +39,7 @@ const drawersOf = (seed, { roomNum, roomType }, dresser) => fillDrawers(createSe
 /** A drawer for a lost thing: an empty one, and never the one with the key, or the next door would stay shut for ever. */
 function chooseDrawer(seed, hall, roll) {
   const all = Array.from({ length: DRESSERS }, (_, dresser) => drawersOf(seed, hall, dresser).map(({ find }, drawer) => ({ dresser, drawer, find }))).flat();
-  const empty = all.filter(({ find }) => !find);
+  const empty = all.filter(({ find }) => !find || find.kind === 'receipt'); // as empty as before there were receipts, so that no lost thing moves
   const options = empty.length ? empty : all.filter(({ find }) => find.kind !== 'roomkey');
   const { dresser, drawer } = options[Math.floor(roll * options.length)];
   return { dresser, drawer, drawerIndex: dresser * DRAWERS.length + drawer };

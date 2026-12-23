@@ -16,13 +16,13 @@ It is built with Three.js and a Node.js server for parties and accounts, and it 
   - **The Back Stairs**: Doors S01 to S36, a race with ten coats behind you.
 - The whole floor is laid out from a seed and built at the start of a run, so no door has anything to load.
 - Hallways in many shapes, and between them big rooms: a ballroom, a swimming bath, a little theatre, a winter garden, a kitchen, an underground lake and more. Every one is modelled in Blender.
-- Eighteen residents. Each follows its trade, and each has its own way to get past it (see **Who lives here**).
+- Twenty-two residents. Each follows its trade, and each has its own way to get past it (see **Who lives here**).
 - Things to do: serve dinner, put overdue books back, bolt doors behind you, and at the last door flick the four levers of the fuse box.
 - Wardrobes to climb into (somebody rents them), drawers to search, and hands that reach for what you use.
 - Public and private parties of up to four, with codes, guest accounts, a chat that pops up with tabs and whispers, gestures, and helping up whoever has fallen.
 - Five difficulties, Easy to Hell, and nine house rules that make a run harder or kinder, for more or less gold.
 - Hats and coats for your guest, seen by your friends.
-- A guest register with a painted portrait of everybody you have met, and twenty badges.
+- A guest register with a painted portrait of everybody you have met, and twenty-one badges.
 - **APEX**, a chat of our own beside the game, with spaces, channels and direct messages.
 - A front desk, `launcher.html`: a start page with the lobby, how to play and what is new.
 - Admin terminal and chat commands for Owners; the main owner can make other players Owners.
@@ -86,12 +86,13 @@ Make it again after every change of the game with `npm run build:chromebook`.
 | `Shift` | Run |
 | `C` | Crouch (press again to stand) |
 | `E` | Use: doors, drawers, wardrobes, mirrors, chairs, bolts, things to carry, and helping a fallen teammate |
-| `Q` | Use the item in your hand. In a wardrobe: pay the rent |
+| `Q` | Use the item in your hand. In a wardrobe: pay the rent. With the Night Auditor: pay your bill |
 | `F` | Light on or off |
 | `1` to `6` | Choose an item |
 | `G` | Gestures, then a number. In the chat: `/e dance` |
 | `T` | Chat. `Tab` changes the tab: everything, your party, or a whisper to one teammate |
 | `1` to `4` | At the fuse box of the last door: flick the levers |
+| `A` `D` | Rock your way out when the Runner has rolled you up |
 | `O` | Options (pauses a solo run) |
 | `/` | Admin terminal (with a role that has commands) |
 | `X` | Give up while you lie on the floor |
@@ -118,6 +119,10 @@ Any key skips the arrival. Playing needs a keyboard; touch gestures can still tu
 | The Latchling | dark rooms | Your keys jingle by themselves: stand still for a moment |
 | The Lodger | wardrobes | When he knocks, pay the rent with `Q` or climb out |
 | Thimble | drawers | He borrows five gold. Catch him, and he gives back ten |
+| The Drizzle | 010 to 049 | When it rains, stand right under them, by a door or in a wardrobe |
+| The Runner | from 010 | Walk beside the carpet. Rolled up: rock out with `A` and `D` |
+| The Night Auditor | 051 to 091 | Pay with `Q`, show a receipt, or dodge its count and pull its crank |
+| The Wake-Up Call | from 059 | Press the stop on its head before it rings |
 
 ### In the Cellars and on the Back Stairs
 
@@ -127,6 +132,8 @@ Any key skips the arrival. Playing needs a keyboard; touch gestures can still tu
 | The Drip | C04 | Walk round where water falls, and stop when it twitches |
 | The Stoker | C77 and C100 | He cannot bear an open furnace. Open one, and be somewhere else. At C100, crouch |
 | The Livery | S01 | You cannot hide. Keep walking, and wind every clock you see |
+
+The Drizzle (C10 to C49), the Night Auditor (from C30) and the Wake-Up Call (from C59) come down to the Cellars too.
 
 Choose the floor on the title screen under **House rules**, or at the party desk.
 
@@ -215,6 +222,7 @@ This writes the `.glb` for the game, a scene to open in Blender, and preview pic
 | The Porter, Linen, the Sitter, the Concierge | `porter`, `linen`, `sitter`, `concierge` |
 | Clatter, the Drip, the Stoker, the Livery | `clatter`, `drip`, `stoker`, `livery` |
 | Mister Lost, small frights, hats | `keeper`, `frights`, `hats` |
+| The Drizzle, the Runner, the Night Auditor, the Wake-Up Call | `drizzle`, `runner`, `auditor`, `wakeup` |
 | Players and their gestures | `explorer`, `explorer_gestures` |
 | Building kits | `hall_kit`, `hall_parts`, `service_kit`, `backstairs_kit`, `vault_kit`, `works_kit`, `luggage_kit` |
 | Things to hold and to carry | `items`, `errands` |
@@ -243,7 +251,7 @@ Most commands can be aimed at a player: add a name, `@name` or `all`. Without on
 /seed [number]        show the run seed, or restart on a chosen one
 /floor [1|2|3]        1 the Hotel, 2 the Cellars, 3 the Back Stairs: starts a new run there
 /restart
-/spawn <rosace|girandole|latchling|gazelier|gloam|porter|linen|sitter|concierge|butler|latchkey|clatter|stoker> [room]
+/spawn <rosace|girandole|latchling|gazelier|gloam|porter|linen|sitter|concierge|butler|latchkey|clatter|stoker|drizzle|runner|auditor|wakeup> [room]
 /kill <name|id|all>   for the whole party
 /guests               who is about
 /coats <0 to 5>       how many pairs of coats follow you on the Back Stairs
@@ -252,7 +260,7 @@ Most commands can be aimed at a player: add a name, `@name` or `all`. Without on
 /heal [player|all] [amount]
 /damage <amount> [player|all]
 /revive [player|all]
-/give <lighter|torch|coffee|passkey|sign|key> [player|all]
+/give <lighter|torch|coffee|passkey|sign|key|receipt> [player|all]
 /fuel [player|all]
 /gold [amount] [player|all]
 /speed <0 to 4>       for the whole party
@@ -286,6 +294,30 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-23: 1.2.1.0, four new residents, new furniture and moves, better graphics and sounds
+
+**Four new residents**, each with a page and a portrait in the guest register
+- **The Drizzle** (evening halls, from Door 010): seven wet umbrellas. When they open it rains in the hall. Stand right under them, by a door or in a wardrobe, or hold a light on them to send them away.
+- **The Runner** (a few halls of the Hotel): a red and gold carpet down the middle. Walk beside it. If it rolls you up, rock out with `A` and `D` (on a touch screen, tap left and right), or a friend unrolls you with `E`.
+- **The Night Auditor** (from Door 051, and C30): an adding machine that bills whoever carries the most gold and keeps the next door shut. Pay with `Q`, show a Paid receipt, or step out of its way while it counts and pull its crank with `E`.
+- **The Wake-Up Call** (from 1 am): an alarm clock looking for a guest. Press the stop on its head with `E` before it rings, or the Rosace comes (Clatter in the Cellars).
+- New: the **Paid receipt** (found in drawers now and then) and the **Snooze** badge. The Sociable badge now needs the four newcomers too. The Rosace comes less often, because the newcomers take some of its turns.
+
+**Around the hotel**
+- Eight new pieces of furniture: a roll-top desk, a hat stand, a gramophone, a glass cabinet, a card table with chairs, a high chair, a folding mirror and a tea trolley. They are solid.
+- Friends are seen climbing into wardrobes and shivering there, searching drawers and picking things up.
+
+**Looks**
+- Lamps in the big rooms are softer and warmer, wet rooms have floor shadows, corners are softly shaded on Medium and High, and floors catch a little more lamp light.
+- The bathhouse and glasshouse no longer freeze the game when first seen, and looking back through a door draws much less.
+
+**Sounds, made by code**
+- Doors, drawers, wardrobes, footsteps on every floor, coins, switches, fuses, gates, clocks, thunder and rain are remade to sound like a real old house. New: tile and gravel steps, rain and wind at the windows, a locked door's rattle, chairs, a friend's wardrobe, and more.
+
+**Fixed:** the title screen no longer cuts the last letter off UNKNOWN, and the guest register counts badges right.
+
+Saved runs carry on. Everybody in a party has to reload the page once.
 
 ### 2026-12-23: 1.2.0.0, one night in our own hotel
 

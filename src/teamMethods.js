@@ -86,7 +86,7 @@ export const teamMethods = {
   // ---------------------------------------------------------------- helping
   /** Fallen teammates close by, as things that E can be used on. */
   fallenTeammates() {
-    if (!this.multiplayer.party || this.helping) return [];
+    if (!this.multiplayer.party || this.helping || this.unrolling) return []; // one pair of hands: the bar below is shared with unrolling a carpet
     return this.teammates().filter(({ av }) => av.hp <= 0 && av.downed > 0 && av.group.visible).map(({ av }) => ({
       type: 'fallen', reach: 2.9, worldPos: new THREE.Vector3(av.group.position.x, 0.7, av.group.position.z),
       title: `Help ${av.name} up`, desc: `${av.downed} seconds left. Stay close and keep still`,

@@ -62,7 +62,7 @@ export const frightMethods = {
   /** Whether a light burns in your hand at the moment. */
   carriesLight() {
     const held = this.inventory?.[this.selectedSlot];
-    return Boolean(held && this.itemLightOn && held.charges > 0 && !this.isHiding && ['lighter', 'flashlight'].includes(held.id));
+    return Boolean(held && this.itemLightOn && held.charges > 0 && !this.isHiding && ['lighter', 'flashlight'].includes(held.id) && !(held.id === 'lighter' && this.lighterWet > 0));
   },
   /** Stands the flowers across the ways of a winter garden while the room is built. */
   plantFlowers(room, plan) {

@@ -70,7 +70,7 @@ export const FLOORS = {
   },
 };
 /** Goes up with every release that changes a building or a rule. A page with another number would play another game with its party. */
-export const BUILD = 1201;
+export const BUILD = 1202;
 
 export const floorOfRun = (seed) => Math.max(1, Math.floor((Number(seed) || 0) / STRETCH) + 1);
 export const readFloor = (value) => (Object.hasOwn(FLOORS, Number(value)) ? Number(value) : 1);

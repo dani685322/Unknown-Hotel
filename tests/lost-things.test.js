@@ -8,6 +8,7 @@ import { DUPE_DOOR_X, layOutHotel } from '../src/world/hotelLayout.js';
 import { planHallway } from '../src/world/hallway.js';
 import { seedForFloor } from '../src/world/floors.js';
 import { createWalkGrid, findPath } from '../src/entities/pathing.js';
+import { footOf } from '../src/world/furnishings.js';
 
 const [WALK, REACTION] = [6.25, 0.6];
 const COUNTER = ['bandage', 'battery', 'lockpick', 'flashlight', 'vitamins', 'crucifix']; // six places
@@ -46,7 +47,7 @@ test('no lost thing takes the place of a key, hardly ever that of another find, 
     const { find } = contents(seed, room, dresser)[drawer];
     assert.notEqual(find?.kind, 'roomkey', `seed ${seed}, Door ${room}: the next door would stay shut`);
     all += 1;
-    if (find) instead += 1;
+    if (find && find.kind !== 'receipt') instead += 1; // a receipt counts as nothing: before there were any, these drawers were empty
     if (createRoomPlan(room, seed).roomType === 'dark') dark += 1;
   }));
   assert.ok(instead / all < 0.01, `${instead} of ${all}`);
@@ -73,7 +74,7 @@ function detour(seed, hotel, { room, dresser }) {
   const plan = createRoomPlan(room, seed);
   const { entranceX, exitX } = hotel[room];
   const hall = planHallway({ ...plan, seed, entranceX, exitDoors: plan.roomType === 'dupe' ? [-DUPE_DOOR_X, DUPE_DOOR_X] : [exitX] });
-  const furniture = [...hall.colliders, ...hall.wardrobes.map(({ x, z }) => ({ minX: x - 0.72, maxX: x + 0.72, minZ: z - 1.02, maxZ: z + 1.02 })), ...hall.dressers.map(({ x, z }) => ({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 1.16, maxZ: z + 1.16 }))];
+  const furniture = [...hall.colliders, ...hall.wardrobes.map(({ x, z }) => ({ minX: x - 0.72, maxX: x + 0.72, minZ: z - 1.02, maxZ: z + 1.02 })), ...hall.dressers.map(({ x, z }) => ({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 1.16, maxZ: z + 1.16 })), ...hall.furniture.map(footOf)];
   const grid = createWalkGrid({ origin: { x: 0, z: 0 }, width: plan.width, length: plan.length, colliders: furniture }, 0.35);
   const [start, end] = [{ x: entranceX, z: -0.8 }, { x: exitX, z: -plan.length + 1.2 }];
   const { x, z, rotY } = hall.dressers[dresser];

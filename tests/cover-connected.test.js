@@ -12,6 +12,7 @@ import { chooseEntityEncounter, createRoomPlan, visitorFits } from '../src/world
 import { layOutHotel } from '../src/world/hotelLayout.js';
 import { planHallway } from '../src/world/hallway.js';
 import { castOf, placeOf, seedForFloor } from '../src/world/floors.js';
+import { footOf } from '../src/world/furnishings.js';
 
 const element = () => ({ classList: { add() {}, remove() {}, toggle() {} } });
 globalThis.document = { getElementById: element };
@@ -39,7 +40,7 @@ function enter(seed, roomNum, over = {}) {
       const origin = new THREE.Vector3(0, 0, originZ);
       const ordinary = ['standard', 'dark', 'locked', 'dupe'].includes(plan.roomType);
       const hall = ordinary ? planHallway({ ...plan, seed, entranceX, exitDoors: plan.roomType === 'dupe' ? [-2.4, 2.4] : [exitX] }) : null;
-      const colliders = (hall?.colliders ?? []).map(({ minX, maxX, minZ, maxZ }) => ({ minX, maxX, minZ: minZ + originZ, maxZ: maxZ + originZ }));
+      const colliders = [...(hall?.colliders ?? []), ...(hall?.furniture ?? []).map(footOf)].map(({ minX, maxX, minZ, maxZ }) => ({ minX, maxX, minZ: minZ + originZ, maxZ: maxZ + originZ }));
       const lamp = { group: new THREE.Group(), light: new THREE.Object3D(), dim: 1 };
       lamp.group.position.set(0, 4.7, -plan.length / 2);
       const room = { ...plan, roomNum: number, origin, colliders, interactables: [], roomLights: [lamp], group: new THREE.Group(), mainDoorPivot: { userData: {} }, plan: plan.roomType === 'railway' ? railway : null };

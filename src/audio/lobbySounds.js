@@ -1,7 +1,9 @@
 // What you hear in the two lobbies: the revolving door and the rain behind it, the pen and the bolt, the laundry chute, and the night switchboard.
 // Whatever can be broken off runs through a gain of its own. Made with Web Audio while playing. Added to the game's SoundEngine.
 import { puff, tone } from './hotelSounds.js';
+import { footstep } from './footsteps.js';
 import { CALL_SOUNDS } from './roomSounds.js';
+import { rainOnStone } from './weatherSounds.js';
 
 /** So long a sound on the line is heard, in seconds. After that the next one begins. */
 const HEARD_FOR = 2.9;
@@ -32,10 +34,19 @@ export const lobbySounds = {
     rain.gain.setTargetAtTime(0.12, at + seconds * 0.24, 0.5); // behind glass
     rain.gain.setTargetAtTime(0, at + seconds * 0.8, 0.5);
     rain.connect(out);
-    puff(ctx, rain, at, { type: 'highpass', from: 1500, to: 1300, level: 0.2, attack: 0.04, length: seconds + 1 });
-    puff(ctx, rain, at, { from: 480, to: 400, level: 0.3, attack: 0.04, length: seconds + 1 });
+    const pour = ctx.createBufferSource(); // the rain on the flags outside, as in the courtyard
+    pour.buffer = rainOnStone(ctx);
+    pour.loop = true;
+    const loud = ctx.createGain();
+    loud.gain.value = 0;
+    loud.gain.setValueAtTime(0, at);
+    loud.gain.linearRampToValueAtTime(0.75, at + 0.05);
+    pour.connect(loud).connect(rain);
+    pour.start(at, Math.random() * 3);
+    pour.stop(at + seconds + 1.5);
+    puff(ctx, rain, at, { from: 480, to: 400, level: 0.2, attack: 0.04, length: seconds + 1 });
     for (let i = 0; i < 4; i++) this.sweep(out, at + 0.3 + i * 0.52, 1 - i * 0.16);
-    [2.9, 3.35, 3.8].forEach((late, i) => tone(ctx, out, at + late, { type: 'triangle', from: 108 - i * 4, to: 40, level: 0.13, length: 0.09 })); // three steps on marble
+    [2.9, 3.35, 3.8].forEach((late, i) => footstep(ctx, out, at + late, 'stone', 'walk', i)); // three steps on marble
   },
   /** One leaf of the revolving door goes by: brushes on the floor and a breath of air. */
   sweep(out, at, level) {

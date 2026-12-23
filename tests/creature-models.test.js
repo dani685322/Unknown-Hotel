@@ -32,6 +32,10 @@ const CREATURES = {
   livery: { clips: ['march', 'ring', 'knock', 'grab', 'banish'], nodes: ['root', 'head', 'clapper', 'sleeve_left', 'sleeve_right'] },
   concierge: { clips: ['glide', 'ring', 'turn', 'bow', 'grab'], later: ['wait_2'], nodes: ['hover', 'spine'] },
   explorer: { clips: ['idle', 'walk', 'run', 'sneak', 'crouch', 'scared', 'use', 'wave', 'fall', 'beckon', 'point', 'shush', 'cheer', 'dance', 'help', 'downed', 'getup'], later: ['closet_in', 'closet_out', 'search', 'pickup', 'hide_shiver'], nodes: [...biped, 'lantern'] },
+  drizzle: { clips: ['hang', 'open', 'rain', 'close', 'scatter'], nodes: ['root', 'umbrella_1', 'canopy_1', 'shaft_1', 'umbrella_7', 'canopy_7'] },
+  wakeup: { clips: ['hop', 'ring', 'settle', 'burst'], nodes: ['root', 'body', 'bell_left', 'bell_right', 'hammer', 'hand_hour', 'hand_minute', 'label', 'foot_left', 'foot_right'] },
+  runner: { clips: ['creep', 'chase', 'tuck', 'unroll'], nodes: ['root', 'roll', 'tassels_left', 'tassels_right', 'tongue', 'tongue_10', 'tail'] },
+  auditor: { clips: ['walk', 'count', 'charge', 'bow', 'banish'], nodes: ['root', 'body', 'lamp', 'keys', 'keys_2', 'crank', 'drawer', 'paper', 'leg_1', 'leg_8'] },
 };
 
 for (const [name, expected] of Object.entries(CREATURES)) {
@@ -41,6 +45,7 @@ for (const [name, expected] of Object.entries(CREATURES)) {
     const nodes = model.nodes.map((node) => node.name);
     for (const node of expected.nodes) assert.ok(nodes.includes(node), `${node} is missing`);
     assert.ok(model.bytes < 1_200_000, 'small enough to load quickly');
+    if (name === 'auditor') assert.ok(model.materials.some((material) => material.name === 'glow-auditor'), 'an eyeshade the game can light');
     if (name === 'explorer') assert.ok(model.materials.some((material) => material.name === 'accent'), 'coat colour per player');
   });
 }
@@ -50,7 +55,7 @@ test('one-shot clips last as long as the game waits for them', () => {
     const { animations, accessors } = describe(file);
     return Math.max(...animations.find(({ name }) => name === clip).samplers.map(({ input }) => accessors[input].max[0]));
   };
-  const files = { rush: 'rosace', ambush: 'girandole', eyes: 'eyes', screech: 'latchling', seek: 'latchkey', figure: 'figure', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', clatter: 'clatter', stoker: 'stoker', livery: 'livery' };
+  const files = { rush: 'rosace', ambush: 'girandole', eyes: 'eyes', screech: 'latchling', seek: 'latchkey', figure: 'figure', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', clatter: 'clatter', stoker: 'stoker', livery: 'livery', drizzle: 'drizzle', runner: 'runner', auditor: 'auditor' };
   for (const [kind, send] of Object.entries(SEND_OFF)) assert.ok(Math.abs(seconds(files[kind], send.clip) - send.seconds) < 0.05, kind);
   for (const [clip, length] of Object.entries(AVATAR_ACTIONS)) assert.ok(Math.abs(seconds('explorer', clip) - length) < 0.05, clip);
 });

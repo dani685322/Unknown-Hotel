@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { copyPiece } from './props/hotelModels.js';
 import { TAG_FRONT, TAG_SPOTS, luggageTag } from './props/luggageTag.js';
+import { receiptSlip } from './props/receiptSlip.js';
 import { createSeededRng } from './world/legacyRoomGeneration.js';
 import { isSpentKey, roomKey } from './core/runRules.js';
 import { thinOut } from './data/houseRules.js';
@@ -9,9 +10,10 @@ import {
   CLOSET_IN_SECONDS, CLOSET_OUT_SECONDS, DOOR_ANGLE, DRAWERS, DRAWER_SLIDE, climbIn, climbOut, closetSpots, fillDrawers, findLabel, turnBetween,
 } from './core/closeUp.js';
 import { slideDrawer, stepOver } from './core/smoothing.js';
+import { AUDIT_WORDS } from './entities/auditorRules.js';
+import { WARDROBE, wardrobeStep } from './entities/avatarMoves.js';
 
 const smooth = (t) => t * t * (3 - 2 * t);
-const SWING_SECONDS = 0.8;
 const FIND_AT = -0.1; // how far out in a drawer the thing lies, from the middle of the dresser
 const REACH_SECONDS = 0.5;
 const shoulder = new THREE.Vector3(-0.34, -0.44, 0.06);
@@ -32,6 +34,7 @@ export const closeUpMethods = {
   },
 
   toggleClosetHide(closet = null) {
+    if (this.rolled) return; // rolled up in a carpet, not in a wardrobe
     if (this.isHiding) {
       if (this.hideView && this.hideView.leaving === false && this.hideView.time < CLOSET_IN_SECONDS * 0.6) return; // still climbing in
       this.isHiding = false;
@@ -52,6 +55,7 @@ export const closeUpMethods = {
 
   /** Ends hiding at once, without any movement: for teleports, new runs and doors that slam. */
   forgetCloset() {
+    this.leaveRoll?.(); // nor inside the Runner's carpet any more
     this.leaveSeat();
     if (this.hideView) this.setClosetDoors(this.hideView.closet, 0);
     this.hideView = null;
@@ -96,11 +100,100 @@ export const closeUpMethods = {
     return true;
   },
 
-  /** Somebody else climbs in or out: the doors of the nearest wardrobe open and close. */
-  swingNearestCloset(point) {
-    const closets = this.activeRooms.flatMap((room) => room.interactables.filter((item) => item.closet));
-    const nearest = closets.reduce((best, item) => (item.worldPos.distanceTo(point) < (best?.worldPos.distanceTo(point) ?? 5) ? item : best), null);
-    if (nearest && nearest.closet !== this.hideView?.closet) nearest.closet.swing = SWING_SECONDS;
+  // ---------------------------------------------------------------- a teammate and a wardrobe
+  /** The wardrobe a teammate hides in: the one they name, or, from a page that names none, the nearest within reach. */
+  findWardrobe(avatar) {
+    const spot = avatar.closetAt ?? avatar.targetPos;
+    let found = null;
+    let near = avatar.closetAt ? 0.8 : 3.6;
+    for (const room of this.activeRooms) {
+      for (const { closet } of room.interactables) {
+        if (!closet?.left) continue; // the plain box that stands in for the model has no inside
+        const away = Math.hypot(closet.x - spot.x, closet.z - spot.z);
+        if (away < near) [found, near] = [closet, away];
+      }
+    }
+    return found;
+  },
+  /** A teammate starts to hide, or comes out again: their figure climbs in or out. `seen`: we saw them before. */
+  teammateCloset(avatar, seen) {
+    if (avatar.hiding) {
+      const closet = this.findWardrobe(avatar);
+      if (!closet) return; // updateTeammateCloset() looks again, the room may not be shown yet
+      const { x, z } = avatar.group.position;
+      avatar.wardrobe = { closet, phase: seen && avatar.group.visible ? 'in' : 'inside', time: 0, from: { x, z, yaw: avatar.group.rotation.y } };
+      if (avatar.wardrobe.phase === 'in') this.hearWardrobe(closet);
+    } else if (avatar.wardrobe) {
+      const { closet } = avatar.wardrobe;
+      // Carried off meanwhile (a teleport, a door that slammed): no climbing out then.
+      if (Math.hypot(avatar.targetPos.x - closet.x, avatar.targetPos.z - closet.z) > 3.6) this.leaveWardrobe(avatar);
+      else { Object.assign(avatar.wardrobe, { phase: 'out', time: 0 }); this.hearWardrobe(closet); }
+    }
+  },
+  /** A teammate's wardrobe doors, heard from where you stand; not the one you are in yourself. */
+  hearWardrobe(closet) {
+    if (this.usesWardrobe(closet)) return;
+    this.sound?.playClosetFar?.(Math.max(0, 1 - Math.hypot(closet.x - this.playerPos.x, closet.z - this.playerPos.z) / 14));
+  },
+  /** Whether your own view has a wardrobe: you hide in it, or somebody pulls it shut against you (entities/frights.js). */
+  usesWardrobe(closet) {
+    return closet === this.hideView?.closet || closet === this.takenView?.closet;
+  },
+  /** Shuts the doors behind a teammate who is gone from their wardrobe, without any movement. */
+  leaveWardrobe(avatar) {
+    const { wardrobe } = avatar;
+    if (!wardrobe) return;
+    avatar.wardrobe = null;
+    if (!this.usesWardrobe(wardrobe.closet)) this.setClosetDoors(wardrobe.closet, 0);
+  },
+  /**
+   * One frame of it: where their figure is and what it does, or null when it is not at a wardrobe. `trail` is where
+   * their words put them. `mine`: your own view has that wardrobe, so their figure is not shown round your eyes.
+   */
+  updateTeammateCloset(avatar, dt, trail) {
+    if (avatar.rolledAt) { this.leaveWardrobe(avatar); return null; } // hidden inside the Runner's carpet, in no wardrobe
+    if (avatar.hiding && !avatar.wardrobe) {
+      const closet = this.findWardrobe(avatar);
+      if (closet) avatar.wardrobe = { closet, phase: 'inside', time: 0 };
+    }
+    const { wardrobe } = avatar;
+    if (!wardrobe) return null;
+    if (avatar.hp <= 0) { this.leaveWardrobe(avatar); return null; }
+    const { closet, from } = wardrobe;
+    wardrobe.time += dt;
+    const step = wardrobeStep(wardrobe.phase, wardrobe.time);
+    const mine = this.usesWardrobe(closet);
+    if (!mine) this.setClosetDoors(closet, step.doors);
+    let x = closet.x + Math.sin(closet.rotY) * step.ahead;
+    let z = closet.z + Math.cos(closet.rotY) * step.ahead;
+    let yaw = closet.rotY; // their back to the wardrobe, as they go in and as they look out
+    let clip = { in: 'closet_in', inside: 'hide_shiver', out: 'closet_out' }[wardrobe.phase];
+    if (wardrobe.phase === 'in') {
+      if (from && wardrobe.time < 0.25) { // from where they stood, turning round, before the step back
+        const share = smooth(wardrobe.time / 0.25);
+        x = from.x + (x - from.x) * share;
+        z = from.z + (z - from.z) * share;
+        yaw = turnBetween(from.yaw, yaw, share);
+      }
+      if (step.done) Object.assign(wardrobe, { phase: 'inside', time: 0, from: null });
+    } else if (wardrobe.phase === 'out' && step.done) { // and on to where they are
+      const share = smooth(Math.min(1, (wardrobe.time - WARDROBE.out) / 0.3));
+      x += (trail.x - x) * share;
+      z += (trail.z - z) * share;
+      yaw = turnBetween(yaw, trail.yaw, share);
+      clip = 'idle';
+      if (share >= 1) this.leaveWardrobe(avatar);
+    }
+    return { x, y: step.up, z, yaw, clip, mine };
+  },
+  /** So that teammates see what you do: the clip travels as a gesture, after whatever the deed itself sends them. */
+  showMates(clip) {
+    const { multiplayer } = this;
+    if (!multiplayer?.broadcast) return;
+    const now = performance.now();
+    if (clip === 'pickup' && now - (this.searchShown ?? -Infinity) < 1400) return; // taking it out belongs to searching the drawer
+    if (clip === 'search') this.searchShown = now;
+    queueMicrotask(() => multiplayer.broadcast({ type: 'gesture', clip }));
   },
 
   // ---------------------------------------------------------------- drawers
@@ -159,7 +252,7 @@ export const closeUpMethods = {
     const place = drawer.slider?.getObjectByName(`${drawer.slider.name}_place`) ?? null;
     if (!place) return;
     const lay = (kind, x, z, turn) => {
-      const thing = copyPiece(kind);
+      const thing = kind === 'receipt' ? receiptSlip() : copyPiece(kind); // the receipt is drawn here, the rest is modelled
       if (!thing) return null;
       thing.position.set(x, 0, z);
       thing.rotation.y = turn;
@@ -182,6 +275,7 @@ export const closeUpMethods = {
     if (opening) this.fillDrawer(drawer);
     this.setDrawer(drawer, opening);
     this.reachFor(drawer.worldPos, 'pull');
+    if (opening) this.showMates('search');
     this.sound.playDrawerSlide(opening);
     if (opening && drawer.find?.kind === 'spider') {
       drawer.markLooted();
@@ -200,7 +294,7 @@ export const closeUpMethods = {
 
   /** Puts a find into the bag. Returns false, and leaves it where it is, when there is no room or use for it. */
   keepFind(find) {
-    const stack = (id, name) => this.addItem({ id, name, icon: '', charges: 1, maxCharges: id === 'crucifix' ? 1 : 3 });
+    const stack = (id, name) => this.addItem({ id, name, icon: '', charges: 1, maxCharges: { crucifix: 1, receipt: 2 }[id] ?? 3 });
     if (find.lost) { this.keepLost(find); return true; }
     switch (find.kind) {
       case 'roomkey':
@@ -214,6 +308,7 @@ export const closeUpMethods = {
         return true;
       case 'crucifix': return stack('crucifix', 'Do Not Disturb sign') && (this.showBanner('🔕 A DO NOT DISTURB sign! Hold it up [Q] when somebody reaches you.'), true);
       case 'vitamins': return stack('vitamins', 'Night coffee') && (this.showBanner('☕ A sip of night coffee. Press Q to drink it.', 2600), true);
+      case 'receipt': return stack('receipt', 'Paid receipt') && (this.showBanner(`🧾 ${AUDIT_WORDS.found}`, 4200), true);
       case 'lockpicks': return stack('lockpick', 'Pass key') && (this.showBanner('🗝️ A pass key. It opens one locked door, but the bells hear it.', 2600), true);
       case 'bandage':
         if (this.hp >= 100) return false;
@@ -275,6 +370,7 @@ export const closeUpMethods = {
     this.dropCarried();
     this.reach = { point: point.clone(), action, thing, time: 0 };
     this.viewmodel?.dip(); // the other hand gives way a little
+    if (action === 'take') this.showMates(point.y < 1.25 ? 'pickup' : 'use'); // high things are not stooped for
   },
 
   dropCarried() {
@@ -317,18 +413,12 @@ export const closeUpMethods = {
     if (p >= 1) this.dropCarried();
   },
 
-  /** Drawers slide and other people's wardrobes swing; called every frame. */
+  /** Drawers slide; called every frame. Teammates' wardrobes are moved with their figures (updateTeammateCloset). */
   updateCloseUps(dt) {
     this.movingDrawers?.forEach((drawer) => {
       if (slideDrawer(drawer, drawer.open ? DRAWER_SLIDE : 0, dt)) this.movingDrawers.delete(drawer);
       if (drawer.slider) drawer.slider.position.z = drawer.slide;
     });
-    this.activeRooms.forEach((room) => room.interactables.forEach(({ closet }) => {
-      if (!closet?.swing) return;
-      closet.swing = Math.max(0, closet.swing - dt);
-      const t = 1 - closet.swing / SWING_SECONDS;
-      this.setClosetDoors(closet, t < 0.4 ? smooth(t / 0.4) : 1 - smooth((t - 0.4) / 0.6));
-    }));
     this.updateReach(dt);
   },
 };

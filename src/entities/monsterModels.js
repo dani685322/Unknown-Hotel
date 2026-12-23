@@ -27,6 +27,11 @@ const FILES = {
   dupe: new URL('../assets/creatures/dupe.glb', import.meta.url).href,
   hide: new URL('../assets/creatures/hide.glb', import.meta.url).href,
   gloam: new URL('../assets/creatures/gloam.glb', import.meta.url).href,
+  // The four newcomers. They come to the hotel (and some to the Cellars), so they are loaded at the start like the rest of this list.
+  drizzle: new URL('../assets/creatures/drizzle.glb', import.meta.url).href,
+  wakeup: new URL('../assets/creatures/wakeup.glb', import.meta.url).href,
+  runner: new URL('../assets/creatures/runner.glb', import.meta.url).href,
+  auditor: new URL('../assets/creatures/auditor.glb', import.meta.url).href,
 };
 /** Who lives in the Cellars. Loaded together with their rooms. */
 const CELLAR_FILES = {
@@ -39,8 +44,8 @@ const STAIR_FILES = { livery: new URL('../assets/creatures/livery.glb', import.m
 const BY_FLOOR = { 1: FILES, 2: CELLAR_FILES, 3: STAIR_FILES };
 /** Metres covered by one cycle of each walking clip, so feet keep pace with the ground at any speed. */
 const STRIDE = { prowl: 4.6, charge: 4.0, run: 4.3, roll: 6.91, walk: 1.9, sneak: 1.9, crawl: 3.52, march: 5.2 };
-/** Where two residents share the name of a clip but not the length of their legs. */
-const OWN_STRIDE = { figure: { charge: 5.0 } };
+/** Where two residents share the name of a clip but not the length of their legs. The Night Auditor's charge is a lunge, not a gait. */
+const OWN_STRIDE = { figure: { charge: 5.0 }, runner: { creep: 1.728, chase: 3.456 }, auditor: { walk: 1.2, charge: 0 } };
 /** The last clip of a beaten monster, and how long it takes in seconds. The Figure gets up again afterwards. */
 export const SEND_OFF = {
   rush: { clip: 'banish', seconds: 1.0 }, ambush: { clip: 'banish', seconds: 1.0 }, eyes: { clip: 'banish', seconds: 1.1 },
@@ -49,6 +54,8 @@ export const SEND_OFF = {
   concierge: { clip: 'turn', seconds: 0.7 },
   clatter: { clip: 'banish', seconds: 1.0 }, stoker: { clip: 'banish', seconds: 2.4 },
   livery: { clip: 'banish', seconds: 1.4 },
+  drizzle: { clip: 'scatter', seconds: 1.0 },
+  runner: { clip: 'unroll', seconds: 1.2 }, auditor: { clip: 'banish', seconds: 1.0 },
 };
 /** Lamps that burn in another colour than the model was made with. */
 const RELIT = { concierge: { 'glow-blue': [0.3, 0.6, 0.16], 'glow-soft': [0.05, 0.11, 0.03] } };

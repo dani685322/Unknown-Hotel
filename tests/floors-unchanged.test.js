@@ -33,9 +33,10 @@ export function fingerprint(base, seeds = 25) {
 
 test('the hotel, the Cellars and the Back Stairs are exactly the buildings they were when they were published', () => {
   assert.deepEqual([0, 1, 2].map((floor) => fingerprint(floor * 2 ** 32)), [
-    '2026 halls ea6592693a946a8a5a94a389450c8d2526589b6b',
-    '2125 halls 1c745f2b156e6dea2fe3f5e40214da127511bf7b',
+    '2026 halls e8271f462e73b5110e4bec9e175b03d8f5651bf0',
+    '2125 halls 6d41a6af0d7f9785d821e984b2342da3e0883191',
     '825 halls 32fcc194f877a61be85c65ed113101ffce08a8bb',
   ]); // The hotel and the Cellars were recorded again on purpose: 1.2.0.0 gives the hotel 100 doors and the Cellars 100 doors under it (BUILD 1201, BUILDING 3). The Back Stairs of 36 doors are as they were.
   // The hotel once more, before 1.2.0.0 was published: Door 100 is the Power House with the fuse box (22 x 28) instead of the lobby with the switchboard (24 x 26). Nothing else changed.
+  // And again with the four newcomers (BUILD 1202): only who comes behind some doors changed, not one hall, so BUILDING stays 3 and saved runs go on. The Back Stairs keep theirs.
 });

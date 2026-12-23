@@ -1,5 +1,6 @@
 // The voices of the monsters, made with Web Audio while playing. A voice runs for as long as its monster is about and swells as it comes closer;
 // a scare is one short blow when it has got you. Added to the game's SoundEngine.
+import { auditorVoice, auditorVoiceOf } from './auditorSounds.js';
 
 const near = (distance, reach, floor = 0) => Math.max(floor, 1 - distance / reach);
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -17,7 +18,7 @@ export function heartOf(distance) {
  * Which voices are to be heard now, how loud (0 to 1) and how strained (0 calm, 1 furious).
  * Takes the game only to look at its monsters, so it can be tested with plain objects.
  */
-export function voicesOf({ playerPos: me, rushEntity: rush, seekEntity: seek, eyesEntity: eyes, gloamEntity: gloam, screechEntity: screech, liveryEntity: livery }) {
+export function voicesOf({ playerPos: me, rushEntity: rush, seekEntity: seek, eyesEntity: eyes, gloamEntity: gloam, screechEntity: screech, liveryEntity: livery, auditorEntity: auditor }) {
   const voices = [];
   if (rush) {
     const waiting = rush.delayTimer > 0;
@@ -33,6 +34,8 @@ export function voicesOf({ playerPos: me, rushEntity: rush, seekEntity: seek, ey
   if (gloam) voices.push({ kind: 'gloam', level: near(Math.abs((gloam.front ?? me.z) - me.z), 22, 0.12), strain: 0 });
   if (livery) voices.push({ kind: 'livery', level: 0.14 + near(Math.abs(livery.mesh.position.z - me.z), 45) ** 1.5 * 0.86, strain: near(Math.abs(livery.mesh.position.z - me.z), 14) });
   if (screech) voices.push({ kind: 'screech', level: 0.4, strain: 0.5 });
+  const counts = auditor?.state && auditorVoiceOf(auditor, me);
+  if (counts) voices.push(counts);
   return voices.filter(({ level }) => level > 0.01);
 }
 
@@ -193,6 +196,8 @@ const VOICES = {
     w.osc('sine', 41).connect(w.gain(0.35)).connect(out);
     return (strain, set) => { set(beat.frequency, 2.5 + strain * 0.8); set(shake.frequency, 5 + strain * 1.6); set(cloth.frequency, 760 + strain * 500); };
   },
+  // The Night Auditor's lamp humming, and its keys ticking, faster as it counts (audio/auditorSounds.js).
+  auditor: auditorVoice,
   // Seven keys that swing, although you do not move, and porcelain that knocks against them.
   screech(w, out) {
     const keys = w.gain(0.03);
@@ -207,7 +212,7 @@ const VOICES = {
   },
 };
 /** Balanced by measuring each one at full strength: Rush about -15 dB, the others 5 to 12 dB below. */
-const LOUDNESS = { clatter: 0.48, rush: 0.44, ambush: 1.4, seek: 0.62, tries: 1.1, eyes: 0.9, gloam: 0.3, screech: 0.7, livery: 0.9 };
+const LOUDNESS = { clatter: 0.48, rush: 0.44, ambush: 1.4, seek: 0.62, tries: 1.1, eyes: 0.9, gloam: 0.3, screech: 0.7, livery: 0.9, auditor: 2 };
 
 /** The blow when one of them has got you: a burst of noise, a chord that bends, and what makes it theirs. */
 const SCARES = {
@@ -223,6 +228,7 @@ const SCARES = {
   sitter: { noise: [3000, 1500], chord: [554, 587, 831, 880, 1175], bend: 1.04, type: 'sawtooth', length: 1.0 },
   concierge: { noise: [4200, 700], chord: [784, 831, 1568, 1661], bend: 0.7, type: 'triangle', length: 1.1, crash: true },
   livery: { noise: [1800, 140], chord: [98, 1397, 1720, 2093], bend: 0.8, type: 'triangle', length: 1.2, crash: true },
+  auditor: { noise: [2400, 400], chord: [208, 1397, 1865, 2794], bend: 0.85, type: 'triangle', length: 0.9, crash: true }, // a cash drawer full of coins, in your face
   other: { noise: [2000, 300], chord: [185, 280, 425, 620], bend: 1.4, type: 'sawtooth', length: 0.65 },
 };
 

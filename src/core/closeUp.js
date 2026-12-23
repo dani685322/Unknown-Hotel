@@ -49,7 +49,8 @@ export const DRAWERS = [
 export const DRAWER_SLIDE = 0.42;
 
 // The chance of each find in one drawer. Two dressers have eight drawers, so a room gives about two or three finds.
-const FINDS = [['spider', 0.03], ['crucifix', 0.009], ['lockpicks', 0.03], ['vitamins', 0.038], ['bandage', 0.05], ['battery', 0.06], ['coins_large', 0.05], ['coins_small', 0.18]];
+// The receipt stands last, so that only drawers that were empty can hold one: every older find stays exactly where it was.
+const FINDS = [['spider', 0.03], ['crucifix', 0.009], ['lockpicks', 0.03], ['vitamins', 0.038], ['bandage', 0.05], ['battery', 0.06], ['coins_large', 0.05], ['coins_small', 0.18], ['receipt', 0.01]];
 const JUNK = ['letter', 'letters', 'pencil', 'watch', 'comb', 'thread', 'photo', 'glove', 'matches'];
 
 function rollFind(rng) {
@@ -94,6 +95,7 @@ export function findLabel(find, seed = 0) {
     case 'bandage': return 'Bandage';
     case 'battery': return 'Lamp battery';
     case 'crucifix': return 'Do Not Disturb sign';
+    case 'receipt': return 'Paid receipt';
     default: return find?.name ?? ''; // a lost thing brings its own
   }
 }

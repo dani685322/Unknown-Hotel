@@ -310,6 +310,15 @@ export const conciergeMethods = {
     const facing = moves ? (farZ < 0 ? Math.PI : 0) : Math.atan2(you.x - mesh.position.x, you.z - mesh.position.z);
     const turn = facing - mesh.rotation.y;
     mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * share(dt, 8);
+    // While he waits, he now and then does something else than hover (the clip wait_2).
+    const clip = c.creature.current?.getClip().name;
+    c.still = moves || c.leaves !== null ? 0 : (c.still ?? 0) + dt;
+    if (moves && clip === 'wait_2') c.creature.play('glide', { fade: 0.2 });
+    else if (c.still > (c.waits ?? 4) && clip === 'glide') {
+      c.still = 0;
+      c.waits = 6 + Math.random() * 7;
+      c.creature.play('wait_2', { fade: 0.3, next: 'glide' });
+    }
     c.creature.update(dt);
     // A low note that swells when he glides past.
     c.hum -= dt;

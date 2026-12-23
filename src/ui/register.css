@@ -27,18 +27,18 @@
 .book-facts dt { color: rgba(51, 32, 15, 0.7); }
 .book-facts dd { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
 .book-number { position: absolute; right: 40px; bottom: 16px; font-size: 13px !important; color: rgba(51, 32, 15, 0.6); }
-.book-gallery { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 16px; }
+.book-gallery { display: grid; grid-template-columns: repeat(6, 1fr); gap: 9px; margin-top: 16px; } /* four rows for everybody, on a small screen as well */
 .book-gallery button { padding: 4px; border: 0; background: linear-gradient(145deg, #e9c878, #9b6c25 38%, #d9ad58 62%, #7a5219); box-shadow: 0 4px 9px rgba(50, 26, 8, 0.45); cursor: pointer; transition: transform 0.12s; }
 .book-gallery button:hover, .book-gallery button:focus-visible { transform: scale(1.07); }
 .book-gallery img { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
 .book .book-count { height: clamp(26px, 3.4vw, 38px); margin: 0 0 12px; text-align: right; color: rgba(51, 32, 15, 0.7); }
-.book-badges { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
-.book-badges li { display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 10px; opacity: 0.5; }
+.book-badges { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.book-badges li { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 10px; opacity: 0.5; }
 .book-badges li.is-earned { opacity: 1; }
-.book-badges i { width: 38px; height: 38px; display: grid; place-items: center; border: 2px dashed rgba(92, 58, 22, 0.55); border-radius: 50%; font: 800 18px/1 'Cinzel', Georgia, serif; color: rgba(92, 58, 22, 0.6); box-sizing: border-box; }
+.book-badges i { width: 34px; height: 34px; display: grid; place-items: center; border: 2px dashed rgba(92, 58, 22, 0.55); border-radius: 50%; font: 800 18px/1 'Cinzel', Georgia, serif; color: rgba(92, 58, 22, 0.6); box-sizing: border-box; }
 .book-badges .is-earned i { border: 0; color: #ffd9c4; background: radial-gradient(circle at 34% 28%, #d8503c, #9c1d14 58%, #641009); box-shadow: 0 2px 4px rgba(60, 10, 4, 0.55), inset 0 0 0 3px rgba(110, 16, 8, 0.65); text-shadow: 0 1px 1px rgba(60, 6, 2, 0.8); }
 .book-badges b { display: block; font-size: 15px; line-height: 1.2; }
-.book-badges span { font-size: 13px; line-height: 1.3; }
+.book-badges span { display: block; font-size: 13px; line-height: 1.3; }
 
 /* a seal drops into the corner when something is written into the book */
 .seal-toast { position: fixed; right: 20px; bottom: calc(24px + var(--row, 0) * 82px); z-index: 60; display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 13px; box-sizing: border-box; width: min(320px, calc(100vw - 40px)); padding: 11px 18px 12px 13px; background: linear-gradient(160deg, #efe1bd, #d9c597); color: #33200f; font-family: Georgia, serif; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); pointer-events: none; animation: seal-in 5.2s both; transition: bottom 0.3s; }
@@ -52,6 +52,8 @@
 .book-turn:hover, .book-shut:hover { border-color: #f0d493; color: #fff; }
 .book-shut { grid-column: 1 / -1; justify-self: center; min-height: 42px; padding: 6px 22px; border: 1px solid rgba(199, 154, 75, 0.4); background: rgba(12, 8, 6, 0.7); color: #eadfc8; font: 16px/1.2 Georgia, serif; cursor: pointer; }
 .book-window :focus-visible { outline: 2px solid #f0d493; outline-offset: 2px; }
+/* a low window (a 720p screen with the browser's own bars): the badges still fit on one spread */
+@media (max-height: 700px) and (min-width: 861px) { .book-window { padding-block: 8px; } .book-page { padding-block: 22px 32px; } .book-badges { gap: 3px; } }
 @media (max-width: 860px) {
   .book-window { grid-template: auto auto auto / 1fr 1fr; place-content: start center; }
   .book { grid-column: 1 / -1; grid-template-columns: 1fr; order: -1; }

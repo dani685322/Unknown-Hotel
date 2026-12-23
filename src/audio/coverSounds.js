@@ -10,6 +10,7 @@ function swell(ctx, out, at, { type = 'sine', from, to = from, level, length, de
   osc.frequency.setValueAtTime(from, at);
   osc.frequency.linearRampToValueAtTime(to, at + length);
   const gain = ctx.createGain();
+  gain.gain.value = 0.0001; // not 1 until the ramp begins
   gain.gain.setValueAtTime(0.0001, at);
   gain.gain.exponentialRampToValueAtTime(level * 0.35, at + length * 0.4);
   gain.gain.exponentialRampToValueAtTime(level, at + length * 0.94);

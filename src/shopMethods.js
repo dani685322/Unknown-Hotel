@@ -176,6 +176,12 @@ export const shopMethods = {
     }
     if (keeper) {
       keeper.update(dt);
+      // Now and then, with nothing to say, he finds something else to do (the clip idle_2).
+      shop.fidget = (shop.fidget ?? 5 + Math.random() * 6) - dt;
+      if (shop.fidget <= 0) {
+        shop.fidget = 12 + Math.random() * 14;
+        if (!shop.lines.length && !shop.silent && keeper.current?.getClip().name === 'idle') keeper.play('idle_2', { fade: 0.35, next: 'idle' });
+      }
       const at = keeper.mesh.getWorldPosition(place);
       const dx = this.playerPos.x - at.x;
       const dz = this.playerPos.z - at.z;

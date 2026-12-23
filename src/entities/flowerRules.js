@@ -56,12 +56,12 @@ function gapAt({ size, colliders }, x, z) {
   return fits(front - back) ? { x, z: (back + front) / 2, half: (front - back) / 2, rotY: Math.PI / 2 } : null;
 }
 
-/**
- * Where the flowers stand: [{ x, z, half, rotY }] in room coordinates, the same for everybody with the same `rng`.
- * The first one always stands on the shortest way, so that putting the light out is worth it. With all of them shut every corner
- * of the garden can still be reached, so nobody is ever locked in, or out.
- */
-export function flowerPlaces(plan, rng, count = FLOWER.count) {
+const surveys = new WeakMap(); // floor plan → what survey() found in it
+
+/** What has no luck in it: where one can walk, the places a flower fits and the way from door to door. Once per floor plan. */
+function survey(plan) {
+  const known = surveys.get(plan);
+  if (known) return known;
   const { width, length } = plan.size;
   const keepClear = [...plan.wardrobes, ...plan.dressers].map(frontOf);
   const whole = gridOf(plan);
@@ -76,12 +76,27 @@ export function flowerPlaces(plan, rng, count = FLOWER.count) {
     if (!isFree(gap.x + dx, gap.z + dz) || !isFree(gap.x - dx, gap.z - dz)) continue;
     if (!keepClear.some((spot) => Math.hypot(spot.x - gap.x, spot.z - gap.z) < FLOWER.clear)) gaps.push(gap);
   }
+  const way = [{ x: 0, z: -2 }, ...findPath(whole, { x: 0, z: -2 }, { x: 0, z: -length + 1.6 })];
+  const found = { before, gaps, way };
+  surveys.set(plan, found);
+  return found;
+}
+
+/** Does the slow part of flowerPlaces() ahead of time, in a quiet moment on the title screen. */
+export const prepareFlowers = (plan) => { survey(plan); };
+
+/**
+ * Where the flowers stand: [{ x, z, half, rotY }] in room coordinates, the same for everybody with the same `rng`.
+ * The first one always stands on the shortest way, so that putting the light out is worth it. With all of them shut every corner
+ * of the garden can still be reached, so nobody is ever locked in, or out.
+ */
+export function flowerPlaces(plan, rng, count = FLOWER.count) {
+  const { before, gaps, way } = survey(plan);
   const wayRound = (all) => {
     const grid = gridOf(plan, all.map(flowerBox));
     const after = reached(grid);
     return before.every((was, cell) => !was || !grid.open[cell] || after[cell]);
   };
-  const way = [{ x: 0, z: -2 }, ...findPath(whole, { x: 0, z: -2 }, { x: 0, z: -length + 1.6 })];
   const onTheWay = ({ x, z, half, rotY }) => rotY === 0 && way.slice(1).some((to, i) => {
     const from = way[i];
     if ((from.z - z) * (to.z - z) > 0 || from.z === to.z) return false;
@@ -94,7 +109,7 @@ export function flowerPlaces(plan, rng, count = FLOWER.count) {
     if (places.length >= count) break;
     if (places.every((one) => Math.hypot(one.x - gap.x, one.z - gap.z) >= FLOWER.apart) && wayRound([...places, gap])) places.push(gap);
   }
-  return places;
+  return places.map((place) => ({ ...place })); // the survey keeps its own
 }
 
 /** `shut` is 0 (open) to 1 (closed), `dark` the seconds since it last felt a light. */

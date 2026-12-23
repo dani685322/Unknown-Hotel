@@ -28,7 +28,7 @@ const letGo = (creature) => { creature.current?.fadeOut(0.35); creature.current 
 
 export const smallOneMethods = {
   /** Something you have to get away from is about. The small ones keep still meanwhile: nobody can do both. */
-  bigOneAbout() { return Boolean(this.rushEntity || this.gloamEntity); },
+  bigOneAbout() { return Boolean(this.rushEntity || this.gloamEntity || this.rolled) || ['wakeup', 'runner', 'drizzle', 'auditor'].some((kind) => this.newcomerAbout?.(kind)); },
 
   // ---------------------------------------------------------------- Thimble
   /** He was asleep in this drawer. He takes his gold and hops out. */

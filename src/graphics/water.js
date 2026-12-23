@@ -13,12 +13,18 @@ function rippleTexture() {
   const pen = canvas.getContext('2d');
   const picture = pen.createImageData(size, size);
   const turns = [[1, 2, 0.4], [3, 1, 1.9], [-2, 3, 0.8], [5, -2, 2.6], [-4, -5, 1.2], [7, 3, 0.1]]; // whole waves across the picture, down it, and where they start
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    let height = 0;
-    turns.forEach(([across, down, start], i) => { height += Math.sin(((x * across + y * down) / size) * Math.PI * 2 + start + Math.sin((y / size) * Math.PI * 2 + i) * 0.6) / (1 + i * 0.45); });
-    const at = (y * size + x) * 4;
-    picture.data[at] = picture.data[at + 1] = picture.data[at + 2] = 128 + height * 32;
-    picture.data[at + 3] = 255;
+  for (let y = 0; y < size; y++) {
+    const bend = turns.map((_, i) => Math.sin((y / size) * Math.PI * 2 + i) * 0.6); // the same all along a row, so worked out once
+    for (let x = 0; x < size; x++) {
+      let height = 0;
+      for (let i = 0; i < turns.length; i++) {
+        const [across, down, start] = turns[i];
+        height += Math.sin(((x * across + y * down) / size) * Math.PI * 2 + start + bend[i]) / (1 + i * 0.45);
+      }
+      const at = (y * size + x) * 4;
+      picture.data[at] = picture.data[at + 1] = picture.data[at + 2] = 128 + height * 32;
+      picture.data[at + 3] = 255;
+    }
   }
   pen.putImageData(picture, 0, 0);
   ripples = new THREE.CanvasTexture(canvas);
@@ -39,3 +45,6 @@ export function createWater({ x, z, width, length, y = 0.02, color = '#0c1a1c', 
   surface.userData.tick = (time) => { bump.offset.set((Math.sin(time * 0.05) * 0.4 + time * 0.012) % 1, (time * 0.018) % 1); };
   return surface;
 }
+
+/** A drop of it for the warm-up on the title screen: its shader, and the picture of the ripples, are then ready before the first bath. */
+export const waterSample = () => createWater({ x: 0, z: 0, width: 1, length: 1 });

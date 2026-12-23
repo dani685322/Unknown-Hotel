@@ -37,7 +37,7 @@ const sight = { z: 0, cover: null };
 const look = { players: NOBODY, walls: NOBODY };
 
 /** How high the ceiling hangs, measured once in every room: many rooms have beams, vaults or pipes under it. */
-function ceilingOf(room, camera) {
+export function ceilingOf(room, camera) {
   if (room.ceilingAt) return room.ceilingAt;
   const plain = room.height ?? 4.8;
   room.ceilingAt = plain;
@@ -653,6 +653,12 @@ export const coverMethods = {
     this.finishMirrors(dt);
     this.updateTraces(dt);
     this.swingLamps(dt, elapsed);
+    // The newcomers go on for whoever is down as well, so they are called from here.
+    this.updateDrizzle?.(dt);
+    this.updateWakeup?.(dt);
+    this.updateAuditor?.(dt);
+    this.updateRunner?.(dt);
+    this.updateWet?.(dt);
   },
   /** Nobody is about any more: for a new run, a teleport and the Night Lamp. */
   clearCover() {
@@ -670,9 +676,13 @@ export const coverMethods = {
   tellCover(what, room, more) { if (this.multiplayer.mode && this.multiplayer.mode !== 'solo') this.tellPuzzle(what, { room: room.roomNum, ...more }); },
   /** What another game has told about them. Returns whether the message was meant for here. */
   hearCover(msg, from) {
-    if (!['mirrors', 'beams', 'train'].includes(msg?.what)) return false;
+    if (!['mirrors', 'beams', 'train', 'drizzle', 'wakeup', 'audit', 'runner'].includes(msg?.what)) return false;
     const { party, mode } = this.multiplayer;
     const fromLeader = party ? from === party.leader : mode === 'client';
+    if (msg.what === 'drizzle') { this.hearDrizzle?.(msg, fromLeader); return true; } // anybody's light counts
+    if (msg.what === 'wakeup') { this.hearWakeup?.(msg, fromLeader); return true; } // and anybody's stop, even a hall behind
+    if (msg.what === 'audit') { this.hearAudit?.(msg, fromLeader, from); return true; } // anybody may close an account
+    if (msg.what === 'runner') { this.hearRunner?.(msg, fromLeader, from); return true; } // and a friend may unroll the carpet
     if (msg.what === 'mirrors') {
       const g = this.rushEntity;
       if (g?.mirrors && g.room.roomNum === msg.room) mergeMirrors(g.state, msg.state, fromLeader && msg.turns !== true); // whoever has only turned a mirror does not set the clock
@@ -699,11 +709,15 @@ export const coverMethods = {
       called: called ? { kind: called.kind, time: called.state.time, room: called.room.roomNum, ...(called.mirrors ? { mirrors: mirrorState(called.state) } : {}) } : null,
       beams: eyes?.state ? eyes.state.age : null,
       train: this.currentRoomData?.timetable ? this.currentRoomData.timetable.state.time : null,
+      drizzle: this.drizzleNews?.() ?? null,
+      wakeup: this.wakeupNews?.() ?? null,
+      auditor: this.auditorNews?.() ?? null,
+      runner: this.runnerNews?.() ?? null,
     };
   },
   /** Somebody walks into a room where the leader is already: their own game has called the same visitor, and now asks how far it has got. */
   askAfterCover() {
-    if (!this.multiplayer.party || !(this.rushEntity || this.eyesEntity)) return;
+    if (!this.multiplayer.party || !(this.rushEntity || this.eyesEntity || this.drizzleEntity || this.wakeupEntity || this.auditorEntity)) return;
     this.coverAsked = performance.now() + ASKED;
     this.tellPuzzle('ask');
   },
@@ -721,6 +735,13 @@ export const coverMethods = {
       if (!this.eyesEntity) this.spawnEyes(room, true);
       if (this.eyesEntity?.state) this.eyesEntity.state.age = age;
     } else if (asked && this.eyesEntity) { this.disposeEntityMesh(this.eyesEntity.mesh); this.eyesEntity = null; } // it has gone before you came
+    if (cover.drizzle) this.restoreDrizzle?.(cover.drizzle, room);
+    else if (asked && this.drizzleEntity) this.clearDrizzle();
+    if (cover.wakeup) this.restoreWakeup?.(cover.wakeup, room);
+    else if (asked && this.wakeupEntity?.room === room) this.clearWakeup();
+    if (cover.auditor) this.restoreAuditor?.(cover.auditor, from);
+    else if (asked && this.auditorEntity?.room === room) this.clearAuditor();
+    if (cover.runner) this.restoreRunner?.(cover.runner, room);
     if (from === null) return; // whoever was called has moved on meanwhile
     const { called } = cover;
     if (called === null && asked && this.rushEntity && !this.rushEntity.timetable) {

@@ -3,9 +3,10 @@
 // Contact shadows: every preset but 'lowest'. Corners and lamp light: 'medium' and 'high' only.
 import * as THREE from 'three';
 import { setWoodGrain } from './woodGrain.js';
+import { cornerShade, isFloor } from './floorMap.js';
 
 /** How far the shadow under a creature reaches, in metres. Those that fly or hang have none. */
-const FEET = { explorer: 0.55, porter: 0.8, concierge: 0.7, keeper: 0.65, figure: 0.85, seek: 0.85, stoker: 0.95, clatter: 0.8, sitter: 0.55, watcher: 0.55, creeper: 0.5 };
+const FEET = { explorer: 0.55, porter: 0.8, concierge: 0.7, keeper: 0.65, figure: 0.85, seek: 0.85, stoker: 0.95, clatter: 0.8, sitter: 0.55, watcher: 0.55, creeper: 0.5, auditor: 0.55, wakeup: 0.3 };
 export const footRadius = (name) => FEET[name] ?? 0;
 
 /** Above the carpet, the runner and the boards beside it. */
@@ -84,18 +85,72 @@ function sheetMaterial(fragmentShader, more) {
   return material;
 }
 
+// The big rooms from Blender have walls, pillars and counters of their own: the floor darkens softly towards all of them.
+const REACH = 0.7; // metres
+const NEAR_VERTEX = `
+attribute float aNear;
+varying float vNear;
+#include <fog_pars_vertex>
+void main() {
+  vNear = aNear;
+  vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const NEAR = `
+uniform float uEncode;
+varying float vNear;
+#include <fog_pars_fragment>
+void main() {
+  float faded = 1.0 - clamp( vNear / ${REACH.toFixed(2)}, 0.0, 1.0 );
+  float dark = 0.6 * faded * sqrt( faded );
+  #if defined( USE_FOG ) && defined( FOG_EXP2 )
+    dark *= exp( - fogDensity * fogDensity * fogDepth * fogDepth );
+  #endif
+  gl_FragColor = vec4( 0.0, 0.0, 0.0, 1.0 - pow( 1.0 - dark, uEncode ) );
+}`;
+
 const contact = sheetMaterial(SHADOW);
 const walking = sheetMaterial(SHADOW); // for the instanced copies: three.js r128 would swap programs all the time if they shared one
 const corner = sheetMaterial(SHADOW);
+// No push by the slope here (polygonOffsetFactor): seen flat from far off it would reach metres and shine through walls.
+const occlusion = sheetMaterial(NEAR, { vertexShader: NEAR_VERTEX, side: THREE.FrontSide, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
 const wash = sheetMaterial(WASH, { blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
 
 /** Called whenever the graphics settings change. */
 export function setDetail({ plain, shadows, bloom, grain }) {
   const rich = !plain && Boolean(shadows || bloom || grain);
   contact.visible = walking.visible = !plain;
-  corner.visible = wash.visible = rich;
-  for (const material of [contact, walking, corner, wash]) material.uniforms.uEncode.value = bloom || grain ? 1 : 1 / 2.2;
+  corner.visible = wash.visible = occlusion.visible = rich;
+  for (const material of [contact, walking, corner, occlusion, wash]) material.uniforms.uEncode.value = bloom || grain ? 1 : 1 / 2.2;
   setWoodGrain(rich);
+}
+
+const shaded = new WeakMap(); // floor map → the sheet of its corner shade, one for every room built from that plan
+/** A new mesh of the corner shade of a big room, or null when nothing stands on its floor. */
+function cornerMesh(map) {
+  const geometry = prepareCornerShade(map);
+  if (!geometry) return null;
+  const mesh = new THREE.Mesh(geometry, occlusion);
+  mesh.renderOrder = -3; // under the furniture's shadows
+  return mesh;
+}
+
+/** The sheet itself, made once per floor map; also ahead of time, in a quiet moment on the title screen. */
+export function prepareCornerShade(map) {
+  if (!shaded.has(map)) {
+    const { position, near, index } = cornerShade(map, REACH, FLOOR_LIFT + 0.002);
+    let geometry = null;
+    if (index.length) {
+      geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+      geometry.setAttribute('aNear', new THREE.Float32BufferAttribute(near, 1));
+      geometry.setIndex(index);
+      geometry.userData.shared = true;
+    }
+    shaded.set(map, geometry);
+  }
+  return shaded.get(map);
 }
 
 /** Gathers flat four-cornered sheets into one geometry. */
@@ -121,8 +176,33 @@ class Sheets {
   }
 }
 
+/** Metres: how finely a shadow is cut where water or a drop lies beside it. */
+const CUT = 0.12;
+/** The part of one shadow that lies over floor, in strips. `place` turns the shadow's own measure into the room's. */
+function overFloor(sheets, map, ex, ez, place, shape) {
+  const across = Math.ceil((2 * ex) / CUT);
+  const along = Math.ceil((2 * ez) / CUT);
+  const lx = (i) => -ex + (2 * ex * i) / across;
+  const lz = (j) => -ez + (2 * ez * j) / along;
+  // A little square counts only when its middle and all its corners (drawn in a bit) stand on floor: no shadow on water.
+  const floored = (i, j) => [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].every(([a, b]) => {
+    const [x, , z] = place(lx(i + a), lz(j + b));
+    return isFloor(map, x, z);
+  });
+  for (let j = 0; j < along; j++) {
+    let from = -1;
+    for (let i = 0; i <= across; i++) {
+      if (i < across && floored(i, j)) { if (from < 0) from = i; continue; }
+      if (from < 0) continue;
+      const locals = [[lx(from), lz(j)], [lx(i), lz(j)], [lx(i), lz(j + 1)], [lx(from), lz(j + 1)]];
+      sheets.add(locals.map(([a, b]) => place(a, b)), locals, shape);
+      from = -1;
+    }
+  }
+}
+
 /** The dark under one piece of furniture. `box` is its foot in its own measure; the rest says where it stands. */
-function footprint(sheets, box, { x, z, rotY = 0, sx = 1, sz = 1 }, longest) {
+function footprint(sheets, box, { x, z, rotY = 0, sx = 1, sz = 1 }, longest, ground) {
   const wide = ((box.max.x - box.min.x) * sx) / 2;
   const deep = ((box.max.z - box.min.z) * sz) / 2;
   // Panels and doors are too thin to need one, and whole walls of shelves or arches are no single thing.
@@ -139,9 +219,11 @@ function footprint(sheets, box, { x, z, rotY = 0, sx = 1, sz = 1 }, longest) {
   const soft = Math.min(0.62, 0.3 + Math.min(wide, deep) * 0.45);
   const ex = wide + soft;
   const ez = deep + soft;
+  const place = (lx, lz) => [x + (cx + lx) * cos + (cz + lz) * sin, FLOOR_LIFT, z - (cx + lx) * sin + (cz + lz) * cos];
+  const shape = [wide, deep, soft, 0.78];
+  if (ground) { overFloor(sheets, ground, ex, ez, place, shape); return; }
   const locals = [[-ex, -ez], [ex, -ez], [ex, ez], [-ex, ez]];
-  const corners = locals.map(([lx, lz]) => [x + (cx + lx) * cos + (cz + lz) * sin, FLOOR_LIFT, z - (cx + lx) * sin + (cz + lz) * cos]);
-  sheets.add(corners, locals, [wide, deep, soft, 0.78]);
+  sheets.add(locals.map(([lx, lz]) => place(lx, lz)), locals, shape);
 }
 
 const solid = (part) => part.isMesh && !part.userData.isGlow && !part.material.transparent && part.geometry.type !== 'PlaneGeometry';
@@ -218,16 +300,18 @@ function lampLight(sheets, { x, y, z, rotY }) {
 
 /**
  * Gives a room that has just been built its shadows and lamp light. `walls`: a plain box of a room, whose corners can be
- * darkened. `floor`: false where water or a drop lies under your feet. `lamps`: the wall lamps of the floor plan.
+ * darkened. `floor`: false where nothing can lie on the floor, as in a flooded hall. `lamps`: the wall lamps of the floor plan.
+ * For the big rooms from Blender (floorMap.js): `map` gets the floor darkened towards what stands on it, and where `drop` says
+ * that water or a drop lies under your feet somewhere, the shadows are cut to the floor there is.
  */
-export function shadeRoom(group, { width, length, height, walls = true, floor = true, ceiling = true, lamps = [] }) {
+export function shadeRoom(group, { width, length, height, walls = true, floor = true, ceiling = true, lamps = [], map = null, drop = false }) {
   const feet = new Sheets();
   const edges = new Sheets();
   const light = new Sheets();
-  if (floor) eachFoot(group, (box, spot) => footprint(feet, box, spot, walls ? 4.5 : 8));
+  if (floor) eachFoot(group, (box, spot) => footprint(feet, box, spot, walls ? 4.5 : 8, drop ? map : null));
   if (walls) cornersOf(edges, { width, length, height, floor, ceiling });
   lamps.forEach((lamp) => lampLight(light, lamp));
-  const meshes = [feet.mesh(contact), edges.mesh(corner), light.mesh(wash)];
+  const meshes = [feet.mesh(contact), edges.mesh(corner), light.mesh(wash), map && cornerMesh(map)];
   if (meshes[2]) meshes[2].userData.lampWash = true; // goes out with the lamps, see entities/lamps.js
   for (const mesh of meshes) if (mesh) group.add(mesh);
 }
@@ -280,5 +364,7 @@ export function shadeSamples() {
   sheets.add(flat.map(([x, z]) => [x, 0, z]), flat, [0.1, 0.1, 0.2, 0.2]);
   const { geometry } = sheets.mesh(contact);
   const copies = walkerSheet(1);
-  return [contact, corner, wash].map((material) => new THREE.Mesh(geometry, material)).concat(copies);
+  const near = geometry.clone();
+  near.setAttribute('aNear', new THREE.Float32BufferAttribute([0, 0, 0, 0], 1));
+  return [contact, corner, wash].map((material) => new THREE.Mesh(geometry, material)).concat(new THREE.Mesh(near, occlusion), copies);
 }

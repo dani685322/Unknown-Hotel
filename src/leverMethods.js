@@ -43,7 +43,7 @@ export const leverMethods = {
   seatFuse({ fuse, bulb }, heard = true) {
     if (fuse) { fuse.visible = true; fuse.position.z = 0; }
     if (bulb) { bulb.material = bulb.material.clone(); bulb.material.userData = {}; bulb.material.color.setHex(0x9fffb0); bulb.material.emissive.setHex(0x58ff7a); bulb.material.emissiveIntensity = 2.2; }
-    if (heard) this.sound.playLockClick(1.4);
+    if (heard) this.sound.playFuse?.();
   },
   /** The box stands open with everything in it, as for somebody who comes when it has all been done. */
   showBoard() {

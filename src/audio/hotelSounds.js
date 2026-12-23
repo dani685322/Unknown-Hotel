@@ -1,7 +1,15 @@
 // Footsteps, doors, drawers and music, all made with Web Audio while playing: there are no sound files to load.
 // Added to the game's SoundEngine. Everything takes a context, so tests can render it without speakers.
-import { SPECIAL_ROOMS } from '../world/specialRooms.js';
+import { SCENE_AIR, SPECIAL_ROOMS } from '../world/specialRooms.js';
+import { DEPTHS } from '../world/wings.js';
 import { chaseThemeMaking } from './chaseTheme.js';
+import { tickTock } from './clockwork.js';
+import { preparing } from './foley.js';
+import { footstep, gravelStep } from './footsteps.js';
+import { coinsDrop, lampWakes, lighterUsed, pickedUp, rustled, torchSwitched } from './handling.js';
+import { brassClick, catchDrops, fuseHome, ironDoor, ironGate, knifeThrow, latticeSlides, shutterRolls } from './metalwork.js';
+import { thunder } from './weatherSounds.js';
+import { chairMoving, doorOpening, doorSlamming, drawerMoving, lockedHandle, pictureSwings, wardrobeUse } from './woodwork.js';
 
 const noiseBuffers = new WeakMap();
 /** Two seconds of white noise, made once per audio context. */
@@ -26,6 +34,7 @@ export function puff(ctx, out, at, { type = 'lowpass', from, to = from, q = 0.8,
   filter.frequency.setValueAtTime(from, at);
   filter.frequency.exponentialRampToValueAtTime(Math.max(30, to), at + length);
   const gain = ctx.createGain();
+  gain.gain.value = 0.0001; // before its time a gain is at 1: one sample of noise could slip through as a loud click
   gain.gain.setValueAtTime(0.0001, at);
   gain.gain.exponentialRampToValueAtTime(level, at + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
@@ -42,6 +51,7 @@ export function tone(ctx, out, at, { type = 'sine', from, to = from, level, atta
   osc.frequency.setValueAtTime(from, at);
   if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, at + length);
   const gain = ctx.createGain();
+  gain.gain.value = 0.0001;
   gain.gain.setValueAtTime(0.0001, at);
   gain.gain.exponentialRampToValueAtTime(level, at + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
@@ -50,22 +60,19 @@ export function tone(ctx, out, at, { type = 'sine', from, to = from, level, atta
   osc.stop(at + length + 0.02);
 }
 
-/** Thunder that rolls for four seconds. */
-export function thunder(ctx, out, at, level) {
-  puff(ctx, out, at, { from: 300, to: 60, level: 2 * level, attack: 0.25, length: 3.4 });
-  puff(ctx, out, at + 0.6, { from: 170, to: 45, level: 1.7 * level, attack: 0.5, length: 3.8 });
-}
+export { thunder }; // thunder close and far off: weatherSounds.js
 
 /** What the floor of each kind of room is made of. */
-export const floorOf = (roomType) => ({ courtyard: 'stone', finale: 'metal', library: 'carpet', seek: 'wood' }[roomType] ?? SPECIAL_ROOMS[roomType]?.floor ?? 'carpet');
+export const floorOf = (roomType) => ({ courtyard: 'stone', finale: 'metal', library: 'carpet', seek: 'wood', bath: 'tile', backhall: 'tile' }[roomType] ?? SPECIAL_ROOMS[roomType]?.floor ?? 'carpet');
 
-const STEPS = {
-  carpet: (ctx, out, at, soft) => { puff(ctx, out, at, { from: 420, to: 160, level: 0.2 * soft, length: 0.11 }); tone(ctx, out, at, { from: 86, to: 42, level: 0.14 * soft, length: 0.09 }); },
-  wood: (ctx, out, at, soft) => { tone(ctx, out, at, { type: 'triangle', from: 168, to: 70, level: 0.2 * soft, length: 0.08 }); puff(ctx, out, at, { type: 'bandpass', from: 900, to: 380, q: 1.6, level: 0.12 * soft, length: 0.07 }); },
-  stone: (ctx, out, at, soft) => { puff(ctx, out, at, { type: 'bandpass', from: 1900, to: 700, q: 0.9, level: 0.2 * soft, length: 0.06 }); tone(ctx, out, at, { from: 110, to: 55, level: 0.1 * soft, length: 0.06 }); puff(ctx, out, at + 0.02, { type: 'highpass', from: 3200, level: 0.035 * soft, attack: 0.02, length: 0.14 }); },
-  water: (ctx, out, at, soft) => { puff(ctx, out, at, { type: 'bandpass', from: 700, to: 1900, q: 0.8, level: 0.2 * soft, attack: 0.012, length: 0.17 }); puff(ctx, out, at + 0.07, { type: 'highpass', from: 2600, level: 0.06 * soft, attack: 0.02, length: 0.2 }); tone(ctx, out, at + 0.03, { from: 260, to: 520, level: 0.05 * soft, attack: 0.01, length: 0.1 }); },
-  metal: (ctx, out, at, soft) => { tone(ctx, out, at, { type: 'triangle', from: 240, to: 196, level: 0.11 * soft, length: 0.2 }); tone(ctx, out, at, { from: 623, to: 610, level: 0.03 * soft, length: 0.26 }); puff(ctx, out, at, { type: 'bandpass', from: 1500, to: 800, level: 0.12 * soft, length: 0.05 }); },
-};
+/** What is under your feet where you stand: a tiled room, the room's scene, its depth, a floor of its own, or the kind of room. */
+export function floorUnder({ setting, depth, flooded, floorKind, roomType }) {
+  if (roomType === 'bath' || roomType === 'backhall') return 'tile';
+  if (SCENE_AIR[setting]?.floor) return SCENE_AIR[setting].floor;
+  if (depth) return SPECIAL_ROOMS[roomType]?.floor ?? (flooded ? 'water' : DEPTHS[depth]?.ground === 'gravel' ? 'gravel' : 'stone');
+  if (floorKind && floorKind !== 'carpet') return floorKind === 'stone' ? 'tile' : floorKind; // the halls behind the scenes are tiled
+  return floorOf(roomType);
+}
 
 // ---------------------------------------------------------------- music
 // Slow chords in the background, as steps of a scale above a low note. Each mood drifts between its chords without a beat.
@@ -90,6 +97,7 @@ function pad(ctx, out, at, mood, steps) {
   filter.frequency.linearRampToValueAtTime(mood.cutoff, at + mood.bar * 0.5);
   filter.frequency.linearRampToValueAtTime(mood.cutoff * 0.6, at + mood.bar * 1.3);
   const swell = ctx.createGain();
+  swell.gain.value = 0.0001;
   swell.gain.setValueAtTime(0.0001, at);
   swell.gain.linearRampToValueAtTime(mood.level, at + mood.bar * 0.45);
   swell.gain.linearRampToValueAtTime(0.0001, at + mood.bar * 1.3);
@@ -139,73 +147,88 @@ function chaseBar(ctx, out, at, bar) {
 export const hotelSounds = {
   now() { return this.ctx.currentTime; },
 
-  playFootstep(crouching = false, floor = this.floor ?? 'carpet') {
-    if (this.ctx) (STEPS[floor] ?? STEPS.carpet)(this.ctx, this.masterGain, this.now(), crouching ? 0.32 : 0.85 + Math.random() * 0.25);
+  /** Your own step on the floor you stand on (footsteps.js), walking, running or sneaking; one foot after the other. */
+  playFootstep(crouching = false, floor = this.floor ?? 'carpet', sprinting = false) {
+    if (!this.ctx) return;
+    this.foot = (this.foot ?? 0) + 1;
+    footstep(this.ctx, this.masterGain, this.now(), floor, crouching ? 'crouch' : sprinting ? 'sprint' : 'walk', this.foot);
   },
 
   /** A step on gravel. */
   playGravel() {
-    if (!this.ctx) return;
-    const at = this.now();
-    for (let i = 0; i < 6; i++) puff(this.ctx, this.masterGain, at + Math.random() * 0.13, { type: 'bandpass', from: 2400 + Math.random() * 2600, q: 1.4, level: 0.05 + Math.random() * 0.06, attack: 0.003, length: 0.03 + Math.random() * 0.04 });
-    puff(this.ctx, this.masterGain, at, { from: 380, to: 140, level: 0.1, length: 0.1 });
+    if (this.ctx) gravelStep(this.ctx, this.masterGain, this.now());
   },
 
-  /** A heavy hotel door: the latch, a creak, and air. */
+  /** A heavy hotel door: the latch, the hinges, the air it moves, and the knock against its stop. */
   playDoorOpen() {
     if (!this.ctx) return;
-    const { ctx, masterGain: out } = this;
     const at = this.now();
-    tone(ctx, out, at, { type: 'square', from: 310, to: 170, level: 0.12, length: 0.04 });
-    puff(ctx, out, at, { type: 'bandpass', from: 2300, to: 1200, q: 2, level: 0.3, length: 0.05 });
-    const creak = 300 + Math.random() * 90;
-    for (let i = 0; i < 9; i++) tone(ctx, out, at + 0.07 + i * (0.026 + i * 0.0032), { type: 'sawtooth', from: creak + i * 13, to: creak * 0.8, level: 0.07 * (1 - i / 11), length: 0.03 });
-    puff(ctx, out, at + 0.05, { from: 700, to: 170, level: 0.34, attack: 0.08, length: 0.5 });
+    doorOpening(this.ctx, this.masterGain, at);
+    puff(this.ctx, this.masterGain, at + 0.05, { from: 560, to: 170, level: 0.13, attack: 0.1, length: 0.42 });
   },
 
   playDrawerSlide(open = true) {
-    if (!this.ctx) return;
-    const { ctx, masterGain: out } = this;
-    const at = this.now();
-    puff(ctx, out, at, { type: 'bandpass', from: open ? 520 : 900, to: open ? 950 : 480, q: 1.1, level: 0.24, attack: 0.03, length: 0.2 });
-    tone(ctx, out, at + 0.17, { type: 'triangle', from: open ? 150 : 118, to: 62, level: 0.24, length: 0.09 });
-    [0, 0.045].forEach((later) => tone(ctx, out, at + 0.17 + later, { from: 1900 + later * 9000, level: 0.018, length: 0.06 })); // brass handles
+    if (this.ctx) drawerMoving(this.ctx, this.masterGain, this.now(), open);
   },
 
-  /** In or out of a wardrobe: hinges, hanging coats, and the doors falling to. */
+  /** In or out of a wardrobe: hinges, hanging coats, and the doors falling to, in time with the picture. */
   playCloset(entering = true) {
-    if (!this.ctx) return;
-    const { ctx, masterGain: out } = this;
-    const at = this.now();
-    for (let i = 0; i < 7; i++) tone(ctx, out, at + i * 0.031, { type: 'sawtooth', from: 420 + i * 22, to: 330, level: 0.026, length: 0.03 });
-    puff(ctx, out, at + 0.16, { type: 'bandpass', from: 1500, to: 600, level: 0.13, attack: 0.09, length: 0.34 });
-    const shut = at + (entering ? 0.8 : 0.5);
-    tone(ctx, out, shut, { type: 'triangle', from: 135, to: 52, level: 0.3, length: 0.14 });
-    puff(ctx, out, shut, { from: 900, to: 200, level: 0.16, length: 0.1 });
+    if (this.ctx) wardrobeUse(this.ctx, this.masterGain, this.now(), entering);
+  },
+  /** A teammate climbs in or out near you. `level` 1 right beside you, less farther off. */
+  playClosetFar(level = 1) {
+    if (this.ctx && level > 0.02) wardrobeUse(this.ctx, this.masterGain, this.now(), true, { level: 0.6 * Math.min(1, level), cutoff: 1500 });
+  },
+
+  /** A dining chair: down with a scrape and a creak, or up again. */
+  playChair(down = true) {
+    if (this.ctx) chairMoving(this.ctx, this.masterGain, this.now(), down);
+  },
+
+  /** A locked door and no key: the handle rattles. */
+  playLocked() {
+    if (this.ctx) lockedHandle(this.ctx, this.masterGain, this.now());
   },
 
   playCoins(count = 4) {
-    if (!this.ctx) return;
-    const at = this.now();
-    for (let i = 0; i < Math.min(8, count); i++) {
-      const pitch = 2100 + Math.random() * 1500;
-      [1, 1.51, 2.36].forEach((part, n) => tone(this.ctx, this.masterGain, at + 0.05 + i * 0.062, { from: pitch * part, level: 0.085 / (n + 1), length: 0.16 }));
-    }
+    if (this.ctx) coinsDrop(this.ctx, this.masterGain, this.now(), count);
+  },
+
+  /** You have found something: a soft grab and three warm notes. */
+  playPickupChime() {
+    if (this.ctx) pickedUp(this.ctx, this.masterGain, this.now());
   },
 
   /** Paper, cloth and leather: taking a letter, a bandage, a book. */
   playRustle(volume = 1) {
-    if (!this.ctx || volume <= 0.02) return;
-    const at = this.now();
-    [0, 0.07, 0.12].forEach((later) => puff(this.ctx, this.masterGain, at + later, { type: 'highpass', from: 2400, to: 3600, level: 0.1 * volume, attack: 0.02, length: 0.09 }));
+    if (this.ctx && volume > 0.02) rustled(this.ctx, this.masterGain, this.now(), volume);
+  },
+
+  /** A brass lighter or the torch in your hand, switched on or off. */
+  playHeldLight(id, on) {
+    if (id === 'flashlight') this.playTorch(on);
+    else this.playLighter(on);
+  },
+  playLighter(on = true) {
+    if (this.ctx) lighterUsed(this.ctx, this.masterGain, this.now(), on);
+  },
+  playTorch(on = true) {
+    if (this.ctx) torchSwitched(this.ctx, this.masterGain, this.now(), on);
+  },
+
+  /** The Night Lamp wakes you: a match, and a warm glow. */
+  playWake() {
+    if (this.ctx) lampWakes(this.ctx, this.masterGain, this.now());
   },
 
   /** A small brass click: a latch, a bolt, a hook. */
   playLockClick(level = 1) {
-    if (!this.ctx) return;
-    const at = this.now();
-    puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 2600, to: 1500, q: 2.2, level: 0.16 * level, attack: 0.002, length: 0.05 });
-    tone(this.ctx, this.masterGain, at, { type: 'triangle', from: 1180 + Math.random() * 120, level: 0.05 * level, length: 0.06 });
+    if (this.ctx) brassClick(this.ctx, this.masterGain, this.now(), level);
+  },
+
+  /** A fuse pushed home into its clips in the box of the last room. */
+  playFuse() {
+    if (this.ctx) fuseHome(this.ctx, this.masterGain, this.now());
   },
   /** A lock springs open, and a bolt falls back. */
   playUnlock() {
@@ -277,53 +300,36 @@ export const hotelSounds = {
       puff(ctx, out, at + i * 0.13, { type: 'bandpass', from: 820, to: 420, q: 1.8, level: 0.2, attack: 0.001, length: 0.05 });
     }
   },
+  /** The lift's iron gate is drawn aside at the last door. */
+  playSlideGate() {
+    if (this.ctx) latticeSlides(this.ctx, this.masterGain, this.now());
+  },
+  /** A framed picture swings out from the wall on hidden hinges. */
+  playPicture() {
+    if (this.ctx) pictureSwings(this.ctx, this.masterGain, this.now());
+  },
   /** A lever, then a heavy gate going up tooth by tooth. */
   playGate() {
-    if (!this.ctx) return;
-    const at = this.now();
-    puff(this.ctx, this.masterGain, at, { from: 700, to: 180, level: 0.34, length: 0.2 });
-    tone(this.ctx, this.masterGain, at + 0.05, { type: 'square', from: 95, to: 60, level: 0.09, length: 0.25 });
-    for (let i = 0; i < 9; i++) {
-      const tooth = at + 0.34 + i * 0.233;
-      puff(this.ctx, this.masterGain, tooth, { type: 'bandpass', from: 1500, to: 600, q: 1.8, level: 0.2, length: 0.09 });
-      tone(this.ctx, this.masterGain, tooth, { type: 'sawtooth', from: 140 + (i % 2) * 24, to: 96, level: 0.05, length: 0.16 });
-    }
-    puff(this.ctx, this.masterGain, at + 2.45, { from: 420, to: 70, level: 0.42, length: 0.4 });
+    if (this.ctx) ironGate(this.ctx, this.masterGain, this.now());
   },
   /** The iron door of the fuse box: the latch, hinges that groan under its weight, and the clank where it comes to rest. */
   playBoxDoor(open = true) {
-    if (!this.ctx) return;
-    const { ctx, masterGain: out } = this;
-    const at = this.now();
-    tone(ctx, out, at, { type: 'square', from: 230, to: 130, level: 0.1, length: 0.05 });
-    for (let i = 0; i < 10; i++) tone(ctx, out, at + 0.06 + i * 0.072, { type: 'sawtooth', from: 150 + (open ? i : 9 - i) * 9, to: 118, level: 0.032, length: 0.085 });
-    puff(ctx, out, at, { from: 430, to: 110, level: 0.2, attack: 0.25, length: 0.85 });
-    const end = at + (open ? 0.92 : 0.66);
-    puff(ctx, out, end, { from: 1300, to: 170, level: 0.34, length: 0.22 });
-    tone(ctx, out, end, { type: 'triangle', from: 114, to: 54, level: 0.28, length: 0.36 });
+    if (this.ctx) ironDoor(this.ctx, this.masterGain, this.now(), open);
   },
   /** A brass roller shutter rattles up into its drum. */
   playShutter() {
-    if (!this.ctx) return;
-    const at = this.now();
-    for (let i = 0; i < 12; i++) puff(this.ctx, this.masterGain, at + i * 0.062, { type: 'bandpass', from: 2300 - i * 40, to: 1300, q: 2.4, level: 0.11, length: 0.045 });
-    tone(this.ctx, this.masterGain, at + 0.78, { type: 'triangle', from: 320, to: 210, level: 0.14, length: 0.2 });
+    if (this.ctx) shutterRolls(this.ctx, this.masterGain, this.now());
   },
   /** A knife switch: the blade swings, bites into its jaws, and hums. */
   playKnifeSwitch() {
     if (!this.ctx) return;
     const at = this.now();
-    puff(this.ctx, this.masterGain, at, { type: 'highpass', from: 2400, to: 4200, level: 0.06, attack: 0.06, length: 0.16 });
-    puff(this.ctx, this.masterGain, at + 0.19, { type: 'bandpass', from: 2100, to: 700, q: 1.6, level: 0.42, length: 0.08 });
-    tone(this.ctx, this.masterGain, at + 0.19, { type: 'triangle', from: 190, to: 70, level: 0.32, length: 0.14 });
-    tone(this.ctx, this.masterGain, at + 0.2, { type: 'sawtooth', from: 99, to: 97, level: 0.05, attack: 0.03, length: 0.45 });
+    knifeThrow(this.ctx, this.masterGain, at);
+    tone(this.ctx, this.masterGain, at + 0.2, { type: 'sawtooth', from: 99, to: 97, level: 0.045, attack: 0.03, length: 0.45 });
   },
   /** The brass catch drops off the main lever and rings on its post. */
   playCatch() {
-    if (!this.ctx) return;
-    const at = this.now() + 0.4;
-    puff(this.ctx, this.masterGain, at, { from: 900, to: 180, level: 0.3, length: 0.16 });
-    [1, 2.76].forEach((part, i) => tone(this.ctx, this.masterGain, at + 0.02, { type: 'triangle', from: 520 * part, level: 0.12 / (i + 1), length: 0.6 }));
+    if (this.ctx) catchDrops(this.ctx, this.masterGain, this.now() + 0.4);
   },
   /** The main switch falls, then the machines wake up one after the other. */
   playPowerUp() {
@@ -376,8 +382,9 @@ export const hotelSounds = {
   playBreath(level = 1) {
     if (!this.ctx) return;
     const at = this.now();
-    puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 1500, to: 2100, q: 1.6, level: 0.05 * level, attack: 0.18, length: 0.42 });
-    puff(this.ctx, this.masterGain, at + 0.5, { type: 'bandpass', from: 1300, to: 620, q: 1.4, level: 0.07 * level, attack: 0.1, length: 0.6 });
+    puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 1500, to: 2100, q: 1.6, level: 0.08 * level, attack: 0.18, length: 0.42 });
+    puff(this.ctx, this.masterGain, at + 0.5, { type: 'bandpass', from: 1300, to: 620, q: 1.4, level: 0.11 * level, attack: 0.1, length: 0.6 });
+    puff(this.ctx, this.masterGain, at + 0.5, { type: 'bandpass', from: 520, to: 340, q: 3, level: 0.06 * level, attack: 0.1, length: 0.55 }); // the chest behind it
   },
   /** Something small starts up in a drawer. */
   playSkitter() {
@@ -387,11 +394,7 @@ export const hotelSounds = {
   },
   /** A door thrown shut from the other side. */
   playDoorSlam() {
-    if (!this.ctx) return;
-    const at = this.now();
-    puff(this.ctx, this.masterGain, at, { from: 1300, to: 90, level: 0.6, attack: 0.002, length: 0.28 });
-    tone(this.ctx, this.masterGain, at, { type: 'triangle', from: 120, to: 42, level: 0.34, length: 0.3 });
-    puff(this.ctx, this.masterGain, at + 0.06, { type: 'bandpass', from: 2400, to: 1500, q: 3, level: 0.1, length: 0.09 });
+    if (this.ctx) doorSlamming(this.ctx, this.masterGain, this.now());
   },
   /** A page of the guest register. */
   playPage() {
@@ -435,10 +438,7 @@ export const hotelSounds = {
   },
   /** One second of a clock that is running out. */
   playTick(level = 1) {
-    if (!this.ctx) return;
-    const at = this.now();
-    puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 2300, q: 5, level: 0.42 * level, attack: 0.001, length: 0.022 });
-    puff(this.ctx, this.masterGain, at + 0.5, { type: 'bandpass', from: 1700, q: 5, level: 0.32 * level, attack: 0.001, length: 0.022 });
+    if (this.ctx) tickTock(this.ctx, this.masterGain, this.now(), level);
   },
   /** A key that winds a spring, one notch at a time. */
   playWind() {
@@ -575,7 +575,14 @@ export const hotelSounds = {
   prepareChaseTheme(wait = 60) {
     if (this.themeMaking) return;
     const steps = this.themeMaking = chaseThemeMaking(THEME_RATE);
-    const next = () => { const { done, value } = steps.next(); if (done) this.themeSamples = value; else setTimeout(next, wait); };
+    const next = () => { const { done, value } = steps.next(); if (done) { this.themeSamples = value; this.prepareSounds(); } else setTimeout(next, wait); };
+    setTimeout(next, wait);
+  },
+  /** Paints the sound effects one at a time while nothing else is going on, so that none has to be painted in the middle of the game. */
+  prepareSounds(wait = 30) {
+    if (this.soundsPainting) return;
+    const steps = this.soundsPainting = preparing();
+    const next = () => { if (!steps.next().done) setTimeout(next, wait); };
     setTimeout(next, wait);
   },
   /** The theme, going round and round until the music changes. */

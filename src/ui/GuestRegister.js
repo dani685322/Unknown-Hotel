@@ -1,5 +1,5 @@
 // The guest register on the title screen: an open book. First your stay and the gallery, then a page for every resident, and the badges at the end.
-import { BADGES, RESIDENTS, loadRegister } from '../data/register.js';
+import { RESIDENTS, loadRegister, shownBadges } from '../data/register.js';
 import { loadRunStats } from '../data/savedata.js';
 import './register.css';
 
@@ -22,6 +22,10 @@ const picture = {
   drip: new URL('../assets/portraits/drip.webp', import.meta.url).href,
   stoker: new URL('../assets/portraits/stoker.webp', import.meta.url).href,
   livery: new URL('../assets/portraits/livery.webp', import.meta.url).href,
+  drizzle: new URL('../assets/portraits/drizzle.webp', import.meta.url).href,
+  runner: new URL('../assets/portraits/runner.webp', import.meta.url).href,
+  auditor: new URL('../assets/portraits/auditor.webp', import.meta.url).href,
+  wakeup: new URL('../assets/portraits/wakeup.webp', import.meta.url).href,
   locked: new URL('../assets/portraits/locked.webp', import.meta.url).href,
 };
 export const portraitOf = (id) => picture[id] ?? picture.locked;
@@ -125,7 +129,7 @@ export class GuestRegister {
     const stats = loadRunStats();
     this.left.append(element('h2', '', 'Your stay'));
     const facts = element('dl', 'book-facts');
-    for (const [what, value] of [['Best door', door(stats.bestDoor)], ...(stats.bestBelow ? [['Deepest door', door(stats.bestBelow + 100)]] : []), ...(stats.bestStairs ? [['Back Stairs', `Door S${String(stats.bestStairs).padStart(2, '0')}${stats.fastStairs ? `, out in ${Math.floor(stats.fastStairs / 60)}:${String(stats.fastStairs % 60).padStart(2, '0')}` : ''}`]] : []), ['Runs', stats.runs], ['Left by the lift', stats.escapes], ['Never left', Math.max(0, stats.runs - stats.escapes)], ['Most gold', stats.bestGold], ['Drawers searched', drawers], ['Badges', `${badges.length} of ${BADGES.length}`]]) facts.append(element('dt', '', what), element('dd', '', String(value)));
+    for (const [what, value] of [['Best door', door(stats.bestDoor)], ...(stats.bestBelow ? [['Deepest door', door(stats.bestBelow + 100)]] : []), ...(stats.bestStairs ? [['Back Stairs', `Door S${String(stats.bestStairs).padStart(2, '0')}${stats.fastStairs ? `, out in ${Math.floor(stats.fastStairs / 60)}:${String(stats.fastStairs % 60).padStart(2, '0')}` : ''}`]] : []), ['Runs', stats.runs], ['Left by the lift', stats.escapes], ['Never left', Math.max(0, stats.runs - stats.escapes)], ['Most gold', stats.bestGold], ['Drawers searched', drawers], ['Badges', `${badges.length} of ${shownBadges(badges).length}`]]) facts.append(element('dt', '', what), element('dd', '', String(value)));
     this.left.append(facts);
     this.right.append(element('h2', '', 'Who lives here'), element('p', '', `You have met ${RESIDENTS.filter(({ id }) => met[id]).length} of ${RESIDENTS.length}.`));
     const gallery = element('div', 'book-gallery');
@@ -146,7 +150,7 @@ export class GuestRegister {
   }
 
   showBadges({ badges }) {
-    const shown = BADGES.filter(({ id, retired }) => !retired || badges.includes(id)); // a badge nobody can earn any more shows only to its owner
+    const shown = shownBadges(badges);
     const half = Math.ceil(shown.length / 2);
     const list = (some) => {
       const rows = element('ul', 'book-badges');

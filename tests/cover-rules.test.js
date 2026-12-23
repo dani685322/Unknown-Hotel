@@ -11,6 +11,7 @@ import { belowThings, planHallway } from '../src/world/hallway.js';
 import { layOutHotel } from '../src/world/hotelLayout.js';
 import { createRoomPlan } from '../src/world/legacyRoomGeneration.js';
 import { seedForFloor } from '../src/world/floors.js';
+import { footOf } from '../src/world/furnishings.js';
 
 const [WALK, SPRINT, REACTION, FRAME] = [6.25, 8.8, 0.6, 1 / 60];
 const HELL = 0.7;
@@ -27,7 +28,7 @@ function hallsOf(floor, seeds) {
       if (plan.kit && !belowThings(plan.kit)) plan.kit = 'vault'; // a depth may be planned before its furniture is; here only the shape of the hall counts
       const hall = planHallway({ ...plan, seed, entranceX, exitDoors: roomType === 'dupe' ? [-2.4, 2.4] : [exitX] });
       const { width, length, variation } = plan;
-      const colliders = [...hall.colliders, ...hall.wardrobes.map(({ x, z }) => ({ minX: x - 0.72, maxX: x + 0.72, minZ: z - 1.02, maxZ: z + 1.02 })), ...hall.dressers.map(({ x, z }) => ({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 1.16, maxZ: z + 1.16 }))];
+      const colliders = [...hall.colliders, ...hall.wardrobes.map(({ x, z }) => ({ minX: x - 0.72, maxX: x + 0.72, minZ: z - 1.02, maxZ: z + 1.02 })), ...hall.dressers.map(({ x, z }) => ({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 1.16, maxZ: z + 1.16 })), ...hall.furniture.map(footOf)];
       const walls = ['arches', 'screens'].includes(variation) ? hall.colliders.filter(({ minX, maxX, minZ, maxZ }) => maxX - minX > 2.5 && maxZ - minZ > 0.45 && maxZ - minZ < 0.8) : [];
       const grid = createWalkGrid({ origin: { x: 0, z: 0 }, width, length, colliders }, 0.4);
       halls.push({ name: `${variation} ${roomNum}, seed ${seed}`, seed, roomNum, roomType, variation, width, length, originZ: 0, endZ: -length, entranceX, exitX, colliders, walls, wardrobes: hall.wardrobes, grid, spots: spotsOf(grid, { x: entranceX, z: -1.2 }) });

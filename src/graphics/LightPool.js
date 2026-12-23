@@ -41,6 +41,7 @@ export class LightPool {
     scene.add(this.moon, this.moon.target);
     this.sources = [];
     this.budget = size;
+    this.softLamps = true; // lamps with a `soft` look (graphics/lampFeel.js) show it; not on the 'lowest' preset
     this.casting = true; // whether shadows are drawn at all
     this.casters = [];
     this.watches = [new ShadowWatch(this.slots[0].light)];
@@ -135,12 +136,13 @@ export class LightPool {
         }
       }
       const { source } = slot;
-      light.intensity = source ? source.intensity * Math.max(0, slot.level) : 0;
+      const soft = this.softLamps ? source?.soft : undefined;
+      light.intensity = source ? source.intensity * (soft?.strength ?? 1) * Math.max(0, slot.level) : 0;
       if (source) {
         source.getWorldPosition(light.position);
-        light.color.copy(source.color);
+        light.color.copy(soft?.color ?? source.color);
         light.distance = source.distance;
-        light.decay = source.decay;
+        light.decay = soft?.decay ?? source.decay;
       }
     }
     if (this.casting) for (const watch of this.watches) watch.update(this.casters); // six views for a lamp, so only when needed

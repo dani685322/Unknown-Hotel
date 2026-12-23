@@ -36,13 +36,17 @@ const ENTITIES = {
     },
   },
   seek: { slot: 'seekEntity', spawn: (game) => game.takeMasterKey() }, // only in its own hall
+  drizzle: { slot: 'drizzleEntity', spawn: (game) => game.spawnDrizzle(game.currentRoomData) }, // only in an ordinary hallway, at any hour
+  wakeup: { slot: 'wakeupEntity', spawn: (game) => game.spawnWakeup(game.currentRoomData) },
+  auditor: { slot: 'auditorEntity', spawn: (game) => game.spawnAuditor(game.currentRoomData) },
+  runner: { slot: 'runnerEntity', spawn: (game) => game.layRunner(game.currentRoomData, { stirs: true }) }, // lays one where there is none, and wakes it at once
 };
 ENTITIES.chaser = ENTITIES.seek;
 // The Cellars give these parts to others.
 ENTITIES.clatter = ENTITIES.rush;
 ENTITIES.stoker = ENTITIES.figure;
 /** What an administrator types and reads, and the key it stands for. */
-const GUESTS = { rosace: 'rush', girandole: 'ambush', latchling: 'screech', gazelier: 'eyes', gloam: 'gloam', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', butler: 'figure', latchkey: 'seek', clatter: 'clatter', stoker: 'stoker' };
+const GUESTS = { rosace: 'rush', girandole: 'ambush', latchling: 'screech', gazelier: 'eyes', gloam: 'gloam', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', butler: 'figure', latchkey: 'seek', clatter: 'clatter', stoker: 'stoker', drizzle: 'drizzle', wakeup: 'wakeup', alarm: 'wakeup', auditor: 'auditor', runner: 'runner' };
 const guestName = (key, entity) => ({ rush: entity?.kind === 'clatter' ? 'clatter' : 'rosace', figure: entity?.kind === 'stoker' ? 'stoker' : 'butler' }[key] ?? Object.keys(GUESTS).find((name) => GUESTS[name] === key) ?? key);
 const OTHER_NAMES = new Set(['chaser', 'clatter', 'stoker']);
 
@@ -50,7 +54,7 @@ const OTHER_NAMES = new Set(['chaser', 'clatter', 'stoker']);
 const ITEMS = {
   lighter: ['Lighter', '🔥', 100], torch: ['Torch', '🔦', 100, 'flashlight'],
   coffee: ['Night coffee', '☕', 3, 'vitamins'], passkey: ['Pass key', '🗝️', 3, 'lockpick'], sign: ['Do Not Disturb sign', '🔕', 1, 'crucifix'],
-  key: ['Room key', '🔑', 1],
+  key: ['Room key', '🔑', 1], receipt: ['Paid receipt', '🧾', 2],
 };
 
 export function activeEntities(game) {

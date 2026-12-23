@@ -19,6 +19,7 @@ function createTerminal(roomNum = 5) {
     addItem(item) { this.inventory.push(item); }, legacyRoomPlan: (room) => createRoomPlan(room, SEED), hasAnnouncedMonster: () => false, showBanner: (text) => log.banners.push(text), updateHUD() {},
     spawnRushOrAmbush: spawns('rushOrAmbush', 'rushEntity'), spawnScreech: spawns('screech', 'screechEntity'), spawnEyes: spawns('eyes', 'eyesEntity'), spawnGloam: spawns('gloam', 'gloamEntity'),
     spawnGuest(kind) { log.calls.push(kind); this[`${kind}Entity`] = { id: `entity-${kind}` }; }, sendConcierge: spawns('concierge', 'conciergeEntity'), spawnFigure: spawns('figure', 'figureEntity'), takeMasterKey: spawns('seek', 'seekEntity'),
+    spawnDrizzle: spawns('drizzle', 'drizzleEntity'), spawnWakeup: spawns('wakeup', 'wakeupEntity'), spawnAuditor: spawns('auditor', 'auditorEntity'), layRunner: spawns('runner', 'runnerEntity'),
     warpToRoom(room) { this.currentRoomNum = room; return true; },
   };
   const commands = {};
@@ -38,11 +39,15 @@ test('give puts the real thing into the bag, whatever it is called on the termin
   }
   assert.equal(fuelLevel(game.inventory[1]), 1, 'a torch that shines');
   assert.match(type('give torch'), /Already carrying/);
-  assert.equal(type('give crucifix').startsWith('Usage: give <lighter|torch|coffee|passkey|sign|key>'), true, 'the old words are gone');
+  assert.equal(type('give crucifix').startsWith('Usage: give <lighter|torch|coffee|passkey|sign|key|receipt>'), true, 'the old words are gone');
+  const fresh = createTerminal();
+  assert.equal(fresh.type('give receipt'), 'Added Paid receipt.');
+  assert.deepEqual([fresh.game.inventory[0].id, fresh.game.inventory[0].name, fresh.game.inventory[0].charges], ['receipt', ITEM_NAMES.receipt, 2]);
+  assert.notEqual(iconFor('receipt'), iconFor('something new'), 'and it has a picture');
 });
 
 test('spawn knows every guest by name and sends for the right one', () => {
-  const who = { rosace: 'rushOrAmbush', girandole: 'rushOrAmbush', latchling: 'screech', gazelier: 'eyes', gloam: 'gloam', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', butler: 'figure', latchkey: 'seek', clatter: 'rushOrAmbush', stoker: 'figure' };
+  const who = { rosace: 'rushOrAmbush', girandole: 'rushOrAmbush', latchling: 'screech', gazelier: 'eyes', gloam: 'gloam', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', butler: 'figure', latchkey: 'seek', clatter: 'rushOrAmbush', stoker: 'figure', drizzle: 'drizzle', wakeup: 'wakeup', alarm: 'wakeup', auditor: 'auditor', runner: 'runner' };
   for (const [name, call] of Object.entries(who)) {
     const { game, log, type } = createTerminal();
     assert.match(type(`spawn ${name}`), new RegExp(`Here comes the ${name}`), name);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test, { beforeEach } from 'node:test';
-import { BADGES, RESIDENTS, badgesForEscape, countDrawer, earnBadge, loadRegister, meetResident } from '../src/data/register.js';
+import { BADGES, RESIDENTS, badgesForEscape, countDrawer, earnBadge, loadRegister, meetResident, shownBadges } from '../src/data/register.js';
 
 const KEY = 'unknown-hotel.save-data';
 let store;
@@ -26,6 +27,15 @@ test('badges are given once, and only those that exist', () => {
   assert.equal(earnBadge('__proto__'), null);
   assert.deepEqual(loadRegister().badges, ['checked_out']);
   assert.equal(new Set(BADGES.map(({ id }) => id)).size, BADGES.length);
+});
+
+test('a badge nobody can earn any more is counted only for whoever has it, on the first page as on the badge page', () => {
+  const old = BADGES.find(({ retired }) => retired).id;
+  assert.equal(shownBadges([]).length, BADGES.length - 1);
+  assert.equal(shownBadges([old]).length, BADGES.length);
+  const book = fs.readFileSync(new URL('../src/ui/GuestRegister.js', import.meta.url), 'utf8');
+  assert.match(book, /`\$\{badges\.length\} of \$\{shownBadges\(badges\)\.length\}`\]/, 'the first page');
+  assert.match(book, /const shown = shownBadges\(badges\);/, 'the badge page');
 });
 
 test('the end of a run brings what was earned', () => {

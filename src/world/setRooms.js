@@ -30,11 +30,15 @@ import winder from '../assets/rooms/winder-layout.json';
 import backhall from '../assets/rooms/backhall-layout.json';
 import timeoffice from '../assets/rooms/timeoffice-layout.json';
 import { createWater } from '../graphics/water.js';
+import { createFloorMap } from '../graphics/floorMap.js';
 import { copyPiece, hasSetPieces, placeSetPieces } from '../props/hotelModels.js';
 import { createHalo } from '../graphics/Glow.js';
 import { RoomLight } from '../graphics/LightPool.js';
 import { sparking } from '../graphics/flashes.js';
+import { softSetLamp } from '../graphics/lampFeel.js';
 import { inTheWay } from '../core/errandRooms.js';
+import { furnished } from './furnishings.js';
+import { standFurniture } from '../props/newFurniture.js';
 
 /**
  * The revolving door of the lobby is turned by the game (arrivalMethods.js, checkoutMethods.js), so it is no longer among the things that move by themselves:
@@ -92,8 +96,27 @@ const SETS = { library: { file: 'library', plan: library }, courtyard: { file: '
   timeoffice: { file: 'timeoffice', plan: timeoffice },
 };
 
+// The newer furniture stands in some of them (world/furnishings.js). It is solid, so it belongs to the plan's colliders.
+for (const [room, set] of Object.entries(SETS)) set.plan = furnished(set.plan, room);
+
 /** The floor plan of a room type built in Blender, or null for the ordinary rooms. */
 export const setPlan = (roomType) => SETS[roomType]?.plan ?? null;
+/** The kinds that get floor shadows and corner shade when they are built. The turret behind the last door and the lobby turned round do not. */
+export const SET_ROOMS = Object.keys(SETS).filter((kind) => kind !== 'dawn' && kind !== 'checkout');
+
+const floorMaps = new WeakMap(); // floor plan → its floor map
+/** Where there is floor in a room from Blender and what stands on it (graphics/floorMap.js), or null while its models are not there. */
+export function floorMapOf(roomType) {
+  const entry = SETS[roomType];
+  if (!entry || !hasSetPieces(entry.file)) return null;
+  const { file, plan } = entry;
+  if (!floorMaps.has(plan)) {
+    const set = placeSetPieces(file, plan.placements);
+    standFurniture(set, plan.furniture ?? [], []); // the floor darkens towards the newer pieces too
+    floorMaps.set(plan, createFloorMap(set, plan.size));
+  }
+  return floorMaps.get(plan);
+}
 
 /** Something in a room that moves by itself. The game calls `userData.tick` with the time in every frame it is in sight. */
 function mover(tick) {
@@ -124,11 +147,14 @@ function createRain({ width, length }) {
   return rain;
 }
 
+/** A few drops for the warm-up on the title screen, so the first courtyard does not have to build their shader. */
+export const rainSample = () => createRain({ width: 1, length: 1 });
+
 /**
- * Fills a room with its pieces and lights its lamps.
+ * Fills a room with its pieces and lights its lamps. `warmth`: how much warmer than their own colour the warm lamps burn (0: not at all).
  * Returns the lamps for the room's list, everything that moves, and the lift with its gate if there is one.
  */
-export function furnishSetRoom(group, roomType) {
+export function furnishSetRoom(group, roomType, warmth = 0.2) {
   const { file, plan } = SETS[roomType];
   const tickers = [];
   const modelled = hasSetPieces(file);
@@ -157,6 +183,7 @@ export function furnishSetRoom(group, roomType) {
   }
 
   plan.water?.forEach((pool) => { const water = createWater(pool); group.add(water); tickers.push(water); });
+  standFurniture(group, plan.furniture ?? [], tickers); // the newer pieces; their colliders are in the plan already
 
   let lift = null;
   const car = plan.lift && copyPiece(`${file}:lift`);
@@ -173,7 +200,7 @@ export function furnishSetRoom(group, roomType) {
 
   const lamps = plan.lights.map(({ x, y, z, color, intensity, distance, spark }, index) => {
     const tint = new THREE.Color(color).getHex();
-    const light = new RoomLight(tint, intensity, distance, 1.7);
+    const light = softSetLamp(new RoomLight(tint, intensity, distance, 1.7), warmth);
     light.position.set(x, y, z);
     const halo = createHalo(tint, y > 5 ? 4 : 1.8, 0.45);
     halo.position.set(x, y, z);

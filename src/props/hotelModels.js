@@ -2,6 +2,7 @@
 // Everything is loaded once on the title screen. Every copy shares geometry and materials with the original.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addSky } from '../graphics/weather.js';
 import { addGrain, findGrain, hasGrain } from '../graphics/woodGrain.js';
 import { patiently } from './patiently.js';
@@ -10,6 +11,7 @@ const FILES = {
   wood: new URL('../assets/rooms/furniture-wood.glb', import.meta.url).href,
   decor: new URL('../assets/rooms/furniture-decor.glb', import.meta.url).href,
   live: new URL('../assets/rooms/furniture-live.glb', import.meta.url).href, // opens and holds things, and replaces its older namesakes
+  more: new URL('../assets/rooms/furniture-more.glb', import.meta.url).href, // the newer pieces that stand about (world/furnishings.js)
   arrival: new URL('../assets/rooms/arrival.glb', import.meta.url).href, // the lift of the house, which stands shut
   items: new URL('../assets/rooms/items.glb', import.meta.url).href, // hands, and the pieces of the puzzles
   fusebox: new URL('../assets/rooms/fusebox.glb', import.meta.url).href, // the fuse box of the last rooms and its fuses (both floors)
@@ -63,9 +65,60 @@ const BY_FLOOR = { 1: FILES, 2: CELLAR_FILES, 3: STAIR_FILES };
 const SETS = [...Object.keys(CELLAR_FILES), ...Object.keys(STAIR_FILES), 'errands', 'library', 'courtyard', 'exit', 'seek', 'hall', 'lobby', 'bath', 'ballroom', 'theatre', 'dining', 'kitchen', 'lostproperty', 'dawn', 'hats', 'longhall', 'bedrooms', 'laundry', 'glasshouse', 'parts', 'service']; // these keep their own names apart, as "lobby:desk"
 /** The furniture file still holds the older versions of these; the ones in items.glb are ours. */
 const FROM_ITEMS = new Set(['crucifix', 'vitamins', 'lockpicks']);
+/** Waxed floors: these pieces of a set get wood of their own that catches the lamps a little, with this roughness. */
+const POLISHED = { ballroom: [['floor', 'ground', 'dais'], 0.44], dining: [['floor'], 0.46], theatre: [['boards'], 0.48] };
+
+/** Gives the floor pieces of a set their own copy of the wood, a little glossier than the furniture's. */
+function polish(scene, [names, roughness]) {
+  const copies = new Map();
+  scene.children.filter((piece) => names.includes(piece.name)).forEach((piece) => piece.traverse((part) => {
+    if (!part.isMesh || !hasGrain(part.material)) return;
+    let copy = copies.get(part.material);
+    if (!copy) {
+      copy = part.material.clone(); // the userData comes along, so it is shared like the one it is made from
+      copy.roughness = roughness;
+      addGrain(copy);
+      copies.set(part.material, copy);
+    }
+    part.material = copy;
+  }));
+}
 const pieces = new Map();
 const loading = new Map(); // floor → promise
 const arrived = new Set(); // files
+
+/**
+ * The newer pieces stand still, only the record on the gramophone turns: their other loose parts (a drawer, a crank,
+ * the wings of the mirror) become one with them, so that each costs one draw for each material and no more.
+ * The record casts no shadow: turning, it would have the shadow lamp's map drawn again every few frames for as long as
+ * it is in reach (graphics/shadowWatch.js).
+ */
+export function gathered(piece) {
+  piece.updateMatrixWorld(true);
+  const toPiece = piece.matrixWorld.clone().invert();
+  const byMaterial = new Map();
+  const loose = [];
+  const turns = (part) => { for (let at = part; at; at = at.parent) if (at.name === 'gramophoneDisc') return true; return false; };
+  piece.traverse((part) => {
+    if (part.isMesh && turns(part)) part.castShadow = false;
+    if (!part.isMesh || turns(part)) return;
+    loose.push(part);
+    const list = byMaterial.get(part.material) ?? [];
+    list.push(part.geometry.clone().applyMatrix4(toPiece.clone().multiply(part.matrixWorld)));
+    byMaterial.set(part.material, list);
+  });
+  const whole = [...byMaterial].map(([material, list]) => {
+    const geometry = BufferGeometryUtils.mergeBufferGeometries(list);
+    if (!geometry) return null;
+    geometry.userData.shared = true;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = !material.name.startsWith('glow');
+    return mesh;
+  });
+  if (whole.some((mesh) => !mesh)) return; // they stay as they came
+  loose.forEach((mesh) => mesh.parent.remove(mesh));
+  piece.add(...whole);
+}
 
 /**
  * Loads every piece of a floor once. A file that fails to load only means the simpler built-in props are used.
@@ -83,6 +136,7 @@ export function loadHotelModels(level = 1) {
         part.castShadow = !glows;
         part.receiveShadow = !glows;
         part.geometry.userData.shared = true;
+        part.geometry.computeBoundingBox(); // now, while loading: the floor shadows and the doorway test read it in every room
         part.material.userData.shared = true;
         if (glows) part.material.emissiveIntensity = 2.2;
         if (part.material.name === 'glow-guide') { part.material.color.setRGB(1, 0.46, 0.1); part.material.emissive.setRGB(1, 0.46, 0.1); } // lamps that show the way burn oil
@@ -93,8 +147,10 @@ export function loadHotelModels(level = 1) {
           addGrain(part.material);
         }
       });
+      if (POLISHED[file]) polish(scene, POLISHED[file]);
       [...scene.children].forEach((piece) => {
         if (file === 'live' && FROM_ITEMS.has(piece.name)) return;
+        if (file === 'more') gathered(piece);
         const name = SETS.includes(file) ? `${file}:${piece.name}` : piece.name;
         if (file === 'live' || !pieces.get(name)?.userData.opens) pieces.set(name, piece);
         if (file === 'live') piece.userData.opens = true;

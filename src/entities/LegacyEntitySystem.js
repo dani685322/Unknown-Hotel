@@ -18,6 +18,14 @@ import { dripMethods } from './drips.js';
 import { steamMethods } from './steam.js';
 import { chooseEntityEncounter } from '../world/legacyRoomGeneration.js';
 import { RoomLight } from '../graphics/LightPool.js';
+import { wakeupDanger } from './wakeupRules.js';
+import { drizzleDanger, lampsAt } from './drizzleRules.js';
+import { runnerDanger, runnerHolds } from './runnerRules.js';
+import { auditDanger, auditKeepsDoor } from './auditorRules.js';
+import { drizzleMethods } from './drizzle.js';
+import { wakeupMethods } from './wakeup.js';
+import { auditorMethods } from './auditor.js';
+import { runnerMethods } from './runner.js';
 
 let gloamTexture = null;
 function getGloamTexture() {
@@ -44,6 +52,7 @@ const JUMPSCARES = {
   concierge: { clip: 'grab', face: 2.2, near: 0.52 },
   clatter: { clip: 'scream', face: 1.45, near: 2.8 }, stoker: { clip: 'grab', face: 2.3, near: 2.1 },
   livery: { clip: 'grab', face: 1.95, near: 1.7 },
+  auditor: { clip: 'charge', face: 0.5, near: 0.95 }, // its lamp, its keys, and its drawer full of coins in your face
 };
 
 /** The walls that divide a room from side to side. Nobody can look or be looked at through them; furniture is lower than that. */
@@ -99,7 +108,22 @@ export const legacyEntityMethods = {
             },
             /** Whether a monster that announces itself with a banner is about: other news must not replace that warning. */
             hasAnnouncedMonster() {
-                return Boolean(this.rushEntity || this.eyesEntity || this.gloamEntity || this.seekEntity || this.porterEntity || this.linenEntity || this.sitterEntity);
+                return Boolean(this.rushEntity || this.eyesEntity || this.gloamEntity || this.seekEntity || this.porterEntity || this.linenEntity || this.sitterEntity
+                    || this.drizzleEntity || this.newcomerAbout('wakeup') || this.newcomerAbout('runner')
+                    || (this.auditorEntity?.state && (auditKeepsDoor(this.auditorEntity.state) || this.auditorEntity.state.mode === 'charges')));
+            },
+            /** Whether one of the four newcomers asks something of you now. */
+            newcomerAbout(kind) {
+                if (kind === 'wakeup') return Boolean(this.wakeupEntity && wakeupDanger(this.wakeupEntity.state)); // it comes or rings
+                if (kind === 'runner') return Boolean(this.runnerEntity && (runnerDanger(this.runnerEntity.state) || runnerHolds(this.runnerEntity.state)));
+                if (kind === 'drizzle') return Boolean(this.drizzleEntity && drizzleDanger(this.drizzleEntity.state)); // from the first tremble until the rain stops
+                if (kind === 'auditor') return Boolean(this.auditorEntity?.state && auditDanger(this.auditorEntity.state)); // it counts or charges
+                return false;
+            },
+            /** Whether something other than `kind` is about: the `danger` handed to that newcomer's step, so that nobody has to do two things at once. */
+            somethingElseAbout(kind) {
+                return Boolean(this.rushEntity || this.eyesEntity || this.gloamEntity || this.seekEntity || this.porterEntity || this.linenEntity || this.sitterEntity)
+                    || ['wakeup', 'runner', 'drizzle', 'auditor'].some((other) => other !== kind && this.newcomerAbout(other));
             },
             /** Whether nobody may touch you where you stand: the shop, and the Concierge's corridor, where there is nowhere to hide. */
             atPeace() { return ['lostproperty', 'longhall'].includes(this.roomOfPlayer?.()?.roomType); },
@@ -118,6 +142,11 @@ export const legacyEntityMethods = {
                 this.clearGuests?.();
                 this.clearConcierge?.();
                 this.clearSmallOnes?.();
+                this.clearDrizzle?.();
+                this.clearWakeup?.();
+                this.dryOff?.();
+                this.clearAuditor?.();
+                this.stopRunners?.(); // whoever is rolled up is out
                 document.getElementById('screech-indicator').classList.add('hidden');
             },
             /**
@@ -130,6 +159,8 @@ export const legacyEntityMethods = {
                 this.clearLeavingEntities();
                 this.clearGuests?.();
                 this.clearConcierge?.();
+                this.clearDrizzle?.(true); // it flies away behind you
+                this.clearAuditor?.(true); // it takes its leave behind you
                 for (const slot of ['eyesEntity', 'figureEntity', 'screechEntity']) {
                     if (this[slot]) this.disposeEntityMesh(this[slot].mesh);
                     this[slot] = null;
@@ -153,7 +184,8 @@ export const legacyEntityMethods = {
                 if (!encounter) return;
 
                 if (encounter !== 'screech') this.lastEntityRoom = this.currentRoomNum; // it keeps to its dark rooms and gives no quiet afterwards
-                if (this.multiplayer.party && !this.isAlive) { // a fallen leader's game stands still, but the others still get their monster
+                // The Night Auditor and the Wake-Up Call wait for the leader's word, so a fallen leader's game calls them as well and goes on leading them.
+                if (this.multiplayer.party && !this.isAlive && !['auditor', 'wakeup'].includes(encounter)) { // a fallen leader's game stands still, but the others still get their monster
                     if (!quiet) this.multiplayer.broadcast({ type: 'spawnEntity', entityType: encounter, room: this.currentRoomNum });
                     return;
                 }
@@ -167,6 +199,12 @@ export const legacyEntityMethods = {
                     this.spawnEyes(roomObj, quiet);
                 } else if (encounter === 'gloam') {
                     this.spawnGloam(roomObj, quiet);
+                } else if (encounter === 'drizzle') {
+                    this.spawnDrizzle(roomObj, quiet);
+                } else if (encounter === 'wakeup') {
+                    this.spawnWakeup(roomObj, quiet);
+                } else if (encounter === 'auditor') {
+                    this.spawnAuditor(roomObj, quiet);
                 } else if (Object.hasOwn(GUESTS, encounter)) {
                     this.spawnGuest(encounter, quiet);
                 }
@@ -212,6 +250,7 @@ export const legacyEntityMethods = {
                 if (!room?.roomLights) return;
                 const light = this.eyesEntity || this.rushEntity?.isAmbush; // the Gazelier and the Girandole
                 const gloam = this.gloamEntity?.room === room ? this.gloamEntity : null;
+                const rain = this.drizzleEntity?.room === room ? lampsAt(this.drizzleEntity.state) : 1; // they sink while it rains, never flicker
                 const smooth = 1 - Math.exp(-dt * 7);
                 this.activeRooms?.forEach((other) => {
                     if (other !== room) other.roomLights?.forEach((entry) => { entry.dim = (entry.dim ?? 1) + ((entry.dead || lampsOut(this.difficulty?.rules, other.roomType) ? 0 : 1) - (entry.dim ?? 1)) * smooth; });
@@ -227,6 +266,7 @@ export const legacyEntityMethods = {
                             if (lightZ < gloam.front - 1.5) target = Math.min(target, 0.04);
                             else if (lightZ < gloam.front + 4) target = Math.min(target, 0.5);
                         }
+                        target = Math.min(target, rain);
                     }
                     entry.dim = (entry.dim ?? 1) + (target - (entry.dim ?? 1)) * smooth;
                 });
@@ -254,7 +294,7 @@ export const legacyEntityMethods = {
                 if (gl.delay <= 0) {
                     const inside = this.playerPos.z < gl.front + 0.6 && this.playerPos.z > gl.front - 5.6 && !this.atPeace();
                     const item = this.inventory[this.selectedSlot];
-                    const lit = item && ['lighter', 'flashlight'].includes(item.id) && this.itemLightOn && item.charges > 0;
+                    const lit = item && ['lighter', 'flashlight'].includes(item.id) && this.itemLightOn && item.charges > 0 && !(item.id === 'lighter' && this.lighterWet > 0);
                     if (inside && !this.isHiding) {
                         this.screenShake = Math.max(this.screenShake, 0.03);
                         if (lit) {
@@ -361,5 +401,5 @@ export const legacyEntityMethods = {
 };
 
 export function installLegacyEntityMethods(GameClass) {
-  Object.assign(GameClass.prototype, keyRingMethods, coverMethods, lampMethods,guestMethods, conciergeMethods, liveryMethods, smallOneMethods, frightMethods, dripMethods, steamMethods, legacyEntityMethods);
+  Object.assign(GameClass.prototype, keyRingMethods, coverMethods, lampMethods,guestMethods, conciergeMethods, liveryMethods, smallOneMethods, frightMethods, dripMethods, steamMethods, drizzleMethods, wakeupMethods, auditorMethods, runnerMethods, legacyEntityMethods);
 }

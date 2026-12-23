@@ -5,6 +5,7 @@ import { baysOf, besideDoors, planHallway, thingInfo } from '../src/world/hallwa
 import { layOutHotel } from '../src/world/hotelLayout.js';
 import { createRoomPlan } from '../src/world/legacyRoomGeneration.js';
 import { createWalkGrid, findPath } from '../src/entities/pathing.js';
+import { footOf } from '../src/world/furnishings.js';
 
 const ORDINARY = ['standard', 'dark', 'locked', 'dupe'];
 const piecesOf = (file) => {
@@ -40,7 +41,7 @@ test('every hallway can be crossed, and its wardrobes and dressers can be used',
   let looked = 0;
   for (const { input, hall } of hallways(15)) { // about 65 of them stand in a hotel with 100 doors
     const { width, length, roomNum, roomType, entranceX } = input;
-    const boxes = [...hall.colliders, ...hall.wardrobes.map(({ x, z }) => ({ minX: x - 0.72, maxX: x + 0.72, minZ: z - 1.02, maxZ: z + 1.02 })), ...hall.dressers.map(({ x, z }) => ({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 1.16, maxZ: z + 1.16 }))];
+    const boxes = [...hall.colliders, ...hall.wardrobes.map(({ x, z }) => ({ minX: x - 0.72, maxX: x + 0.72, minZ: z - 1.02, maxZ: z + 1.02 })), ...hall.dressers.map(({ x, z }) => ({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 1.16, maxZ: z + 1.16 })), ...hall.furniture.map(footOf)];
     const grid = createWalkGrid({ origin: { x: 0, z: 0 }, width, length, colliders: boxes }, 0.4);
     const reaches = (to, slack, what) => { const end = findPath(grid, { x: entranceX, z: -1.2 }, to).at(-1); assert.ok(Math.hypot(end.x - to.x, end.z - to.z) <= slack, `${what} in room ${roomNum} (${roomType}, seed ${input.seed})`); };
     input.exitDoors.forEach((x) => reaches({ x, z: -length + 1.1 }, 0.6, 'an exit'));

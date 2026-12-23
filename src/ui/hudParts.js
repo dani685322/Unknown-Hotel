@@ -9,6 +9,7 @@ const PICTURES = {
   vitamins: new URL('../assets/icons/vitamins.webp', import.meta.url).href,
   crucifix: new URL('../assets/icons/crucifix.webp', import.meta.url).href,
   revive: new URL('../assets/icons/revive.webp', import.meta.url).href,
+  receipt: new URL('../assets/icons/receipt.webp', import.meta.url).href, // drawn with props/receiptSlip.js
 };
 const PARCEL = '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12l9-5 9 5v9l-9 5-9-5z"/><path d="M7 12l9 5 9-5M16 17v9"/></svg>';
 

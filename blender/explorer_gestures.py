@@ -7,7 +7,8 @@ How it works:
   * hands and feet are sent to spots; shoulders, elbows, hips, knees and ankles follow from that (two bones each);
   * a foot on the floor stays there: in the walking clips it travels back exactly as fast as the game moves the figure
     forward (STRIDE), rolls over the toe and is carried to the next step;
-  * the lantern is a little pendulum that hangs from the fist, the skirt of the coat is another one, pushed by the thighs.
+  * the lantern is a little pendulum that hangs from the fist, the skirt of the coat is another one, pushed by the thighs;
+    where a knee would still come through it, the cloth gives way (shape weights in every clip, worked out in drape.py).
 A clip is a set of tracks (one per body part, each with its own timing) or a function of time, solved for every frame.
 Clips that play once start and end in the first pose of `idle` unless they say otherwise. Left is the free arm, at -X;
 front is -Y. The root never moves: where the figure travels, the game carries it (see closet_in and closet_out).
@@ -48,6 +49,7 @@ def lifted(name, t):
 
 
 LOOPS = ('idle', 'walk', 'run', 'sneak', 'crouch', 'scared', 'downed', 'hide_shiver')
+from drape import DEEP                                # the clips whose knees come up to the waist
 
 PARENT = {'root': None, 'pelvis': 'root', 'spine': 'pelvis', 'body': 'spine', 'skirt': 'body', 'head': 'spine', 'leftArm': 'spine', 'leftForearm': 'leftArm', 'rightArm': 'spine', 'rightForearm': 'rightArm',
           'lantern': 'rightArm', 'leftLeg': 'pelvis', 'leftShin': 'leftLeg', 'leftFoot': 'leftShin', 'rightLeg': 'pelvis', 'rightShin': 'rightLeg', 'rightFoot': 'rightShin'}
@@ -347,8 +349,12 @@ def solve(name, vs, frames={}):
             before[key] = turn
             pose_[key] = {'l': tuple(at_), 'r': tuple(math.degrees(a) for a in turn)}
         pose_['body']['s'] = tuple(v['body.s'])
-        clear = 1 + 0.040 * smooth(5, 15, abs(leans[f]))      # a leaning skirt lies over the bodice instead of in the same place
-        pose_['skirt']['s'] = (clear, max(clear, 1 + min(0.13, max(0.0, wides[f]) / 0.21)), 1)      # what still does not fit makes the coat fall wider
+        # A leaning skirt lies over the bodice instead of in the same place; what still does not fit makes the coat fall a
+        # little wider. Where a leg is, it gives way by itself (drape.py), except where the knees come right up to the
+        # waist (DEEP): no cloth can follow them there, so only the whole coat falls wider.
+        wider, widest = (0.040, 0.13) if name in DEEP else (0.016, 0.055)
+        clear = 1 + wider * smooth(5, 15, abs(leans[f]))
+        pose_['skirt']['s'] = (clear, max(clear, 1 + min(widest, max(0.0, wides[f]) / 0.21)), 1)
         pose_['root'] = {'l': (0, 0, -lifted(name, f / FPS)), 'r': (0, 0, 0)}
         out.append((f / FPS, pose_))
     if loop:                                          # the last key is the first one
@@ -472,7 +478,7 @@ def sneak(p):
                 spine__r=(24 + 2.0 * cos(2 * TAU * (p - 0.38)), -7 * over, -15 * cos(TAU * (p - 0.25) - 0.25)),
                 head__r=(-29 - 2 * cos(2 * TAU * (p - 0.38)), 3 * over, 4 * lead + 9 * rest_look(p, 1.6, 2.2)),
                 left__w=1, left__at=(-0.300 + 0.02 * late, -0.330 + 0.055 * late, 1.030 + 0.022 * cos(2 * TAU * p - 1.2)), left__twist=-40, left__pole=(-0.7, 0.35, -0.6),
-                right__w=1, right__at=(0.400, -0.150 - 0.045 * late, 0.860 + 0.012 * cos(2 * TAU * (p - 0.33) - 1.0)), right__pole=(0.6, 0.8, -0.2),
+                right__w=1, right__at=(0.455, -0.150 - 0.045 * late, 0.860 + 0.012 * cos(2 * TAU * (p - 0.33) - 1.0)), right__pole=(0.6, 0.8, -0.2),   # clear of the coat
                 left__up=0.018, right__up=0.018)
 
 
@@ -483,7 +489,7 @@ def crouch(p):
     return pose(leftFoot=(-0.015, -0.115, 0), rightFoot=(0.020, 0.205, 0), rightFoot__r=(38 + 2 * shift, 0, 6), leftFoot__r=(0, 0, -4),
                 hips__l=(-0.018 + 0.010 * shift, 0.055, -0.232 - 0.006 * breath), hips__r=(10, 1.5 * shift, 7), body__s=(1 + 0.014 * breath, 1 + 0.034 * breath, 1),
                 spine__r=(23 - 2.4 * breath, -2 * shift, -5 + 7 * look), head__r=(-29 + 1.5 * breath + 2 * wave_(p, 2, 1.1), 4 * look, 24 * look),
-                left__w=1, left__at=(-0.135, -0.070, 0.515), left__twist=-55, left__pole=(-0.95, 0.15, -0.1),
+                left__w=1, left__at=(-0.157, -0.103, 0.528), left__twist=-55, left__pole=(-0.95, 0.15, -0.1),   # on the coat over the knee
                 right__w=1, right__at=(0.415 + 0.008 * shift, -0.200, 0.840 + 0.008 * breath), right__pole=(0.6, 0.8, -0.2), left__up=0.012 + 0.006 * breath, right__up=0.016 + 0.006 * breath)
 
 
@@ -1108,12 +1114,17 @@ def build():
 
 def slimmed(path):
     """The last steps, on the exported file. `-- slim` does only these, when a slow computer was stopped before them."""
+    from drape import drape
     from slim_glb import slim
+    if any('targets' in p for m in Glb(path).doc['meshes'] for p in m['primitives']):
+        check(path)                                   # slim and draped already
+        return
     drop_resting(path)
     fine, trembling = (0.0034, 0.0018), (0.0026, 0.0013)
     slim(path, turn_limit=0.0074, move_limit=0.0040, small_colors=True, slack={'lantern': 2.2, 'skirt': 3.0, 'body': 2.5, 'head': 1.3},
          limits={'walk': fine, 'run': fine, 'sneak': fine, 'idle': fine, 'crouch': fine, 'downed': fine, 'scared': trembling, 'hide_shiver': trembling})
     shorten(path)
+    drape(path, report=True)                          # the coat gives way where a leg would come through it
     check(path)
 
 

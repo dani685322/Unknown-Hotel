@@ -1,6 +1,8 @@
 // What you hear of the small residents and of the night itself: keys that jingle by themselves, three knocks behind the coats, needles on the
 // floor, old doors that lean on each other, and the clock that strikes. Made with Web Audio while playing. Added to the game's SoundEngine.
 import { puff, tone } from './hotelSounds.js';
+import { strikeBell } from './clockwork.js';
+import { oldDoorsSettling } from './woodwork.js';
 
 export const smallSounds = {
   /** Five keys on one ring, one after the other. */
@@ -52,25 +54,11 @@ export const smallSounds = {
   },
   /** A stack of old doors settles against the one that has just been opened. */
   playOldDoors() {
-    if (!this.ctx) return;
-    const { ctx, masterGain: out } = this;
-    const at = ctx.currentTime + 0.32;
-    [0, 0.13, 0.31].forEach((late, i) => {
-      tone(ctx, out, at + late, { type: 'triangle', from: 128 - i * 16, to: 58, level: 0.3 - i * 0.06, attack: 0.002, length: 0.18 });
-      puff(ctx, out, at + late, { from: 900, to: 180, level: 0.24 - i * 0.05, attack: 0.002, length: 0.12 });
-    });
-    for (let i = 0; i < 8; i++) tone(ctx, out, at + 0.1 + i * 0.05, { type: 'sawtooth', from: 196 + i * 9, to: 170, level: 0.024, length: 0.05 });
+    if (this.ctx) oldDoorsSettling(this.ctx, this.masterGain, this.ctx.currentTime + 0.32);
   },
   /** The tower clock, somewhere above the roof: so many strokes, `gap` seconds apart. */
   playClockStrike(strokes, gap) {
-    if (!this.ctx) return;
-    const { ctx, masterGain: out } = this;
-    const at = ctx.currentTime + 0.25;
-    for (let i = 0; i < Math.min(12, strokes); i++) {
-      const when = at + i * gap;
-      puff(ctx, out, when, { from: 700, to: 160, level: 0.1, attack: 0.002, length: 0.06 });
-      [[98, 0.1, 2.2], [196, 0.17, 1.9], [233, 0.085, 1.5], [294, 0.055, 1.2], [392, 0.07, 1], [587, 0.025, 0.6]].forEach(([pitch, level, length]) => tone(ctx, out, when, { from: pitch, level, attack: 0.004, length }));
-    }
+    if (this.ctx) strikeBell(this.ctx, this.masterGain, this.ctx.currentTime, strokes, gap);
   },
 };
 

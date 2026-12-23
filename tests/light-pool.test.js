@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { LightPool, RoomLight } from '../src/graphics/LightPool.js';
+import { softSetLamp } from '../src/graphics/lampFeel.js';
 
 /** A row of halls with two chandeliers each, the first of which casts shadows, as the game builds them. */
 function hotel(halls = 4) {
@@ -47,6 +48,29 @@ for (const budget of [7, 5, 4]) {
     assert.equal(pool.slots.filter(({ light }) => light.visible).length, budget, 'the number of real lights stays the same');
   });
 }
+
+test('the lamps of the big rooms burn soft and warm, except on the lowest preset', () => {
+  const scene = new THREE.Scene();
+  const warm = softSetLamp(new RoomLight(0xffd8a0, 2, 20, 1.7));
+  const cold = softSetLamp(new RoomLight(0x9fe0cc, 2, 20, 1.7));
+  const fire = softSetLamp(new RoomLight(0xff6f24, 2, 20, 1.7));
+  cold.position.x = 3;
+  fire.position.x = -3;
+  scene.add(warm, cold, fire);
+  scene.updateMatrixWorld(true);
+  const pool = new LightPool(scene, 4);
+  pool.snap();
+  pool.update(new THREE.Vector3(0, 1.7, 1), 1 / 60);
+  const lit = (source) => pool.lightFor(source);
+  assert.ok(lit(warm).decay < 1.7 && lit(warm).intensity < 2, 'a longer falloff, and a little less strength');
+  assert.ok(lit(warm).color.b < warm.color.b, 'warmer than its own colour');
+  assert.equal(lit(cold).color.getHex(), cold.color.getHex(), 'gas light keeps its colour');
+  assert.equal(lit(fire).color.getHex(), fire.color.getHex(), 'so does a fire');
+
+  pool.softLamps = false; // 'lowest'
+  pool.update(new THREE.Vector3(0, 1.7, 1), 1 / 60);
+  assert.deepEqual([lit(warm).decay, lit(warm).intensity, lit(warm).color.getHex()], [1.7, 2, 0xffd8a0]);
+});
 
 test('two lamps of about the same strength do not take the last light from each other all the time', () => {
   const HZ = 60;

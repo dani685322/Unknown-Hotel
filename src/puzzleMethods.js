@@ -127,6 +127,7 @@ export const puzzleMethods = {
     this.solveEnds?.();
     if (roomType === 'finale' && this.fuses) { this.allLeversUp(); this.throwSwitch(); this.fuses.liftIn = 0; }
     if (this.currentRoomData?.calls) this.dismissConcierge();
+    this.clearAuditor?.(); // its account keeps no door shut any more
     if (this.currentRoomData?.timeclock) { this.currentRoomData.timeclock.stamped = true; this.currentRoomData.timeclock.item.done = true; }
     if (gate) this.raiseGate(this.currentRoomData);
   },
@@ -352,7 +353,7 @@ export const puzzleMethods = {
       onInteract: (item) => {
         item.done = true;
         this.reachFor(item.worldPos, 'pull');
-        this.sound.playCloset(true);
+        this.sound.playPicture?.();
         this.movingGates.push({ leaf, time: 0 });
         if (treasure) treasure.visible = true;
         light.intensity = 0.9;

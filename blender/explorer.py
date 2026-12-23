@@ -242,14 +242,15 @@ for k in range(5):
                              lambda t: 0.0095 - 0.003 * t, lambda t: 0.0095 - 0.003 * t, out, 5), WOOL))
 scarf += [tail, knot, *fringe]
 
-# Satchel strap: where a slanted plane meets the coat, from the -X shoulder to the +X hip.
+# Satchel strap: where a slanted plane meets the coat, from the -X shoulder to the +X hip. It never goes below the waist:
+# there the skirt swings and widens by itself, and a strap that hangs on the upper coat would be cut to pieces by it.
 def strap_z(a):
     lo, hi = 0.80, 1.385
     height = lambda z: (lambda p: p.z + 1.20 * p.x - 1.185)(coat_at(a, z, 0, False))
     for _ in range(30):
         mid = (lo + hi) / 2
         lo, hi = (mid, hi) if height(mid) < 0 else (lo, mid)
-    return lo
+    return (lo + 1.062 + math.sqrt((lo - 1.062) ** 2 + 0.040 ** 2)) / 2      # a soft lower edge: it runs along the hip
 
 
 loop = [(i / 28 * math.tau) for i in range(28)]
@@ -639,8 +640,10 @@ head = [*under, mop]
 # ---------------------------------------------------------------- joints
 # Knees, ankles, elbows and the waist seam of the coat: a finished (and shaded) tube is cut at one of its rings and both
 # ends get a dome around the middle of that ring, so that they turn in each other like a ball in its socket.
-def joint(obj, sides, ring, deep, names, domes=(32, 62), tip=True, mat=None):
-    """Cuts a loft of `sides` corners per ring. Returns (first part, second part, hinge). `deep`: half height of the dome."""
+def joint(obj, sides, ring, deep, names, domes=(32, 62), tip=True, mat=None, lip=None):
+    """Cuts a loft of `sides` corners per ring. Returns (first part, second part, hinge). `deep`: half height of the dome.
+    `lip`: rows of their own for the first part instead of its dome, [(width as a share of the ring's, metres along, shade)];
+    the first of them takes the place of the ring, and the edge after it stays sharp."""
     mesh = obj.data
     spots = [v.co.copy() for v in mesh.vertices]
     tones = [tuple(e.color) for e in mesh.color_attributes['Col'].data]
@@ -651,7 +654,13 @@ def joint(obj, sides, ring, deep, names, domes=(32, 62), tip=True, mat=None):
     out = []
     for name, part, way in ((names[0], rows[:ring + 1], step), (names[1], rows[ring:][::-1], -step)):
         last, tone = part[-1]
-        part = part + [([hinge + (p - hinge) * math.cos(math.radians(a)) + way * deep * math.sin(math.radians(a)) for p in last], tone) for a in domes]
+        sharp = None
+        if lip and not out:
+            own = [([hinge + (p - hinge) * wide + way * up for p in last], [(c[0] * k, c[1] * k, c[2] * k, c[3]) for c in tone]) for wide, up, k in lip]
+            sharp = len(part) - 1
+            part = part[:-1] + own
+        else:
+            part = part + [([hinge + (p - hinge) * math.cos(math.radians(a)) + way * deep * math.sin(math.radians(a)) for p in last], tone) for a in domes]
         bm = bmesh.new()
         vs = [[bm.verts.new(p) for p in row] for row, _ in part]
         colors = [c for _, row in part for c in row]
@@ -670,6 +679,11 @@ def joint(obj, sides, ring, deep, names, domes=(32, 62), tip=True, mat=None):
         piece = paint(add(name, bm, mat or obj.data.materials[0]))
         for entry, c in zip(piece.data.color_attributes['Col'].data, colors):
             entry.color = c
+        if sharp is not None:                           # the seam's edge keeps its corner instead of being rounded off
+            first = range(sharp * sides, (sharp + 1) * sides)
+            for edge in piece.data.edges:
+                if all(v in first for v in edge.vertices):
+                    edge.use_edge_sharp = True
         out.append(piece)
     bpy.data.objects.remove(obj)
     return out[0], out[1], hinge
@@ -704,7 +718,10 @@ for s, side in ((-1, 'left'), (1, 'right')):
     limbs[side] += [upper], [fore, cuff, hand]
     JOINTS[side] = knee, ankle, elbow
 # The skirt of the coat swings by itself, with its pockets and the four lower buttons. The front panel is an open sheet.
-skirt, bodice, waist = joint(coat, SIDES, 3 + heights[1:].index(0.99), 0.180 * tall, ('skirt', 'coat'), domes=(22, 46), tip=False)
+# The upper coat fits into it like a ball. The skirt's own top is a flat ledge and then stays well inside: when it widens or
+# leans, the seam is one clean edge instead of two round skins crossing in teeth.
+WAIST_LIP = [(1.014, 0.0, 1.0), (0.862, 0.006 * tall, 0.80), (0.79, 0.060 * tall, 0.90), (0.62, 0.118 * tall, 1.0)]
+skirt, bodice, waist = joint(coat, SIDES, 3 + heights[1:].index(0.99), 0.180 * tall, ('skirt', 'coat'), domes=(22, 46), tip=False, lip=WAIST_LIP)
 waist = Vector((0, 0, waist.z))
 WIDE = 6 + 3                                          # corners per row of the panel (see slab)
 sheet_, shades_ = [v.co.copy() for v in panel.data.vertices], [tuple(e.color) for e in panel.data.color_attributes['Col'].data]
@@ -713,8 +730,10 @@ cut = min(range(len(rows)), key=lambda i: abs(rows[i][0][4].z - waist.z))
 
 
 def tucked(row, down):
-    """One more row, bent into the coat, so that no gap shows at the seam."""
-    return [Vector((p.x * 0.93, p.y * 0.90, p.z + (-0.035 if down else 0.035))) for p in row[0]], row[1]
+    """One more row, bent into the coat, so that no gap shows at the seam. The lower one goes further in: the skirt it
+    belongs to can be a seventh deeper than the upper coat, and it must not come out of that again."""
+    wide, deep = (0.93, 0.90) if down else (0.84, 0.76)
+    return [Vector((p.x * wide, p.y * deep, p.z + (-0.035 if down else 0.030))) for p in row[0]], row[1]
 
 
 sheets = []
