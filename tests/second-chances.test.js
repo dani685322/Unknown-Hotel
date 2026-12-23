@@ -39,12 +39,12 @@ const settle = (run, bonus = 0) => {
 };
 const reload = (run) => ({ ...run, paidRun: null });
 
-for (const again of [false, true]) test(`gold found after a visit to the shop is paid in full${again ? ', also after the page was closed' : ''}`, () => {
+for (const again of [false, true]) test(`gold found after some of it has gone to the Lodger or the Miscount is paid in full${again ? ', also after the page was closed' : ''}`, () => {
   store[KEY] = '{}';
   let run = newRun();
   run.gold = 120;
   assert.equal(settle(run), 120, 'the first death');
-  run.changeGold(run.gold - 60);
+  run.changeGold(run.gold - 60); // rents, and doors that were counted twice
   assert.deepEqual([run.gold, run.goldBanked, run.bankedSpent], [60, 60, 60]);
   if (again) run = reload(run);
   const copy = reload(run);
@@ -92,5 +92,7 @@ test('Linen keeps to the same side for the whole party, and to both sides equall
 
 test('whoever comes in behind the leader meets the same monster', () => {
   const at = (roomNum, lastEntityRoom) => chooseEntityEncounter({ roomType: 'standard', variation: 'corridor', roomNum, sessionSeed: 4242, lastEntityRoom, chance: 1 });
-  for (let room = 5; room < 95; room++) assert.equal(at(room, -10), at(room, -10));
+  const met = new Set();
+  for (let room = 5; room < 100; room++) { assert.equal(at(room, -10), at(room, -10)); met.add(at(room, -10)); }
+  assert.ok(met.size > 4, 'not always the same one');
 });

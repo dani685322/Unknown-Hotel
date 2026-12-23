@@ -1,9 +1,10 @@
 // Seeded room planning for the legacy first-person hotel in index.html.
 // Geometry remains owned by DoorsHotelGame; this module owns which room to build.
-import { SPECIAL_ROOMS, chooseSpecialRooms, fixedRoom } from './specialRooms.js';
-import { hallShapesOf, suitsShape } from './hallShapes.js';
-import { floorOfRun } from './floors.js';
+import { SPECIAL_ROOMS, chooseSpecialRooms } from './specialRooms.js';
+import { HALL_SHAPES, hallShapesOf, suitsShape } from './hallShapes.js';
+import { floorOfRun, floorRecord } from './floors.js';
 import { DEPTHS, wingOf } from './wings.js';
+import { hasRails } from '../entities/coverRules.js';
 
 export function createSeededRng(seed) {
   let a = seed >>> 0;
@@ -16,9 +17,6 @@ export function createSeededRng(seed) {
   };
 }
 
-/** The rooms in front of Seek, the library, the courtyard and the exit, which are entered through the middle of the wall. */
-const CENTRE_DOOR_ROOMS = new Set([34, 49, 51, 89, 99]);
-
 /** What lies in the niche behind a picture. */
 function rollSecret(rng) {
   const roll = rng();
@@ -28,15 +26,19 @@ function rollSecret(rng) {
   return { kind: 'coins_large', gold: 35 + Math.floor(rng() * 46) };
 }
 
-const isLandmark = (roomNum) => roomNum <= 0 || [35, 50, 90].includes(roomNum) || roomNum >= 100 || Boolean(fixedRoom(roomNum)); // the same doors on both floors
+/** Rooms that stand at a fixed place in every run. */
+const isLandmark = (roomNum, { fixed, rooms }) => roomNum < 0 || roomNum >= rooms || Object.hasOwn(fixed, roomNum);
 
 /** What an ordinary door leads to before the big rooms are handed out: 'dark', 'locked', 'dupe', 'standard', or null for the landmarks. */
 function ordinaryKind(roomNum, sessionSeed) {
-  if (isLandmark(roomNum)) return null;
+  const record = floorRecord(sessionSeed);
+  if (isLandmark(roomNum, record)) return null;
+  const [dark, locked, dupe] = record.odds ?? [0.18, 0.34, 0.43];
   const roll = createSeededRng(sessionSeed + roomNum * 7919)();
-  if (roll < 0.18) return 'dark';
-  if (roll < 0.34) return 'locked';
-  return roll < 0.43 && roomNum > 3 && !CENTRE_DOOR_ROOMS.has(roomNum) ? 'dupe' : 'standard';
+  if (roomNum <= (record.calm ?? 0)) return 'standard';
+  if (roll < dark) return 'dark';
+  if (roll < locked) return 'locked';
+  return roll < dupe && roomNum > 3 && !Object.hasOwn(record.fixed, roomNum + 1) ? 'dupe' : 'standard'; // those are entered through the middle of the wall
 }
 
 /** Every big room of a run: Map(room number → kind). */
@@ -46,9 +48,33 @@ export const specialRoomsOf = (sessionSeed) => chooseSpecialRooms(sessionSeed, {
 });
 
 /** What lies behind a door: one of the four ordinary kinds, a big room, or null for the landmarks. */
-const kindOf = (roomNum, sessionSeed, special) => fixedRoom(roomNum, floorOfRun(sessionSeed)) ?? special.get(roomNum) ?? ordinaryKind(roomNum, sessionSeed);
+const kindOf = (roomNum, sessionSeed, special) => floorRecord(sessionSeed).fixed[roomNum]?.roomType ?? special.get(roomNum) ?? ordinaryKind(roomNum, sessionSeed);
+
+const HALLWAY = new Set(['standard', 'locked', 'dupe', 'dark']);
+
+const CLOCK_EVERY = 4;
+/** The halls where a clock hangs that can be wound: one in every block of four doors, from Door 3 on. Only in a race. */
+const clocksOf = new Map();
+export function clockRooms(sessionSeed) {
+  const { race, rooms } = floorRecord(sessionSeed);
+  if (!race) return new Set();
+  if (clocksOf.has(sessionSeed)) return clocksOf.get(sessionSeed);
+  const rng = createSeededRng((sessionSeed ^ 0x41c6ce57) >>> 0);
+  const special = specialRoomsOf(sessionSeed);
+  const chosen = new Set();
+  for (let first = 3; first + CLOCK_EVERY - 1 < rooms - 1; first += CLOCK_EVERY) {
+    const roll = rng();
+    const halls = Array.from({ length: CLOCK_EVERY }, (_, i) => first + i).filter((room) => HALLWAY.has(kindOf(room, sessionSeed, special)));
+    if (halls.length) chosen.add(halls[Math.floor(roll * halls.length)]);
+  }
+  clocksOf.set(sessionSeed, chosen);
+  if (clocksOf.size > 8) clocksOf.delete(clocksOf.keys().next().value);
+  return chosen;
+}
 
 export function createRoomPlan(roomNum, sessionSeed) {
+  const record = floorRecord(sessionSeed);
+  const own = record.fixed[Math.min(roomNum, record.rooms)];
   const cellars = floorOfRun(sessionSeed) === 2;
   const rng = createSeededRng(sessionSeed + roomNum * 7919);
   let roomType = 'standard';
@@ -59,43 +85,17 @@ export function createRoomPlan(roomNum, sessionSeed) {
   let variation = 'straight';
   let floor = 'carpet';
 
-  if (roomNum === 0) {
-    roomType = 'reception';
-    subtitle = cellars ? 'The Lower Reception' : 'The Reception Lobby';
-    [width, length, height] = cellars ? [24, 26, 6.6] : [24, 26, 8];
-  } else if (roomNum === 35) {
-    roomType = 'seek';
-    subtitle = cellars ? 'The Old Railway' : 'Seek Grand Corridor';
-    width = 26;
-    length = 64;
-    height = 5.6;
-  } else if (roomNum === 50) {
-    roomType = 'library';
-    subtitle = cellars ? 'The Boiler House (Stay Silent!)' : 'The Library (Stay Silent!)';
-    width = 34;
-    length = 46;
-    height = 11;
-  } else if (roomNum === 90 && !cellars) {
-    roomType = 'courtyard';
-    subtitle = 'The Rainy Courtyard';
-    width = 30;
-    length = 38;
-    height = 14;
-  } else if (roomNum >= 100) {
-    roomType = 'finale';
-    subtitle = cellars ? 'The Winding House (Exit)' : 'Electrical Room (Exit)';
-    width = 22;
-    length = 28;
-    height = 8;
+  if (own) {
+    ({ roomType, subtitle, width, length, height } = own);
   } else {
     rng(); // the number that ordinaryKind looks at
     const special = specialRoomsOf(sessionSeed);
     roomType = kindOf(roomNum, sessionSeed, special);
-    if (roomType === 'dark') subtitle = 'Dark Room (Watch for Screech)';
-    else if (roomType === 'locked') subtitle = 'Locked Room (Find Key or Lockpick)';
-    else if (roomType === 'dupe') subtitle = 'Corridor (Watch for Dupe Doors)';
+    if (roomType === 'dark') subtitle = 'Dark Room';
+    else if (roomType === 'locked') subtitle = 'Locked Room';
+    else if (roomType === 'dupe') subtitle = 'Two Doors';
     else if (Object.hasOwn(SPECIAL_ROOMS, roomType)) ({ subtitle, width, length, height } = SPECIAL_ROOMS[roomType]);
-    if (cellars && roomType === 'dark') subtitle = 'No Light Down Here (Watch for Screech)';
+    if (cellars && roomType === 'dark') subtitle = 'No Light Down Here';
     const hall = hallShapesOf(sessionSeed, (room) => kindOf(room, sessionSeed, special)).get(roomNum);
     if (hall) {
       ({ shape: variation, width, length, floor } = hall);
@@ -106,25 +106,30 @@ export function createRoomPlan(roomNum, sessionSeed) {
   // Rolled apart from the rest, so that the rooms themselves stay as they are.
   const extra = createSeededRng(sessionSeed + roomNum * 7919 + 0x2b5c9);
   const gate = roomType === 'standard' && ['corridor', 'narrow', 'screens', 'columns'].includes(variation) && roomNum >= 7 && extra() < 0.24;
-  if (gate) subtitle = 'Barred Corridor (Find the Lever)';
-  const secret = !cellars && ['standard', 'locked', 'dark'].includes(roomType) && !['service', 'salon'].includes(variation) && roomNum >= 2 && extra() < 0.15 ? rollSecret(extra) : null;
+  if (gate) subtitle = 'Barred Corridor';
+  const secret = !cellars && ['standard', 'locked', 'dark'].includes(roomType) && variation !== 'salon' && !HALL_SHAPES[variation]?.staff && roomNum >= 2 && extra() < 0.15 ? rollSecret(extra) : null;
 
   const kit = cellars ? DEPTHS[wingOf(roomNum, sessionSeed)].kit : null; // the building parts of its halls
   if (kit) floor = 'ground';
-  return { roomNum, roomType, subtitle, width, length, height, variation, floor, kit, gate, secret, rng };
+  return { roomNum, roomType, subtitle, width, length, height, variation, floor, kit, gate, secret, clock: clockRooms(sessionSeed).has(roomNum), rng };
 }
 
-const HALLWAY = new Set(['standard', 'locked', 'dupe', 'dark']);
-/** Who may come: from which door on, how often compared to the others, and in which rooms. */
+/** The Rosace needs plaster overhead: there is none over the courtyard and the winter garden, and none left over the lake. */
+const NO_PLASTER = new Set(['lake', 'courtyard', 'glasshouse']);
+/** The Girandole flies from one end of a room to the other: no walls and no winding way in between. */
+const NO_FLIGHT = new Set(['lake', 'bedrooms', 'railway', 'seek']);
+/** Who may come: from which door on, how often compared to the others, and in which rooms. In the Cellars Clatter has the place of the Rosace, and keeps to its rails. */
 const ENCOUNTERS = [
-  { kind: 'rush', from: 4, weight: () => 42, fits: ({ roomType }) => roomType !== 'lake' }, // a sunken hotel lies in his way there
-  { kind: 'ambush', from: 12, weight: (room) => 4 + room * 0.07, fits: ({ roomType }) => roomType !== 'lake' },
+  { kind: 'rush', from: 4, weight: () => 42, fits: ({ roomType, variation, floor }) => (floor === 2 ? hasRails({ roomType, variation }) : !NO_PLASTER.has(roomType)) },
+  { kind: 'ambush', from: 12, weight: (room) => 4 + room * 0.07, fits: ({ roomType }) => !NO_FLIGHT.has(roomType) },
   { kind: 'eyes', from: 5, weight: () => 20 },
   { kind: 'gloam', from: 8, weight: () => 10, fits: ({ roomType }) => roomType !== 'dark' }, // it needs lamps to put out
   { kind: 'porter', from: 14, weight: () => 12, fits: ({ roomType }) => HALLWAY.has(roomType) },
   { kind: 'linen', from: 22, weight: () => 18, fits: ({ roomType }) => HALLWAY.has(roomType) && roomType !== 'dark' },
   { kind: 'sitter', from: 30, weight: () => 14.5, fits: ({ roomType }) => HALLWAY.has(roomType) },
 ];
+/** Whether one of them can come into a room at all, whoever calls. */
+export const visitorFits = (kind, { roomType, variation }, floor = 1) => ENCOUNTERS.find((one) => one.kind === kind)?.fits?.({ roomType, variation, floor }) ?? true;
 /** After a monster at least this many doors are quiet, and after LONG_QUIET doors one becomes more likely with every door. */
 const QUIET = 3;
 const LONG_QUIET = 6;
@@ -133,14 +138,16 @@ const LONG_QUIET = 6;
 export function chooseEntityEncounter({ roomType, variation, roomNum, sessionSeed, lastEntityRoom, chance = 1, pause = QUIET }) {
   const roll = createSeededRng(sessionSeed + roomNum * 7919 + 0x5f3759df);
   const [whether, which, screech] = [roll(), roll(), roll()];
-  if (SPECIAL_ROOMS[roomType]?.quiet) return null; // the shop is a safe place, and the Concierge shares his corridor with nobody
+  const mode = floorRecord(sessionSeed).monsters; // a floor may keep some of them out, and leave more doors between two
+  if (SPECIAL_ROOMS[roomType]?.quiet || roomType === 'railway') return null; // the shop is a safe place, the Concierge shares his corridor with nobody, and on the railway the train is enough
   // Screech belongs to the dark rooms and does not count as one of the big ones.
-  if (roomType === 'dark' && screech < Math.min(pause < QUIET ? 0.93 : 0.85, 0.45 * chance)) return 'screech';
+  if (roomType === 'dark' && screech < Math.min(pause < QUIET ? 0.93 : 0.85, (mode?.screech ?? 0.45) * chance)) return 'screech';
   const quiet = roomNum - Math.max(0, lastEntityRoom);
-  if (roomNum < 4 || quiet < pause) return null;
-  const likely = (0.36 + Math.min(0.16, roomNum * 0.002)) * chance + Math.max(0, quiet - LONG_QUIET) * 0.09;
+  if (roomNum < 4 || quiet < (mode ? mode.quiet - QUIET + pause : pause)) return null;
+  const likely = (0.36 + Math.min(0.16, roomNum * 0.002)) * chance * (mode?.chance ?? 1) + Math.max(0, quiet - LONG_QUIET) * (mode?.longQuiet ?? 0.09);
   if (whether >= Math.min(pause < QUIET ? 0.93 : 0.9, likely)) return null;
-  const able = ENCOUNTERS.filter(({ kind, from, fits }) => roomNum >= from && suitsShape(kind, variation, floorOfRun(sessionSeed)) && (fits?.({ roomType }) ?? true)).map(({ kind, weight }) => ({ kind, weight: weight(roomNum) }));
+  const floor = floorOfRun(sessionSeed);
+  const able = ENCOUNTERS.filter(({ kind, from }) => roomNum >= from && (mode?.only.includes(kind) ?? true) && suitsShape(kind, variation, floor) && visitorFits(kind, { roomType, variation }, floor)).map(({ kind, weight }) => ({ kind, weight: weight(roomNum) }));
   let left = which * able.reduce((sum, { weight }) => sum + weight, 0);
   for (const { kind, weight } of able) { left -= weight; if (left <= 0) return kind; }
   return able.at(-1)?.kind ?? null;

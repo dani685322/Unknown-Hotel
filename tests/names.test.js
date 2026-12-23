@@ -1,5 +1,5 @@
 // Finds names that are used but never declared or imported, and imports that nobody uses, in every file of src and server.
-// A forgotten import only shows itself when that very line runs, which may be behind Door 90; this finds it at once.
+// A forgotten import only shows itself when that very line runs, which may be behind Door 80; this finds it at once.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

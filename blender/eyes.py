@@ -1,485 +1,371 @@
-"""The Vigil Chandelier, an original design for this hotel: tarnished brass grown together with flesh.
-Its great eye has a keyhole for a pupil. Centred on that eye."""
+"""The Gazelier (file and node key: eyes). An original resident of this hotel, from Door 005.
+
+A gas chandelier that has come down from its ceiling: tarnished brass, a lyre of three ribs round the middle burner, a
+hoop with cut glass, and four billiard hoods of old tin. Under every hood burn two gas flames in frosted tulips, so that
+four beams fall outward and down on the carpet: to the front, the back and both sides, a quarter turn apart. It has no
+face and nothing on it looks at anybody; the tulips are fluted, open at the top and stand upright, with a long flame
+low in each. Only its light is dangerous. The flames are yellow, blue at the root.
+
+    blender --background --factory-startup --threads 3 --python blender/eyes.py
+
+Origin: the middle of the lyre (the game hangs it 2.05 m above the floor). eye_0 is the large burner in the middle; the
+pairs are 1 and 2 in front (+z in the game), 3 and 4 at +x, 5 and 6 behind, 7 and 8 at -x.
+Pictures and checks: guest_preview.py. The creature that had this file name before lies in eyes_before_gas.py.
+"""
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hotel_kit import *
+from guest_kit import *
 
-start(11)
+begin(5)
 R = random.Random(5)
-brass = material('brass', '#c79a4e', 0.34, 0.45)
-flesh = material('flesh', '#b8a2c0', 0.36)
-wet = material('wet', '#ffffff', 0.06)
-verdigris = material('glow-verdigris', '#1c7a62', 0.12, emit='#12d69a')
-amber = material('glow-amber', '#a85a10', 0.12, emit='#ff6a08')
+METAL = white('metal', 0.36, 0.55)
+CUT = white('crystal', 0.06)
+GLASS = material('glass', '#ffffff', 0.42, 0.0, emit='#8a6334')
+GLASS.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 0.50
+FLAME = material('glow-flame', '#ffd27a', 0.6, emit='#ffc55e')
+ROOT = material('glow-root', '#4f86ff', 0.6, emit='#2f62ff')
 
-rad, V = math.radians, Vector
-
-
-def mix(a, b, t):
-    t = max(0.0, min(1.0, t))
-    return tuple(x + (y - x) * t for x, y in zip(a, b))
+GOLD, OLD, WORN, SOOT, GREEN = srgb('#b8934f'), srgb('#4b361b'), srgb('#ead29a'), srgb('#0d0a08'), srgb('#5f7466')
+TIN, TIN_DARK, ENAMEL = srgb('#74767a'), srgb('#26272b'), srgb('#efe6d0')
+ICE, ICE_DEEP = srgb('#f7f3ea'), srgb('#8b90a2')
 
 
-def direction(theta, phi):
-    """theta: degrees away from the gaze (-Y). phi: radians around it, 0 = +X, pi/2 = up."""
-    t = rad(theta)
-    return V((math.sin(t) * math.cos(phi), -math.cos(t), math.sin(t) * math.sin(phi)))
+def tarnish(co, n):
+    c = mix(GOLD, OLD, 0.42 + 0.95 * noise.fractal(co * 6, 1, 2, 3))
+    c = mix(c, WORN, 0.35 * clamp(n.z) * (0.5 + noise.noise(co * 11)))
+    return mix(c, GREEN, 0.45 * ease(noise.noise(co * 9 + Vector((9, 0, 0))), 0.25, 0.6))
 
 
-def colour(obj, cols):
-    layer = obj.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
-    for entry, c in zip(layer.data, cols):
-        entry.color = (*c, 1)
-    obj.data.color_attributes.active_color = layer
-    return obj
+def brass(obj):
+    return paint(obj, tarnish)
 
 
-# ---------------------------------------------------------------- eyeballs
-WHITE, PINK, RAW = srgb('#eef6ff'), srgb('#dca0a0'), srgb('#7c1c20')
-VEIN, VEIN_END, BLACK = srgb('#a01512'), srgb('#d8705c'), srgb('#030203')
-
-
-def eyeball(name, radius, glow, iris, pupil, segs, veins, keyhole=False, seed=0):
-    """One smooth ball, pupil and iris on a bulging cornea. The iris is dark with a ragged burning ring at the pupil."""
-    rng = random.Random(seed)
-    phis = [i / segs * math.tau - math.pi for i in range(segs)]
-    length, w0, w1 = pupil * 2.35, pupil * 0.42, pupil * 1.05
-    if keyhole:  # put vertices exactly on the corners of the keyhole
-        side = math.atan2(w1, length)
-        neck = math.acos(min(1, w0 * 1.45 / pupil))
-        for want in (-math.pi / 2 - side, -math.pi / 2 + side, -neck, -math.pi + neck):
-            k = min(range(segs), key=lambda i: abs(phis[i] - want))
-            phis[k] = want
-
-    def hole(phi):
-        if not keyhole or math.sin(phi) >= -0.05:
-            return pupil
-        u, v = abs(math.cos(phi)), -math.sin(phi)
-        lean = u - (w1 - w0) * v / length
-        t = min(length / v, w0 / lean if lean > 1e-4 else 1e9)
-        return max(pupil, t)
-    dark, mid, pale = ((srgb('#04201b'), srgb('#1c6b58'), srgb('#7cc9a8')) if glow is verdigris else (srgb('#241003'), srgb('#7a3a08'), srgb('#d08a2c')))
-    burn = [rng.uniform(0.16, 0.66) if i % 2 else rng.uniform(0.07, 0.17) for i in range(segs)]
-    strand = [rng.random() for _ in range(segs)]
-
-    rings, cols = [], []
-
-    def ring(theta_of, col_of):
-        rings.append([theta_of(i, p) for i, p in enumerate(phis)])
-        cols.append([col_of(i, p) for i, p in enumerate(phis)])
-    ring(lambda i, p: hole(p) * 0.96, lambda i, p: BLACK)
-    ring(lambda i, p: hole(p), lambda i, p: BLACK)
-    ring(lambda i, p: hole(p) + (iris - hole(p)) * burn[i], lambda i, p: mix(mid, pale, strand[i]))
-    if keyhole:
-        ring(lambda i, p: hole(p) + (iris - hole(p)) * 0.80, lambda i, p: mix(dark, mid, 0.3 + 0.7 * strand[i]))
-    if keyhole:
-        ring(lambda i, p: iris * 0.95, lambda i, p: mix(BLACK, dark, 0.6))
-    ring(lambda i, p: iris * 1.0, lambda i, p: mix(BLACK, dark, 0.8))
-    ring(lambda i, p: iris * 1.045, lambda i, p: mix(WHITE, PINK, 0.35))
-    for theta, t in ((iris * 1.25, 0.0), (56, 0.15), (72, 0.5), (90, 0.7), (112, 1.0), (145, 1.0)) if keyhole else ((iris * 1.3, 0.0), (64, 0.3), (88, 0.7), (122, 1.0)):
-        ring(lambda i, p: theta, lambda i, p: mix(mix(WHITE, PINK, t * 1.6), RAW, t * 0.55))
-
-    def surface(theta, lift=0.0):
-        k = max(0.0, 1 - (theta / (iris * 1.12)) ** 2)
-        return radius * (1 + 0.085 * k ** 0.8 + lift)
-    bm = bmesh.new()
-    tint = [BLACK]
-    front = bm.verts.new(direction(0, 0) * surface(0))
-    grid = []
-    for thetas, cs in zip(rings, cols):
-        grid.append([bm.verts.new(direction(t, p) * surface(t)) for t, p in zip(thetas, phis)])
-        tint += cs
-    back = bm.verts.new((0, radius, 0))
-    tint.append(RAW)
-    for i in range(segs):
-        j = (i + 1) % segs
-        bm.faces.new((front, grid[0][i], grid[0][j]))
-        bm.faces.new((back, grid[-1][j], grid[-1][i]))
-        for k, (a, b) in enumerate(zip(grid, grid[1:])):
-            bm.faces.new((a[i], b[i], b[j], a[j])).material_index = 1 if k == 1 else 0
-
-    def vein(theta, phi, width, goal, depth, heading=0.0):
-        """A flat, crooked red thread that lies on the white and thins out towards the iris."""
-        trail = []
-        while theta > goal:
-            trail.append((theta, phi))
-            theta -= 6.5 if keyhole else 9
-            heading = heading * 0.6 + rng.uniform(-6, 6)
-            phi += rad(heading) / max(0.5, math.sin(rad(theta)))
-        if len(trail) < 3:
-            return
-        previous = None
-        for n, (t, p) in enumerate(trail):
-            f = n / (len(trail) - 1)
-            here = direction(t, p)
-            ahead = direction(*trail[min(n + 1, len(trail) - 1)]) - direction(*trail[max(n - 1, 0)])
-            across = here.cross(ahead).normalized() * width * (1.05 - f) * radius
-            at = here * surface(t, 0.007 if keyhole else 0.012)
-            pair = [bm.verts.new(at - across), bm.verts.new(at + across)]
-            tint.extend([mix(VEIN, VEIN_END, f * 0.9)] * 2)
-            if previous:
-                bm.faces.new((previous[0], previous[1], pair[1], pair[0]))
-            previous = pair
-            if depth and 1 < n < len(trail) - 2 and rng.random() < (0.4 if keyhole else 0.25):
-                vein(t, p, width * (1 - f) * 0.75, goal + rng.uniform(-2, 8), depth - 1, rng.choice((-1, 1)) * 14)
-    for n in range(veins):
-        vein(108, (n + rng.uniform(-0.35, 0.35)) / veins * math.tau, rng.uniform(0.020, 0.042), iris + rng.uniform(3, 15), 1)
-    bm.normal_update()
-    for f in bm.faces:
-        if f.normal.dot(f.calc_center_median()) < 0:
-            f.normal_flip()
-    obj = add(name, bm, wet)
-    obj.data.materials.append(glow)
-    return colour(obj, tint)
-
-
-# ---------------------------------------------------------------- flesh
-def lids(name, centre, radius, side, up, down, segs, seat=None, reach=1.4, tilt=0, pulls=(), full=False, seed=0, tents=()):
-    """
-    A fleshy pod around an eye with an almond opening. Its inside never comes nearer than the bulge of the cornea, so
-    the eye turns freely. `seat` is the direction in which the pod stretches into its cup.
-    """
-    lean = rad(tilt)
-
-    def opening(phi):
-        p = phi - lean
-        u, v = abs(math.cos(p)), abs(math.sin(p))
-        tall = up if math.sin(p) > 0 else down
-        low, high = 0.0, 90.0
-        for _ in range(24):
-            t = (low + high) / 2
-            low, high = (t, high) if t * v < tall * (1 - min(1, t * u / side) ** 1.9) else (low, t)
-        for at, amount in pulls:
-            gap = (phi - at + math.pi) % math.tau - math.pi
-            low += amount * math.exp(-(gap / 0.17) ** 2)
-        return low
-    steps = [(16, 1.11), (1, 1.11), (0, 1.14), (3, 1.215), (10, 1.235), (15, 1.17), (23, 1.27)] if full else \
-            [(12, 1.13), (0, 1.135), (3, 1.22), (11, 1.24), (17, 1.165), (27, 1.25)]
-    bm = bmesh.new()
-    tint, grid = [], []
-    skin = [srgb('#6a1018'), srgb('#e0584e'), srgb('#ffc2b4'), srgb('#ffe0d2'), srgb('#d8a49c'), srgb('#6a3040'), srgb('#c0949a')]
-    if not full:
-        skin = [*skin[:2], *skin[3:]]
-    def point(theta, phi, r, calm):
-        d = direction(theta, phi)
-        lump = noise.noise(d * 2.6 + V((seed * 7.1, 0, 0))) * (0.11 if full else 0.07) + noise.noise(d * 6 + V((0, seed * 3.3, 0))) * 0.05
-        if r > 1.18:  # lips and folds of uneven thickness
-            r += 0.045 * noise.noise(V((math.cos(phi) * 2.2, math.sin(phi) * 2.2, seed * 5.7 + r * 3)))
-        if calm:
-            r += 0.10 * max(0, math.sin(phi)) * math.exp(-((theta - opening(phi) - 13) / 12) ** 2)  # the heavy brow
-        r += lump * calm
-        for at, height, width in tents:  # skin stretched out to the brass like canvas
-            gap = math.acos(max(-1, min(1, d.dot(at))))
-            r += height * (0.65 * math.exp(-(gap / width) ** 2) + 0.35 * math.exp(-gap / width * 1.6)) * calm
-        if seat:
-            r += (reach - 1.2) * max(0.0, d.dot(seat)) ** 5 * min(1, calm + 0.2)
-        return V(centre) + d * r * radius
-    phis = [i / segs * math.tau for i in range(segs)]
-    for k, (step, r) in enumerate(steps):
-        calm = 0 if k < 3 else (0.5 if k < 5 else 1)
-        grid.append([bm.verts.new(point(opening(p) + step, p, r, calm)) for p in phis])
-        tint += [skin[k]] * segs
-    for t, r in (((0.16, 1.27), (0.36, 1.25), (0.70, 1.18)) if full else ((0.40, 1.23), (0.76, 1.17))):
-        grid.append([bm.verts.new(point((opening(p) + steps[-1][0]) * (1 - t) + 180 * t, p, r, 1)) for p in phis])
-        tint += [mix(srgb('#a8707c'), srgb('#5c3244'), t)] * segs
-    back = bm.verts.new(point(180, 0, 1.15, 1))
-    tint.append(srgb('#5a2024'))
-    for i in range(segs):
-        j = (i + 1) % segs
-        for a, b in zip(grid, grid[1:]):
-            bm.faces.new((a[j], a[i], b[i], b[j]))
-        bm.faces.new((back, grid[-1][j], grid[-1][i]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    probe = grid[4][0]
-    bm.normal_update()
-    if probe.normal.dot(probe.co - V(centre)) < 0:
-        bmesh.ops.reverse_faces(bm, faces=bm.faces)
-    obj = colour(add(name, bm, flesh), tint)
-
-    def bruise(co, n):
-        q = co - V(centre)
-        a = noise.fractal(q / radius * 2.2 + V((seed, 0, 0)), 1.0, 2.0, 3)
-        b = noise.noise(q / radius * 5 + V((0, 4, seed)))
-        return mix(mix((1, 1, 1), srgb('#94709c'), a * 1.6), srgb('#ff8f86'), b * 0.9)
-    return paint(obj, bruise), opening
-
-
-def sinew(points, thick, thin, sides=5, steps=5):
-    """A tendon: broad where it grows out of the flesh, stretched thin at its end."""
-    obj = tube('sinew', flesh, curve(points, steps), lambda t: thin + (thick - thin) * (1 - t) ** 1.8 + 0.12 * thick * math.sin(t * 17), sides)
-    return paint(obj, lambda co, n: mix(srgb('#7c3c4a'), srgb('#e0aaa4'), 0.5 + 0.9 * noise.noise(co * 14)))
-
-
-# ---------------------------------------------------------------- brass
-def twist(points, radius, turns=3.0, lobes=3, depth=0.24):
+# ================================================================ metalwork
+def twist(points, radius, turns=3.0, lobes=3, depth=0.22, closed=False):
     """A wrought bar twisted like barley sugar."""
     size = radius if callable(radius) else (lambda t: radius)
-    pts = [V(p) for p in points]
-    bm, rings, side, sides = bmesh.new(), [], None, lobes * 2
+    pts = [Vector(p) for p in points]
+    bm, rows, side, sides = bmesh.new(), [], None, lobes * 2
+    n = len(pts)
     for i, p in enumerate(pts):
-        along = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        side = side or along.orthogonal().normalized()
+        along = (pts[(i + 1) % n if closed else min(i + 1, n - 1)] - pts[i - 1 if closed or i else 0]).normalized()
+        side = Vector((0, 0, 1)) if side is None and abs(along.z) < 0.9 else side or along.orthogonal().normalized()
         side = (side - along * side.dot(along)).normalized()
-        up, t = along.cross(side), i / (len(pts) - 1)
-        rings.append([bm.verts.new(p + (side * math.cos(a) + up * math.sin(a)) * size(t) * (1 + (depth if k % 2 else -depth)))
-                      for k, a in ((k, k / sides * math.tau + t * turns * math.tau) for k in range(sides))])
-    for a, b in zip(rings, rings[1:]):
+        up, t = along.cross(side), i / (n if closed else n - 1)
+        rows.append([bm.verts.new(p + (side * cos(a) + up * sin(a)) * size(t) * (1 + (depth if k % 2 else -depth))) for k, a in ((k, k / sides * TAU + t * turns * TAU) for k in range(sides))])
+    for a, b in list(zip(rows, rows[1:])) + ([(rows[-1], rows[0])] if closed else []):
         for i in range(sides):
             j = (i + 1) % sides
             bm.faces.new((a[i], a[j], b[j], b[i]))
-    bm.faces.new(list(reversed(rings[0])))
-    bm.faces.new(rings[-1])
+    if not closed:
+        bm.faces.new(list(reversed(rows[0])))
+        bm.faces.new(rows[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return add('twist', bm, brass)
+    return brass(add('twist', bm, METAL))
 
 
-def aim(obj, loc, axis):
-    """Turns an object made along +Z so that +Z points along `axis`, then moves it."""
-    obj.data.transform(Matrix.Translation(loc) @ V(axis).to_track_quat('Z', 'Y').to_matrix().to_4x4())
-    return obj
+def turnery(profile, sides, loc=(0, 0, 0)):
+    return brass(outward(lathe('turnery', METAL, profile, sides, loc)))
 
 
-def cup(centre, r, seat, seed):
-    """A candle cup of brass leaves that clutch the pod: tall at the back and sides, low in front of the eye. Below it a drip pan."""
-    rng = random.Random(seed)
-    front = (V((0, -1, 0)) - seat * seat.dot(V((0, -1, 0)))).normalized()
-    side = seat.cross(front)
-    sides, bm, rows = 18, bmesh.new(), []
-    tips = [rng.uniform(-6, 7) for _ in range(6)]
-
-    def row(t, lift):
-        out = []
-        for k in range(sides):
-            a = k / sides * math.tau
-            low = (1 + math.cos(a)) / 2
-            tall = (92 - 44 * low ** 1.4 + tips[k // 3]) if k % 3 == 1 else (52 - 16 * low)
-            polar = rad(12 + (tall - 12) * t)
-            d = seat * math.cos(polar) + (front * math.cos(a) + side * math.sin(a)) * math.sin(polar)
-            out.append(bm.verts.new(centre + d * r * (1.33 + 0.24 * max(0, math.cos(polar)) ** 5 + lift + 0.10 * t ** 4)))
-        return out
-    rows = [row(0, 0), row(0.4, 0.03), row(0.72, 0.03), row(1, 0.02), row(0.72, -0.04)]
-    for a, b in zip(rows, rows[1:]):
-        for i in range(sides):
-            j = (i + 1) % sides
-            bm.faces.new((a[i], b[i], b[j], a[j]))
-    bm.normal_update()
-    if rows[1][0].normal.dot(rows[1][0].co - centre) < 0:
-        bmesh.ops.reverse_faces(bm, faces=bm.faces)
-    pan = lathe('pan', brass, [(r * 0.30, -1.50 * r), (r * 1.02, -1.60 * r), (r * 1.06, -1.66 * r), (r * 0.30, -1.74 * r), (r * 0.36, -1.90 * r)][::-1], 11)
-    return [add('cup', bm, brass), aim(pan, centre, -seat)]
-
-
-def scroll(start_at, heading, bend, size, thick, turns=1.35, steps=13):
-    """A curl that winds into itself. `heading` and `bend` span the plane it lies in."""
-    h, b = V(heading).normalized(), V(bend).normalized()
-    centre, pts = V(start_at) + b * size, []
+def scroll(at, heading, bend_, size, thick, turns=1.3, steps=12):
+    """A curl that winds into itself."""
+    h, b = Vector(heading).normalized(), Vector(bend_).normalized()
+    centre, pts = Vector(at) + b * size, []
     for i in range(steps + 1):
         t = i / steps
-        a, r = t * turns * math.tau, size * (1 - t) ** 0.8 + size * 0.10
-        pts.append(centre + (-b * math.cos(a) + h * math.sin(a)) * r)
-    return tube('scroll', brass, pts, lambda t: thick * (1 - 0.5 * t), 4)
+        a, r = t * turns * TAU, size * (1 - t) ** 0.8 + size * 0.10
+        pts.append(centre + (-b * cos(a) + h * sin(a)) * r)
+    return brass(tube('scroll', METAL, pts, lambda t: thick * (1 - 0.45 * t), 4))
 
 
-def chain(points, link=0.074, thick=0.0095, sides=6, tube_sides=3):
-    """Real links along a path."""
-    path = [V(p) for p in points]
+def chain(points, link=0.066, thick=0.0075, sides=7, tube_sides=3):
+    path = [Vector(p) for p in points]
     walked, out, flip = 0.0, [], False
     for a, b in zip(path, path[1:]):
         gap = (b - a).length
         while walked <= gap and gap > 0:
             d = (b - a).normalized()
-            at = a + d * walked
-            ring = [(math.cos(k / sides * math.tau) * link * 0.40, 0, math.sin(k / sides * math.tau) * link * 0.68) for k in range(sides)]
-            obj = tube('link', brass, ring, thick, tube_sides, closed=True)
-            place(obj, rot=(0, 0, 90 * flip + R.uniform(-14, 14)))
-            out.append(aim(obj, at, d))
+            ring = [(cos(k / sides * TAU) * link * 0.36, 0, sin(k / sides * TAU) * link * 0.66) for k in range(sides)]
+            o = place(tube('link', METAL, ring, thick, tube_sides, closed=True), rot=(0, 0, 90 * flip + R.uniform(-12, 12)))
+            out.append(brass(aim(o, a + d * walked, d)))
             flip = not flip
-            walked += link * 1.02
+            walked += link * 1.0
         walked -= gap
     return out
 
 
 def swag(a, b, sag, steps=14):
-    a, b = V(a), V(b)
-    return [a.lerp(b, t) - V((0, 0, sag * 4 * t * (1 - t))) for t in (i / steps for i in range(steps + 1))]
+    a, b = Vector(a), Vector(b)
+    return [a.lerp(b, t) - Vector((0, 0, sag * 4 * t * (1 - t))) for t in (i / steps for i in range(steps + 1))]
 
 
-ICE = (srgb('#e4f1ff'), srgb('#6d8fc0'))
+def drop(at, size, wide=0.20):
+    """A cut drop under a small gilt bead."""
+    o = lathe('drop', CUT, [(0.0001, -size), (size * wide, -size * 0.64), (size * wide * 0.55, -size * 0.16), (0.0001, 0)], 5, at, (0, 0, R.uniform(0, 60)))
+    sharpen(o, 8)
+    o.data.polygons.foreach_set('use_smooth', [False] * len(o.data.polygons))
+    paint(o, lambda co, n: mix(ICE, ICE_DEEP, 0.45 + 0.8 * n.x + 0.3 * n.z))
+    return [o, dye(lathe('bead', CUT, [(0.0001, -0.010), (0.011, 0.002), (0.0001, 0.014)], 4, at), GOLD)]
 
 
-def crystal(at, size, wide=0.20):
-    """A cut drop on a small brass bead, hanging from `at`."""
-    drop = lathe('crystal', wet, [(0.0001, -size), (size * wide, -size * 0.62), (size * wide * 0.5, -size * 0.14), (0.0001, 0)], 6, at, (R.uniform(-5, 5), R.uniform(-5, 5), R.uniform(0, 60)))
-    sharpen(drop, 8)
-    drop.data.polygons.foreach_set('use_smooth', [False] * len(drop.data.polygons))
-    paint(drop, lambda co, n: mix(ICE[0], ICE[1], 0.5 + 0.9 * n.x + 0.3 * n.z))
-    return [drop, lathe('bead', brass, [(0.0001, -0.012), (0.013, 0), (0.0001, 0.014)], 4, at)]
+# ================================================================ gas
+def tulip(at, r, flutes, rows_=8):
+    """A frosted glass shade like a lily: narrow at the foot, open wide at the top, its rim crimped."""
+    form = [(0.42, 0.0), (0.55, 0.06), (0.61, 0.30), (0.64, 0.62), (0.70, 0.95), (0.81, 1.25), (0.99, 1.50), (1.22, 1.66), (1.30, 1.665)]
+    sides = flutes * 2
+    pts, tints = [], []
+    for i, (q, z) in enumerate(form):
+        row, tint = [], []
+        for k in range(sides):
+            a = k / sides * TAU
+            ridge = 1 if k % 2 else -1
+            crimp = 0.020 + 0.040 * ease(z, 1.0, 1.7)
+            row.append(Vector(at) + Vector((cos(a) * r * q * (1 + crimp * ridge), sin(a) * r * q * (1 + crimp * ridge), r * (z + (0.05 * ridge if i == len(form) - 1 else 0)))))
+            etched = 0.72 if i in (2, 3, 4) and k % 2 else 1.0  # ground lines on every second flute
+            tint.append(dim(mix(srgb('#fff1d2'), srgb('#c8b08a'), 0.35 * (k % 2 == 0) + 0.4 * ease(z, 1.0, 1.7)), etched))
+        pts.append(row)
+        tints.append(tint)
+    return skin('tulip', GLASS, pts, tints, True, tuple(Vector(at) + Vector((0, 0, r))))
 
 
-# ---------------------------------------------------------------- the build
-frame, balls = [], []
-BIG = 0.30
-HOOKS = [rad(a) for a in (58, 127, 8, -57, -128)]
-PULL = (5, 13, 4, 10, 3)
-TENTS = [(90, 0.52, 0.24), (-88, 0.55, 0.26), (36, 0.46, 0.17), (148, 0.48, 0.20), (-24, 0.44, 0.17), (-152, 0.48, 0.19)]
-pod, big_open = lids('lids0', (0, 0, 0), BIG, 74, 47, 41, 42, None, 1.2, -9, list(zip(HOOKS, PULL)), True, 3, [(V((math.cos(rad(a)), 0.12, math.sin(rad(a)))).normalized(), h, w) for a, h, w in TENTS])
-frame.append(pod)
-balls.append(((0, 0, 0), eyeball('ball0', BIG, amber, 38, 9.4, 60, 16, True, 4)))
-
-# The hoop that holds the big eye, and the stem.
-HOOP = 0.485
+def flame(at, high, turn):
+    """A gas flame: a leaf that runs out into a long tip, bent a little. Its blue root is a part of its own."""
+    at = Vector(at)
+    side, deep = Vector((cos(turn), sin(turn), 0)), Vector((-sin(turn), cos(turn), 0))
+    steps = [(0.10, 0.095, 0.085), (0.24, 0.165, 0.120), (0.40, 0.205, 0.130), (0.57, 0.180, 0.105), (0.74, 0.110, 0.065), (0.88, 0.050, 0.030), (1.0, 0.005, 0.004)]
+    pts = [[at + (side * (cos(a) * w + 0.045 * sin(z * 5.0 + turn) * z) + deep * sin(a) * d + Vector((0, 0, z))) * high for a in (k / 8 * TAU for k in range(8))] for z, w, d in steps]
+    light = skin('flame', FLAME, pts, [[(1, 1, 1)] * 8] * len(pts), True, None, (True, True))
+    pts = [[at + (side * cos(a) * w + deep * sin(a) * d + Vector((0, 0, z))) * high for a in (k / 6 * TAU for k in range(6))] for z, w, d in ((-0.02, 0.05, 0.05), (0.06, 0.115, 0.105), (0.17, 0.165, 0.125), (0.24, 0.10, 0.07))]
+    return light, skin('blue', ROOT, pts, [[(1, 1, 1)] * 6] * len(pts), True, None, (True, True))
 
 
-def hoop(a, lift=0.0):
-    r = HOOP * (1 + 0.035 * math.sin(2 * a + 0.6) + 0.02 * math.sin(3 * a)) + lift
-    return V((math.cos(a) * r, 0.05 + 0.03 * math.sin(a * 2), math.sin(a) * r * 1.04))
+frame, drops, burners = [], [], {}
 
 
-ring_points = [hoop(i / 34 * math.tau + math.pi / 2) for i in range(35)]
-frame.append(twist(ring_points, 0.031, 7))
-TOP, LOW = V((0.0, 0.06, 0.50)), V((0.0, 0.06, -0.50))
-frame.append(lathe('stem', brass, [(0.001, 0.0), (0.055, 0.0), (0.085, 0.045), (0.05, 0.085), (0.028, 0.12), (0.03, 0.2), (0.062, 0.245), (0.062, 0.265), (0.024, 0.30), (0.02, 0.36), (0.035, 0.38), (0.001, 0.395)], 12, TOP - V((0, 0, 0.02))))
-frame.append(lathe('finial', brass, [(0.001, -0.30), (0.02, -0.29), (0.034, -0.26), (0.018, -0.225), (0.045, -0.19), (0.095, -0.12), (0.10, -0.075), (0.06, -0.03), (0.075, 0.0), (0.05, 0.03), (0.001, 0.035)], 12, LOW))
-frame += crystal(LOW + V((0, 0, -0.29)), 0.21, 0.24)
-frame += chain([(0, 0.06, 0.865), (0.012, 0.06, 1.0)], 0.088, 0.012, 10, 5)
-
-# Ribs behind the big eye carry the weight from stem to finial.
-for x, y in ((-0.30, 0.34), (0.26, 0.38)):
-    frame.append(twist(curve([TOP + V((0, 0.0, 0.03)), (x * 0.8, y * 0.8, 0.40), (x * 1.15, y * 1.15, 0.0), (x * 0.8, y * 0.85, -0.38), LOW], 4), 0.020, 3, 2, 0.12))
-
-# Hooks that hold the lids of the big eye open.
-for n, a in enumerate(HOOKS):
-    edge = big_open(a)
-    lid = [direction(edge + 26, a) * BIG * 1.42, direction(edge + 9, a) * BIG * 1.36, direction(edge - 2, a) * BIG * 1.25, direction(edge + 3, a) * BIG * 1.15]
-    frame.append(tube('hook', brass, curve([hoop(a), *lid], 3), lambda t: 0.020 - 0.011 * t, 4))
-
-# (centre, radius, colour, iris, pupil, opening, cup lean, kind)
-EYES = [
-    ((-0.810, -0.06, -0.110), 0.168, verdigris, 38, 12, (74, 50, 42), (-9, 4), 'low'),
-    ((0.835, -0.10, -0.235), 0.138, amber, 38, 8, (72, 36, 44), (13, 3), 'low'),
-    ((-0.430, -0.27, -0.600), 0.125, amber, 40, 15, (74, 54, 48), (-6, 8), 'low'),
-    ((0.440, -0.25, -0.640), 0.158, verdigris, 37, 10, (72, 38, 46), (7, 6), 'low'),
-    ((-0.600, 0.08, 0.400), 0.132, amber, 38, 7, (72, 44, 48), (-15, -4), 'high'),
-    ((0.705, 0.04, 0.365), 0.160, amber, 39, 13, (73, 52, 42), (10, -3), 'high'),
-    ((-0.015, -0.27, -0.870), 0.120, amber, 40, 9, (74, 54, 50), (4, 0), 'hang'),
-    ((-0.225, -0.14, 0.700), 0.122, verdigris, 40, 14, (73, 42, 50), (-18, 10), 'top'),
-]
-SLANT = (14, -16, 6, -9, 21, -5, 0, -20)
-ends = []
-for n, (c, r, glow, iris, pupil, (side, up, down), (lean_x, lean_y), kind) in enumerate(EYES, 1):
-    c = V(c)
-    balls.append((tuple(c), eyeball(f'ball{n}', r, glow, iris, pupil, 28, 7, False, n)))
-    if kind == 'hang':  # torn loose, dangling from its own nerve
-        seat = V((0.1, 0.25, 1)).normalized()
-        frame.append(lids(f'lids{n}', c, r, side, up, down, 18, seat, 1.75, 18, (), False, n)[0])
-        root = LOW + V((0.05, 0.02, -0.08))
-        frame.append(sinew([c + seat * r * 1.4, c + V((0.05, 0.08, 0.26)), root + V((0.03, 0, 0.03)), root + V((-0.09, 0.03, 0.05))], 0.05, 0.016, 6))
-        continue
-    seat = V((math.sin(rad(-lean_x)), math.sin(rad(-lean_y)), -1)).normalized()
-    frame.append(lids(f'lids{n}', c, r, side, up, down, 18, seat, 1.46, SLANT[n - 1], (), False, n)[0])
-    frame += cup(c, r, seat, n)
-    base = c + seat * r * 1.9
-    out = V((c.x, c.y, 0)).normalized()
-    if kind == 'low':
-        path = [LOW + V((0, 0, -0.04)), LOW.lerp(base, 0.30) + V((0, 0, -0.13 + 0.09 * (n > 2))), LOW.lerp(base, 0.72) + V((0, 0, -0.10 + 0.03 * (n > 2))), base - out * 0.035 + seat * 0.062, base - seat * 0.02]
-    elif kind == 'high':
-        path = [TOP + V((0, 0, 0.05)), TOP.lerp(base, 0.35) + V((0, 0, 0.09)), TOP.lerp(base, 0.80) + seat * 0.05, base + out * 0.03 + seat * 0.08, base - seat * 0.02]
-    else:
-        path = [TOP + V((0, 0, -0.02)), TOP.lerp(base, 0.5) + V((0, -0.02, -0.05)), base + seat * 0.04, base - seat * 0.02]
-    line = curve(path, 4)
-    frame.append(twist(line, lambda t: 0.040 - 0.017 * t, 3))
-    ends.append((c, r, base, seat, line, kind))
-    # Flesh creeps down over the cup and along the arm.
-    if kind != 'top':
-        # like wax down a candle
-        front = (V((0, -1, 0)) - seat * seat.dot(V((0, -1, 0)))).normalized()
-        across = seat.cross(front)
-        for a in (R.uniform(48, 66), R.uniform(-125, -60))[n in (3, 5):]:
-            a, fall = rad(a), R.uniform(0.15, 1.05)
-            o = front * math.cos(a) + across * math.sin(a)
-            lip = c + (seat * 0.57 + o * 1.17) * r
-            run = [c + (seat * 0.10 + o * 1.215) * r, lip, c + (seat * 0.92 + o * 1.27) * r + V((0, 0, -0.1 * r)), c + (seat * 1.0 + o * 1.28) * r + V((0, 0, -fall * r))]
-            drip = tube('drip', flesh, curve(run, 2), lambda t: r * (0.012 + 0.13 * math.sin(t / 0.55 * 2.8) if t < 0.55 else 0.055 + 0.08 * math.sin((t - 0.55) / 0.45 * 2.7)), 5)
-            frame.append(paint(drip, lambda co, n: mix(srgb('#f0c0b8'), srgb('#c07c80'), 0.5 + noise.noise(co * 12))))
-        curl = line[len(line) // 2]
-        heading = (line[len(line) // 2 + 1] - line[len(line) // 2 - 1]).normalized()
-        if n in (1, 2, 4):
-            frame.append(scroll(curl, heading, V((0, 0, -1 if kind == 'high' else 1)), 0.055 + 0.02 * R.random(), 0.013))
-        for a in (R.uniform(200, 240), R.uniform(300, 340)):
-            spot = c + seat * r * 1.66 + V((math.cos(rad(a)), math.sin(rad(a)), 0)) * r * 0.90
-            frame += crystal(spot, R.uniform(0.10, 0.22))
-
-# Where the stretched skin meets the hoop it winds around the brass.
-for angle, _, _ in TENTS[2:]:
-    a, coil = rad(angle), []
-    d = V((math.cos(a), 0, math.sin(a)))
-    for k in range(9):
-        w = a + (k - 4) * 0.045
-        o = V((math.cos(w), 0, math.sin(w)))
-        coil.append(hoop(w) + (o * math.cos(k * 1.7 + math.pi) + V((0, -1, 0)) * math.sin(k * 1.7 + math.pi)) * 0.036)
-    frame.append(tube('coil', flesh, coil, lambda t: 0.009 + 0.018 * math.sin(math.pi * t), 5))
-    paint(frame[-1], srgb('#b8828a') and (lambda co, n: srgb('#b8828a')))
-# Swags of chain, one of them torn.
-crown = TOP + V((0, 0, 0.225))
-for i, sag in ((4, 0.10), (5, 0.12)):
-    c, r, base, seat, line, kind = ends[i]
-    frame += chain(swag(crown, c + V((0, 0.03, r * 1.40)), sag))
-frame += chain([ends[5][2] + V((0, 0, 0)), ends[5][2] + V((0.01, 0, -0.30))])
-
-# ---------------------------------------------------------------- colour
-GREEN, SOOT = srgb('#6f9a86'), srgb('#4a3a2c')
+def burner(n, at, r, flutes, high, turn):
+    """Cup, gas cock, tip, tulip and flame. `at`: where the tulip stands."""
+    at = Vector(at)
+    k = r / 0.115
+    frame.append(turnery([(0.0001, -0.105 * k), (0.012 * k, -0.100 * k), (0.012 * k, -0.075 * k), (0.022 * k, -0.066 * k), (0.017 * k, -0.050 * k), (0.030 * k, -0.034 * k), (0.056 * k, -0.012 * k), (0.060 * k, 0.004 * k), (0.054 * k, 0.012 * k), (0.030 * k, 0.004 * k), (0.012 * k, 0.010 * k), (0.009 * k, 0.050 * k), (0.0001, 0.052 * k)], 14 if n == 0 else 8, at))
+    light, root = flame(at + Vector((0, 0, 0.055 * k)), high, turn)
+    frame.append(root)
+    burners[n] = at, [tulip(at + Vector((0, 0, 0.006)), r, flutes), light]
 
 
-def tarnish(co, n):
-    patch = noise.fractal(co * 5.5, 1.0, 2.0, 3)
-    base = mix((1.0, 0.95, 0.85), SOOT, 0.35 + patch * 0.9)
-    return mix(base, GREEN, (noise.noise(co * 8 + V((9, 0, 0))) - 0.18) * 2.2 + max(0, -n.z) * 0.15)
+# ---- stem, crown and chain
+STEM = [(0.0001, 0.50), (0.050, 0.505), (0.066, 0.530), (0.040, 0.560), (0.024, 0.580), (0.022, 0.640), (0.050, 0.662), (0.070, 0.690), (0.052, 0.722), (0.026, 0.742), (0.022, 0.800), (0.038, 0.815), (0.038, 0.830), (0.016, 0.846), (0.0001, 0.850)]
+frame.append(turnery(STEM, 16))
+frame.append(brass(place(tube('eyelet', METAL, [(cos(k / 12 * TAU) * 0.032, 0, sin(k / 12 * TAU) * 0.036) for k in range(12)], 0.008, 5, closed=True), (0, 0, 0.878))))
+frame += chain([(0, 0, 0.930), (0.004, 0, 1.50)], 0.086, 0.0105, 9, 4)
+# a gas cock on the stem, its lever down
+frame.append(brass(cone('cock', METAL, 0.014, 0.014, 0.11, (0.0, -0.045, 0.612), (90, 0, 0), 8)))
+frame.append(brass(tube('lever', METAL, [(-0.052, -0.098, 0.606), (0, -0.100, 0.614), (0.052, -0.098, 0.606)], lambda t: 0.007 + 0.006 * abs(2 * t - 1), 6)))
 
+# ---- the lyre: three ribs from the stem round the middle burner to the boss below
+BOSS = Vector((0, 0, -0.345))
+for k in range(3):
+    a = math.radians(90 + 45 + 120 * k)
+    o = Vector((cos(a), sin(a), 0))
+    line = curve([Vector((0, 0, 0.535)), o * 0.10 + Vector((0, 0, 0.520)), o * 0.265 + Vector((0, 0, 0.360)), o * 0.300 + Vector((0, 0, 0.100)), o * 0.215 + Vector((0, 0, -0.170)), o * 0.040 + BOSS], 5)
+    frame.append(brass(tube('rib', METAL, line, lambda t: 0.0135 + 0.006 * abs(2 * t - 1), 6)))
+    frame.append(scroll(o * 0.262 + Vector((0, 0, 0.375)), o + Vector((0, 0, 0.5)), o * -0.4 + Vector((0, 0, 1)), 0.040, 0.0095))
+    frame.append(brass(tube('stay', METAL, [o * 0.300 + Vector((0, 0, 0.10)), o * 0.40 + Vector((0, 0, 0.115)), o * 0.505 + Vector((0, 0, 0.10))], 0.0095, 6)))
+frame.append(turnery([(0.0001, -0.560), (0.014, -0.552), (0.024, -0.525), (0.012, -0.500), (0.030, -0.478), (0.070, -0.430), (0.082, -0.385), (0.058, -0.345), (0.072, -0.320), (0.045, -0.296), (0.0001, -0.290)], 16))
+drops += drop((0, 0, -0.555), 0.200, 0.24)
+burner(0, (0, 0, -0.205), 0.165, 12, 0.215, 0.5)
 
-for obj in frame:
-    if obj.data.materials[0] == brass:
-        paint(obj, tarnish)
-bake_ao(frame + [place(b, c) for c, b in balls], 18, 0.35, 0.16, 1.2)
+# ---- the hoop: two rings and a row of little posts, like a crown without points
+HOOP = 0.505
+ring_ = lambda z, r=HOOP, n=48: [(cos(k / n * TAU) * r, sin(k / n * TAU) * r, z) for k in range(n)]
+frame.append(twist(ring_(0.100), 0.0175, 16, 2, 0.20, closed=True))
+frame.append(brass(tube('ring', METAL, ring_(0.178, n=36), 0.0095, 5, closed=True)))
+for k in range(20):
+    a = (k + 0.5) / 20 * TAU
+    frame.append(turnery([(0.0055, 0.0), (0.0110, 0.030), (0.0055, 0.060)], 4, (cos(a) * HOOP, sin(a) * HOOP, 0.110)))
 
+# ================================================================ four arms, four hoods, four beams
+OUT, LEVEL = 0.800, -0.165          # how far from the middle the tulips stand, and how high
+AT, RAD = Vector((0.800, 0, -0.030)), 0.232
+for q in range(4):
+    a = -math.pi / 2 + q * math.pi / 2
+    out, side, up = Vector((cos(a), sin(a), 0)), Vector((-sin(a), cos(a), 0)), Vector((0, 0, 1))
+    P = lambda o, s, z: out * o + side * s + up * z
+    # the arm: down from the boss, up to its yoke
+    line = curve([P(0.045, 0, -0.385), P(0.200, 0, -0.470), P(0.420, 0, -0.445), P(0.640, 0, -0.320), P(OUT - 0.02, 0, LEVEL - 0.130)], 5)
+    frame.append(brass(tube('arm', METAL, line, lambda t: 0.0215 - 0.006 * t, 7)))  # plain pipe: gas runs in it
+    for t in (13,):  # with a turned knob where two lengths meet
+        frame.append(turnery([(0.0001, -0.026), (0.022, -0.020), (0.031, 0.0), (0.022, 0.020), (0.0001, 0.026)], 9))
+        aim(frame[-1], line[t], line[t + 1] - line[t - 1])
+    frame.append(scroll(P(0.36, 0, -0.455), P(1, 0, 0.1), P(0.15, 0, 1), 0.062, 0.0115))
+    frame.append(turnery([(0.0001, -0.030), (0.020, -0.022), (0.030, 0.0), (0.020, 0.022), (0.0001, 0.030)], 10, P(OUT, 0, LEVEL - 0.128)))
+    wide = 0.165
+    frame.append(brass(tube('yoke', METAL, curve([P(OUT, -wide, LEVEL - 0.085), P(OUT, -wide * 0.86, LEVEL - 0.130), P(OUT, 0, LEVEL - 0.128), P(OUT, wide * 0.86, LEVEL - 0.130), P(OUT, wide, LEVEL - 0.085)], 3), 0.0125, 5)))
+    for i, s in enumerate((-1, 1)):
+        burner(1 + 2 * q + i, P(OUT, s * wide, LEVEL), 0.108, 9, 0.150, a + math.pi / 2 + 0.3 * s)
+        drops += drop(P(OUT, s * wide, LEVEL - 0.105), R.uniform(0.095, 0.125))
+
+    # the hood: old billiard tin, dark outside, enamelled inside. It opens outward and down
+    dent = (0.0, 0.030, 0.0, 0.016)[q]
+
+    def tin(shift, tone, flip):
+        rows, tints = [], []
+        n, m = 10, 8
+        for i in range(n):
+            t = i / (n - 1)
+            th = math.radians(lerp(206, 34, t))
+            r = RAD * (1 + 0.10 * ease(t, 0.75, 1) + 0.06 * ease(t, 0.25, 0)) - shift
+            row, tint = [], []
+            for j in range(m):
+                u = 2 * j / (m - 1) - 1
+                half = 0.385 + 0.045 * ease(t, 0.55, 1) + 0.020 * ease(t, 0.3, 0) - shift
+                p = P(AT.x + cos(th) * r, u * half, AT.z + sin(th) * r)
+                if dent:
+                    p += (P(AT.x, u * half, AT.z) - p) * dent / RAD * 2.2 * bell(u - 0.45, 0.30) * bell(t - 0.62, 0.20)
+                row.append(p)
+                tint.append(tone(t, u, p))
+            rows.append(row)
+            tints.append(tint)
+        o = skin('hood', METAL, rows, tints, False, None)
+        middle = P(AT.x, 0, AT.z)
+        good = sum(f.normal.dot(f.center - middle) * f.area for f in o.data.polygons)
+        if (good > 0) == flip:  # the game shows only the front of a face: the outer shell looks out, the inner one in
+            o.data.flip_normals()
+        # its two cheeks
+        ends = []
+        for s in (0, m - 1):
+            fan = [row[s] for row in rows]
+            hub = P(AT.x + 0.03, (-1 if s == 0 else 1) * ((fan[4] - middle).dot(side) * (-1 if s == 0 else 1)), AT.z - 0.01)
+            c = skin('cheek', METAL, [fan, [f.lerp(hub, 0.55) for f in fan], [hub.lerp(f, 0.03) for f in fan]], [[tone(i / (n - 1), 1.0, f) for i, f in enumerate(fan)]] * 3, False, None, smooth=flip)
+            good = sum(f.normal.dot(side * (-1 if s == 0 else 1)) * f.area for f in c.data.polygons)
+            if (good > 0) == flip:  # the game shows only the front of a face: the outer shell looks out, the inner one in
+                c.data.flip_normals()
+            ends.append(c)
+        return [o, *ends]
+
+    def outer(t, u, p):
+        c = mix(TIN, TIN_DARK, 0.45 + 0.8 * noise.fractal(p * 5, 1, 2, 3))
+        c = mix(c, SOOT, 0.65 * bell(t - 0.55, 0.16) * (0.35 + 0.65 * bell(abs(u) - 0.48, 0.22)))     # smoke above the flames
+        return mix(c, srgb('#a8a6a0'), 0.6 * (t > 0.95 or t < 0.02))
+
+    def inner(t, u, p):
+        return mix(ENAMEL, SOOT, 0.10 + 0.42 * bell(t - 0.55, 0.16) * bell(abs(u) - 0.48, 0.20))
+    hood = tin(0.0, outer, False) + tin(0.006, inner, True)
+    for s in (-1, 1):  # two short chimneys on the hood
+        top = P(AT.x - 0.035, s * wide, AT.z + RAD - 0.012)
+        pipe_ = outward(lathe('chimney', METAL, [(0.034, 0.0), (0.030, 0.012), (0.030, 0.052), (0.042, 0.058), (0.044, 0.064), (0.016, 0.082), (0.0001, 0.084)], 8, top))
+        frame.append(paint(pipe_, lambda co, n: mix(TIN, SOOT, 0.45 + 0.5 * ease(co.z - top.z, 0.03, 0.07))))
+    edge = [hood[0].data.vertices[9 * 8 + j].co.copy() for j in range(8)]
+    frame.append(brass(tube('bead', METAL, edge, 0.0075, 6)))
+    turn = Matrix.Identity(4)
+    if q == 1:  # one hood has slipped on its strap
+        c = P(AT.x, 0, AT.z + RAD)
+        turn = Matrix.Translation(c) @ Matrix.Rotation(math.radians(4.5), 4, out) @ Matrix.Translation(-c)
+        move(hood + [frame[-1], frame[-2], frame[-3]], turn)
+    frame += hood
+    # two straps hold it to the hoop, a chain to the crown
+    for s in (-1, 1):
+        frame.append(brass(tube('strap', METAL, curve([P(HOOP * 0.97, s * 0.12, 0.110), P(0.560, s * 0.15, 0.150), P(0.640, s * 0.17, 0.165)], 2), 0.0085, 4)))
+    frame += chain(swag((out * 0.060 + up * 0.690), P(AT.x - 0.06, 0, AT.z + RAD + 0.004), 0.085, 12), 0.074, 0.0070, 5, 3)
+    # cut glass between this hood and the next
+    for i in range(5):
+        b = a + math.pi / 4 + math.radians((i - 2) * 9.5)
+        drops += drop((cos(b) * HOOP, sin(b) * HOOP, 0.080), (0.105, 0.135, 0.175, 0.135, 0.105)[i])
+
+# ================================================================ shadows, nodes
+glowing = [o for o in frame if o.data.materials[0].name.startswith('glow')]
+solid = [o for o in frame if o not in glowing]
+bake_ao(solid + drops, 16, 0.22, 0.30, 1.1)
 tally = {}
-for o in frame:
-    key = o.name.split('.')[0].rstrip('0123456789')
-    tally[key] = tally.get(key, 0) + sum(len(p.vertices) - 2 for p in o.data.polygons)
-print('TALLY MODEL', tally, 'balls', sum(len(p.vertices) - 2 for _, o in balls for p in o.data.polygons))
-def shell(obj):
-    return BVHTree.FromPolygons([v.co for v in obj.data.vertices], [tuple(p.vertices) for p in obj.data.polygons])
+for o in frame + drops:
+    k = o.name.split('.')[0]
+    tally[k] = tally.get(k, 0) + count([o])
+print('PARTS', tally, 'one burner', count(burners[1][1]), 'the middle one', count(burners[0][1]))
+node('root', (0, 0, 0), [])
+node('frame', (0, 0, 0), frame, 'root')
+node('drops', (0, 0, 0.10), drops, 'root')
+for n_, (at_, parts_) in sorted(burners.items()):
+    node(f'eye_{n_}', at_, parts_, 'root')
 
 
-for n, (_, b) in enumerate(balls):
-    touching = [o.name for o in frame if shell(b).overlap(shell(o))]
-    if touching:
-        print('TOUCH MODEL', n, touching)
-pivot('frame', (0, 0, 0), frame)
-for n, (c, b) in enumerate(balls):
-    pivot(f'eye_{n}', c, [b])
-for o in bpy.data.objects:
-    if o.type == 'MESH':
-        pass
-# Every eye must be able to turn 50 degrees without touching its lids, cup or hooks.
-bpy.context.view_layer.update()
+# ================================================================ movement
+def hung(up=0.0, tilt=0.0, roll=0.0, turn=0.0, size=1.0, x=0.0, y=0.0):
+    return {'l': (x, y, up), 'r': (tilt, roll, turn), 's': (size,) * 3}
 
 
-def tree(obj, turn=Matrix()):
-    move = obj.matrix_world @ turn
-    return BVHTree.FromPolygons([move @ v.co for v in obj.data.vertices], [tuple(p.vertices) for p in obj.data.polygons])
+def rattle(n, k, a):
+    """A tulip knocks in its cup; every one a little differently."""
+    return {'r': (k * sin(a * 1.0 + n * 1.9), k * cos(a * 0.9 + n * 2.7), 0), 'l': (0, 0, 0.004 * k * abs(sin(a + n)) / 3)}
 
 
-still = tree(bpy.data.objects['frame_mesh'])
-for n in range(len(balls)):
-    ball_mesh = bpy.data.objects[f'eye_{n}_mesh']
-    hits = {(x, z): len(tree(ball_mesh, Matrix.Rotation(rad(z), 4, 'Z') @ Matrix.Rotation(rad(x), 4, 'X')).overlap(still)) for x, z in ((0, 0), (0, 50), (0, -50), (50, 0), (-50, 0), (35, 35), (-35, 35), (35, -35), (-35, -35))}
-    print('CLEARANCE MODEL', n, 'touching:', {k: v for k, v in hits.items() if v} or 'nothing')
-if os.environ.get('TURN'):
-    for n in range(len(balls)):
-        bpy.data.objects[f'eye_{n}'].rotation_euler = (0, 0, rad(float(os.environ['TURN'])))
-if os.environ.get('LOOK'):  # one large picture for checking details
-    turn, tilt = map(int, os.environ['LOOK'].split(','))
-    finish('eyes', (('look', turn, tilt),), 1500)
-else:
-    finish('eyes', size=760)
+def gazelier(stage):
+    # It hangs and swings a little; the glass comes late. It hardly turns by itself: the game turns it, and its beams with it.
+    def hang(a):
+        return {'root': hung(0.018 * sin(2 * a), 1.3 * sin(2 * a + 1), 2.3 * sin(a), 0.8 * sin(a + 2)),
+                'drops': {'r': (-1.6 * sin(2 * a + 0.3), -2.6 * sin(a - 0.7), 0)}}
+    play(stage, 'hang', 5.0, lambda t, g: hang(t / 5 * TAU), True)
+    still = hang(0.0)
+
+    def blend(q, k):
+        """Towards the first picture of `hang`."""
+        out = {}
+        for name in {**still, **q}:
+            out[name] = {c: tuple(lerp(v, w, k) for v, w in zip(q.get(name, {}).get(c, d), still.get(name, {}).get(c, d))) for c, d in (('l', (0, 0, 0)), ('r', (0, 0, 0)), ('s', (1, 1, 1)))}
+        return out
+
+    # It runs down on its chain, the chain pulls tight, everything on it goes on for a moment.
+    down = between([
+        (0.00, dict(up=(2.60,), turn=(-64,), tilt=(0,), roll=(3,))), (0.16, dict(up=(2.42,), turn=(-60,), tilt=(1,), roll=(-2,))),
+        (0.52, dict(up=(0.10,), turn=(-10,), tilt=(3,), roll=(2,))), (0.60, dict(up=(-0.26,), turn=(-2,), tilt=(-3,), roll=(-3,))),
+        (0.76, dict(up=(0.09,), turn=(5,), tilt=(5,), roll=(8,))), (0.92, dict(up=(-0.06,), turn=(3,), tilt=(-1,), roll=(1,))),
+        (1.10, dict(up=(0.02,), turn=(-3,), tilt=(-3.5,), roll=(-6.5,))), (1.40, dict(up=(0.0,), turn=(1.5,), tilt=(1.5,), roll=(3.5,))), (1.80, dict(up=(0,), turn=(0,), tilt=(0,), roll=(0,)))])
+
+    def descend(t, g):
+        v = {k: q[0] for k, q in down(t).items()}
+        hit = math.exp(-(t - 0.60) * 3.2) if t > 0.60 else 0.25 * ease(t, 0.1, 0.5)
+        q = {'root': hung(v['up'], v['tilt'], v['roll'], v['turn']), 'drops': {'r': (24 * hit * sin((t - 0.60) * 13), 20 * hit * cos((t - 0.60) * 12), 0), 'l': (0, 0, 0.03 * hit * max(0, sin((t - 0.58) * 20)))},
+             **{f'eye_{n}': rattle(n, 6.5 * hit, t * 46) for n in range(9)}}
+        return blend(q, ease(t, 1.25, 1.80))
+    play(stage, 'descend', 1.8, descend)
+
+    # Every six seconds: a hiss, it runs up against something, shudders, and wants to go the other way.
+    jolt = between([
+        (0.00, dict(turn=(0,), tilt=(0,), roll=(0,), up=(0,))), (0.07, dict(turn=(6.5,), tilt=(2,), roll=(-1.5,), up=(-0.010,))),
+        (0.13, dict(turn=(-4.0,), tilt=(-4.5,), roll=(4.0,), up=(-0.055,))), (0.21, dict(turn=(3.0,), tilt=(3.0,), roll=(-4.5,), up=(0.020,))),
+        (0.30, dict(turn=(-2.2,), tilt=(-2.4,), roll=(3.0,), up=(-0.022,))), (0.42, dict(turn=(1.0,), tilt=(1.4,), roll=(-2.0,), up=(0.006,))),
+        (0.58, dict(turn=(-0.4,), tilt=(-0.6,), roll=(1.0,), up=(0,))), (0.80, dict(turn=(0,), tilt=(0,), roll=(0,), up=(0,)))])
+
+    def turn(t, g):
+        v = {k: q[0] for k, q in jolt(t).items()}
+        hit = ease(t, 0.03, 0.10) * math.exp(-max(0, t - 0.10) * 4.0)
+        q = {'root': hung(v['up'], v['tilt'], v['roll'], v['turn']), 'drops': {'r': (17 * hit * sin((t - 0.05) * 21), 15 * hit * cos(t * 19), 26 * hit * sin((t - 0.02) * 15))},
+             **{f'eye_{n}': rattle(n, 6.0 * hit, t * 60) for n in range(9)}}
+        return blend(q, max(1 - ease(t, 0.0, 0.05), ease(t, 0.45, 0.80)))
+    play(stage, 'turn', 0.8, turn)
+
+    # It is told to go: it shakes its glass, the chain gives way, it lands on the carpet on one hood and goes out.
+    fall = between([
+        (0.00, dict(up=(0,), tilt=(0,), roll=(0,), turn=(0,), size=(1,), open=(0,))), (0.08, dict(up=(0.04,), tilt=(-6,), roll=(9,), turn=(8,), open=(0,))), (0.17, dict(up=(-0.03,), tilt=(7,), roll=(-11,), turn=(-9,))),
+        (0.26, dict(up=(0.04,), tilt=(-6,), roll=(10,), turn=(8,))), (0.36, dict(up=(0.02,), tilt=(2,), roll=(-3,), turn=(0,), open=(0,))), (0.44, dict(up=(0.0,), tilt=(3,), roll=(4,), turn=(2,), open=(0,))),
+        (0.70, dict(up=(-1.18,), tilt=(9,), roll=(15,), turn=(9,), size=(1,), open=(0.05,))), (0.78, dict(up=(-1.10,), tilt=(10,), roll=(12,), turn=(12,), size=(0.97,), open=(0.6,))),
+        (0.90, dict(up=(-1.20,), tilt=(11,), roll=(17,), turn=(14,), size=(0.80,), open=(1.0,))), (1.10, dict(up=(-1.72,), tilt=(12,), roll=(20,), turn=(20,), size=(0.02,), open=(1.2,)))])
+
+    def banish(t, g):
+        v = {k: q[0] for k, q in fall(t).items()}
+        hit = 0.8 if t < 0.36 else 0.3 + 0.7 * bell(t - 0.76, 0.14)
+        q = {'root': hung(v['up'], v['tilt'], v['roll'], v['turn'], v['size']), 'drops': {'r': (20 * hit * sin(t * 34), 18 * hit * cos(t * 31), 0), 'l': (0, 0, 0.10 * v['open'] * (t < 0.9))}}
+        for n in range(9):
+            at = PLACE[f'eye_{n}'][0]
+            away = Vector((at.x, at.y, 0))
+            away = away.normalized() if away.length > 0.1 else Vector((0.2, -0.3, 0))
+            o = v['open']
+            r = rattle(n, 7 * hit, t * 58)
+            hop = 0.34 * sin(clamp(o) * math.pi * 0.9) * (0.7 + 0.3 * sin(n * 2.2))
+            q[f'eye_{n}'] = {'r': (r['r'][0] - away.y * 55 * o, r['r'][1] + away.x * 55 * o, 40 * o * sin(n)), 'l': tuple(away * 0.22 * o + Vector((0, 0, hop))), 's': (1 - 0.35 * clamp(o),) * 3}
+        return q
+    play(stage, 'banish', 1.1, banish)
+
+
+if __name__ == '__main__':
+    export('eyes', gazelier)

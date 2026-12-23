@@ -6,7 +6,6 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import * as LegacyRoomGeneration from './world/legacyRoomGeneration.js';
-import * as EntityTextures from './entities/EntityTextures.js';
 
 window.THREE = THREE;
 window.Peer = Peer;
@@ -14,6 +13,5 @@ window.EffectComposer = EffectComposer;
 window.RenderPass = RenderPass;
 window.UnrealBloomPass = UnrealBloomPass;
 window.LegacyRoomGeneration = LegacyRoomGeneration;
-window.EntityTextures = EntityTextures;
 
-export { THREE, Peer, EffectComposer, RenderPass, UnrealBloomPass, LegacyRoomGeneration, EntityTextures };
+export { THREE, Peer, EffectComposer, RenderPass, UnrealBloomPass, LegacyRoomGeneration };

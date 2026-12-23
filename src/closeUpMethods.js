@@ -1,6 +1,7 @@
 // Climbing into wardrobes and searching drawers, seen through the player's own eyes. Added to the game's class.
 import * as THREE from 'three';
 import { copyPiece } from './props/hotelModels.js';
+import { TAG_FRONT, TAG_SPOTS, luggageTag } from './props/luggageTag.js';
 import { createSeededRng } from './world/legacyRoomGeneration.js';
 import { isSpentKey, roomKey } from './core/runRules.js';
 import { thinOut } from './data/houseRules.js';
@@ -34,16 +35,16 @@ export const closeUpMethods = {
     if (this.isHiding) {
       if (this.hideView && this.hideView.leaving === false && this.hideView.time < CLOSET_IN_SECONDS * 0.6) return; // still climbing in
       this.isHiding = false;
-      this.hideTimer = 0;
+      this.leaveLodger?.();
       if (this.hideView) Object.assign(this.hideView, { leaving: true, time: 0, was: this.hideView.now }); // from where you are, also halfway in
       document.getElementById('closet-overlay').classList.add('hidden');
-      document.getElementById('vignette-layer').classList.remove('hide-warning');
       this.sound.playCloset(false);
       return;
     }
     if (!closet || this.hideView || this.wardrobeTaken(closet)) return;
+    if (this.dropErrand()) { this.showBanner('Not with your hands full. You put it down first.', 2600); return; }
     this.isHiding = true; // safe from the moment you let go of the floor
-    this.hideTimer = 0;
+    this.visitLodger?.(closet);
     this.hideView = { closet, spots: closetSpots(closet), leaving: false, time: 0, from: { x: this.playerPos.x, y: this.camHeight, z: this.playerPos.z, yaw: this.yaw, pitch: this.pitch } };
     this.sound.playCloset(true);
     this.showBanner('Hidden. Press E to climb out, but not before the danger has passed.');
@@ -51,12 +52,12 @@ export const closeUpMethods = {
 
   /** Ends hiding at once, without any movement: for teleports, new runs and doors that slam. */
   forgetCloset() {
+    this.leaveSeat();
     if (this.hideView) this.setClosetDoors(this.hideView.closet, 0);
     this.hideView = null;
     this.isHiding = false;
-    this.hideTimer = 0;
+    this.leaveLodger?.();
     document.getElementById('closet-overlay').classList.add('hidden');
-    document.getElementById('vignette-layer').classList.remove('hide-warning');
   },
 
   /** Moves the eyes while climbing in or out, and holds them inside. Returns whether the camera is taken care of. */
@@ -113,20 +114,31 @@ export const closeUpMethods = {
     const dz = Math.cos(spot.rotY);
     const at = (x, y, out) => new THREE.Vector3(spot.x + dz * x + dx * out, y, spot.z - dx * x + dz * out).add(originVec);
     const filled = fillDrawers(rng, keyDoor);
-    const drawers = (this.difficulty.rules?.includes('empty_drawers') ? thinOut(filled, roomNum, index) : filled).map(({ find, junk }, i) => {
+    const drawers = (this.difficulty.rules?.includes('empty_drawers') ? thinOut(filled, roomNum, index) : filled).map((content, i) => {
       const { part, x, y } = DRAWERS[i];
       const slider = dresser.getObjectByName(part) ?? null;
+      const drawerIndex = index * DRAWERS.length + i;
+      const lost = this.lostIn?.(roomNum, drawerIndex) ?? null; // something that somebody misses lies here instead
+      const find = lost ?? content.find;
+      const junk = lost ? content.junk.filter(({ kind }) => kind !== lost.kind) : content.junk;
       const [shut, pulled] = [at(x, y, 0.56), at(x, y, 0.56 + DRAWER_SLIDE)]; // its front, which is what you look at to close it again
       const drawer = {
         shut, pulled,
-        type: 'drawer', near: true, reach: 2.6, drawerIndex: index * DRAWERS.length + i, looted: false,
+        type: 'drawer', near: true, reach: 2.6, drawerIndex, looted: false,
         worldPos: shut, title: 'Drawer', desc: 'Open', find, junk, slider, slide: 0, open: false, filled: false,
         markLooted: () => {
           // The key to the next door is never remembered: whoever dies with it has to find it again.
           if (drawer.find?.kind !== 'roomkey') this.noteTaken(roomNum, `drawer-${drawer.drawerIndex}`);
-          drawer.looted = true; drawer.find = null; if (drawer.loot) drawer.loot.done = true; },
+          drawer.looted = true; drawer.find = null; if (drawer.loot) drawer.loot.done = true; if (drawer.tag) drawer.tag.visible = false; },
         onInteract: () => this.pullDrawer(drawer, drawers),
       };
+      if (lost && slider) { // its luggage tag hangs out over the front, so that nobody has to open every drawer
+        drawer.tag = luggageTag();
+        drawer.tag.position.set(...TAG_SPOTS[part], TAG_FRONT);
+        drawer.tag.rotation.set(-0.06, 0, 0.12);
+        slider.add(drawer.tag);
+        drawer.desc = 'A paper tag hangs out of it';
+      }
       // The drawer with the key does not close properly: a small hint for those who look.
       if (find?.kind === 'roomkey') { drawer.ajar = 0.05; drawer.slide = drawer.ajar; if (slider) slider.position.z = drawer.ajar; }
       drawer.loot = {
@@ -156,6 +168,11 @@ export const closeUpMethods = {
     };
     drawer.junk.forEach(({ kind, x, z, turn }) => lay(kind, x, z - 0.08, turn)); // a little back, where the front does not hide them
     if (drawer.find && drawer.find.kind !== 'spider') drawer.thing = lay(drawer.find.kind === 'battery' && !this.hasItem('flashlight') ? 'lighterfuel' : drawer.find.kind, 0, FIND_AT, 0.35);
+    if (drawer.find?.lost && drawer.thing) {
+      const tag = luggageTag(true);
+      tag.position.set(0.11, 0.012, 0.03);
+      drawer.thing.add(tag);
+    }
   },
 
   pullDrawer(drawer, drawers) {
@@ -168,13 +185,13 @@ export const closeUpMethods = {
     this.sound.playDrawerSlide(opening);
     if (opening && drawer.find?.kind === 'spider') {
       drawer.markLooted();
-      this.wakeTimothy(drawer.loot.worldPos);
+      this.wakeThimble(drawer);
     } else if (opening && !drawer.find) drawer.looted = true;
   },
 
   setDrawer(drawer, open) {
     drawer.open = open;
-    drawer.desc = open ? 'Close' : 'Open';
+    drawer.desc = open ? 'Close' : drawer.find?.lost ? 'A paper tag hangs out of it' : 'Open';
     if (drawer.shut) drawer.worldPos = open ? drawer.pulled : drawer.shut;
     (this.movingDrawers ??= new Set()).add(drawer);
     drawer.loot.title = findLabel(drawer.find, this.sessionSeed);
@@ -184,6 +201,7 @@ export const closeUpMethods = {
   /** Puts a find into the bag. Returns false, and leaves it where it is, when there is no room or use for it. */
   keepFind(find) {
     const stack = (id, name) => this.addItem({ id, name, icon: '', charges: 1, maxCharges: id === 'crucifix' ? 1 : 3 });
+    if (find.lost) { this.keepLost(find); return true; }
     switch (find.kind) {
       case 'roomkey':
         if (!this.addItem(roomKey(find.door, this.sessionSeed))) return false;
@@ -194,9 +212,9 @@ export const closeUpMethods = {
         this.noteGold();
         this.flyCoins(Math.min(9, 2 + Math.floor(find.gold / 2)));
         return true;
-      case 'crucifix': return stack('crucifix', 'Crucifix') && (this.showBanner('✝️ A crucifix! It banishes one monster that reaches you.'), true);
-      case 'vitamins': return stack('vitamins', 'Vitamins') && (this.showBanner('💊 Vitamins. Press Q to take them.', 2600), true);
-      case 'lockpicks': return stack('lockpick', 'Lockpick') && (this.showBanner('🗝️ A lockpick. It opens one locked door.', 2600), true);
+      case 'crucifix': return stack('crucifix', 'Do Not Disturb sign') && (this.showBanner('🔕 A DO NOT DISTURB sign! Hold it up [Q] when somebody reaches you.'), true);
+      case 'vitamins': return stack('vitamins', 'Night coffee') && (this.showBanner('☕ A sip of night coffee. Press Q to drink it.', 2600), true);
+      case 'lockpicks': return stack('lockpick', 'Pass key') && (this.showBanner('🗝️ A pass key. It opens one locked door, but the bells hear it.', 2600), true);
       case 'bandage':
         if (this.hp >= 100) return false;
         this.hp = Math.min(100, this.hp + 20);

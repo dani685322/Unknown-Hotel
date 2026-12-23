@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { legacyEntityMethods } from '../src/entities/LegacyEntitySystem.js';
+import { coverMethods } from '../src/entities/coverMethods.js';
+import { createRosace } from '../src/entities/coverRules.js';
 
 const element = () => ({ classList: { add() {}, remove() {}, toggle() {} } });
 globalThis.document = { getElementById: element };
@@ -10,8 +12,8 @@ globalThis.document = { getElementById: element };
 function createGame({ x = 0, z = 0 } = {}) {
   const hits = [];
   const silent = new Proxy({}, { get: () => () => {} });
-  return Object.assign(Object.create(legacyEntityMethods), {
-    hits,
+  return Object.assign(Object.create({ ...coverMethods, ...legacyEntityMethods }), {
+    hits, multiplayer: {},
     sound: silent,
     playerPos: new THREE.Vector3(x, 1.7, z),
     camera: new THREE.PerspectiveCamera(),
@@ -23,93 +25,70 @@ function createGame({ x = 0, z = 0 } = {}) {
   });
 }
 
-const limbs = () => ({ leftArm: new THREE.Object3D(), rightArm: new THREE.Object3D(), leftLeg: new THREE.Object3D(), rightLeg: new THREE.Object3D() });
 const run = (game, seconds, step = 0.05) => {
   for (let t = 0; t < seconds && !game.hits.length; t += step) game.updateEntities(step, t, new THREE.Vector3(0, 0, -1));
 };
 const at = (x, y, z) => { const mesh = new THREE.Group(); mesh.position.set(x, y, z); return mesh; };
 
-test('Seek catches a player who stands still', () => {
+test('the Latchkey keeps to its own hall: anywhere else it moves nowhere and touches nobody (its chase is in seek-entrance.test.js)', () => {
   const game = createGame({ z: -5 });
-  game.seekEntity = { mesh: at(0, 0, 5), limbs: limbs(), chaseTime: 0, arms: [] };
-  run(game, 10);
-  assert.deepEqual(game.hits, [['Seek', 100]]);
+  game.seekEntity = { mesh: at(0, 0, -3), creature: puppet() };
+  run(game, 4);
+  assert.deepEqual(game.hits, []);
+  assert.equal(game.seekEntity.mesh.position.z, -3);
 });
 
-test('Rush hits a player at the wall, but not one inside a wardrobe', () => {
+/** The Rosace in a hall without any cover, about to break out. The rest of it stands in cover-connected.test.js. */
+const rosace = (startZ = 20, creature = puppet()) => {
+  const state = Object.assign(createRosace({ startZ, endZ: -30 }), { time: 3 });
+  return { kind: 'rush', mesh: at(0, 4, startZ), creature, state, cover: { frames: [], arches: [] }, way: [{ x: 0, y: 4, z: startZ }, { x: 0, y: 4, z: -30 }], leg: 1, warning: 3, delayTimer: 0.1 };
+};
+
+test('the Rosace hits a player at the wall as well, but not one inside a wardrobe', () => {
   const charge = (game) => {
-    game.rushEntity = { mesh: at(0, 1.9, 20), face: new THREE.Group(), startZ: 20, endZ: -30, dir: -1, reboundsLeft: 0, speed: 21, delayTimer: 0 };
+    game.rushEntity = rosace();
     run(game, 5, 0.1);
   };
   const exposed = createGame({ x: 4.35 });
   charge(exposed);
-  assert.deepEqual(exposed.hits, [['Rush', 100]]);
+  assert.deepEqual(exposed.hits, [['The Rosace', 70]]);
 
   const hidden = createGame({ x: 4.35 });
   hidden.isHiding = true;
   charge(hidden);
   assert.deepEqual(hidden.hits, []);
-  assert.equal(hidden.rushEntity, null, 'Rush leaves after its pass');
+  assert.equal(hidden.rushEntity, null, 'it leaves after its pass');
 });
 
-test('the Figure walks back to its route instead of jumping', () => {
-  const game = createGame({ x: 8, z: 20 });
-  game.figureEntity = { mesh: at(-5, 0, 9), limbs: limbs(), next: 0 };
-  let last = game.figureEntity.mesh.position.clone();
-  for (let t = 0; t < 12; t += 0.05) {
-    game.updateEntities(0.05, t, new THREE.Vector3(0, 0, -1));
-    assert.ok(last.distanceTo(game.figureEntity.mesh.position) <= 0.05 * 4.8 + 1e-6, 'no step is longer than a walk');
-    last = game.figureEntity.mesh.position.clone();
-  }
-  assert.ok(game.figureEntity.next > 0, 'and then it patrols again');
-});
-
-test('Seek, Eyes and the Figure do not follow the player through a door', () => {
+test('the Gazelier, the Butler and the Latchling do not follow the player through a door; the Latchkey ends by its own rules, because a friend may still be in there with it', () => {
   const game = createGame();
-  Object.assign(game, { seekEntity: { mesh: at(0, 0, 0) }, eyesEntity: { mesh: at(0, 0, 0) }, figureEntity: { mesh: at(0, 0, 0) }, screechEntity: { mesh: at(0, 0, 0) } });
+  const ring = { mesh: at(0, 0, 0) };
+  Object.assign(game, { seekEntity: ring, eyesEntity: { mesh: at(0, 0, 0) }, figureEntity: { mesh: at(0, 0, 0) }, screechEntity: { mesh: at(0, 0, 0) } });
   game.clearRoomBoundEntities();
-  assert.deepEqual([game.seekEntity, game.eyesEntity, game.figureEntity, game.screechEntity], [null, null, null, null]);
+  assert.deepEqual([game.eyesEntity, game.figureEntity, game.screechEntity], [null, null, null]);
+  assert.equal(game.seekEntity, ring);
 });
 
-const puppet = () => ({ played: [], play(clip) { this.played.push(clip); }, update() {}, stareAt() {} });
+const puppet = () => ({ played: [], play(clip) { this.played.push(clip); }, update() {} });
 const holdCrucifix = (game) => {
   game.tryCrucifixBanish = () => { game.used = (game.used ?? 0) + 1; return true; };
   return game;
 };
 
-test('the Figure goes round shelves, and cannot grab through one', () => {
+test('whoever walks through a room goes round the shelves, step by step', () => {
   const shelf = { minX: -2, maxX: 2, minZ: -12, maxZ: -9.5 };
-  const game = createGame({ x: 0, z: -13 });
+  const game = createGame();
   game.currentRoomData.colliders = [shelf];
-  game.moveState.forward = true;
-  game.figureEntity = { mesh: at(0, 0, -6) };
-  const spot = game.figureEntity.mesh.position;
-  for (let t = 0; t < 6 && !game.hits.length; t += 0.03) {
-    game.updateEntities(0.03, t, new THREE.Vector3(0, 0, -1));
+  const walker = { mesh: at(0, 0, -6) };
+  const spot = walker.mesh.position;
+  let there = false;
+  for (let t = 0; t < 6 && !there; t += 0.03) {
+    const before = spot.clone();
+    there = game.walkFigure(walker, { x: 0, z: -13 }, 6, 0.03);
+    assert.ok(before.distanceTo(spot) <= 0.03 * 6 + 1e-6, 'no step is longer than a walk');
     assert.ok(!(spot.x > shelf.minX && spot.x < shelf.maxX && spot.z > shelf.minZ && spot.z < shelf.maxZ), 'inside the shelf');
   }
-  assert.deepEqual(game.hits, [['Figure', 100]], 'it still gets you by walking round');
-
-  const thin = createGame({ x: 0, z: -10.5 });
-  thin.currentRoomData.colliders = [{ minX: -4, maxX: 4, minZ: -10.1, maxZ: -9.9 }];
-  thin.figureEntity = { mesh: at(0, 0, -9.3), stagger: 0, pause: 99, listenIn: 99 };
-  run(thin, 1);
-  assert.deepEqual(thin.hits, []);
-});
-
-test('the crucifix leaves the Figure reeling: no steps and no grab until it recovers', () => {
-  const game = holdCrucifix(createGame({ z: -5 }));
-  game.figureEntity = { mesh: at(0, 0, -4), creature: puppet(), listenIn: 99 };
-  game.moveState.forward = true;
-  run(game, 0.05);
-  assert.equal(game.used, 1);
-  game.tryCrucifixBanish = () => false;
-  const before = game.figureEntity.mesh.position.clone();
-  run(game, 2.2);
-  assert.deepEqual(game.hits, []);
-  assert.ok(before.equals(game.figureEntity.mesh.position));
-  run(game, 1);
-  assert.deepEqual(game.hits, [['Figure', 100]]);
+  assert.ok(there);
 });
 
 test('a banished monster is harmless at once, plays its clip, and is then thrown away', () => {
@@ -118,7 +97,7 @@ test('a banished monster is harmless at once, plays its clip, and is then thrown
   const mesh = at(0, 1.9, 1);
   const scene = new THREE.Scene();
   scene.add(mesh);
-  game.rushEntity = { mesh, creature, face: new THREE.Group(), startZ: 20, endZ: -30, dir: -1, reboundsLeft: 0, speed: 21, delayTimer: 0 };
+  game.rushEntity = { ...rosace(1, creature), mesh };
   run(game, 0.05);
   assert.equal(game.rushEntity, null);
   assert.deepEqual(creature.played, ['banish']);
@@ -139,44 +118,25 @@ test('clearing a room also clears what is still leaving', () => {
   assert.equal(scene.children.length, 0);
 });
 
-test('Eyes cannot hurt anyone while they come down', () => {
+/** The Gazelier three metres before the player, with a beam on them. */
+const gazelier = (game, age) => ({ mesh: at(0, 2.9, -3), creature: puppet(), state: { age, start: 0, way: 1 }, spot: { x: 0, z: -3 }, room: game.currentRoomData, glow: { intensity: 0 }, singed: 0 });
+
+test('the Gazelier cannot hurt anyone while it comes down', () => {
   const game = createGame();
-  game.eyesEntity = { mesh: at(0, 0, -5), creature: puppet(), baseY: 0, age: 0 };
+  game.eyesEntity = gazelier(game, 0);
   run(game, 0.9);
   assert.deepEqual(game.hits, []);
   run(game, 0.5);
-  assert.equal(game.hits[0]?.[0], 'Eyes');
-});
-
-test('Seek reaches out when it is close', () => {
-  const game = createGame({ z: -20 });
-  const creature = puppet();
-  game.seekEntity = { mesh: at(0, 0, -8), creature, chaseTime: 0, arms: [] };
-  run(game, 10);
-  assert.equal(creature.played[0], 'run');
-  assert.equal(creature.played.at(-1), 'reach');
-  assert.equal(creature.played.join(' ').split('run reach').length, 2, 'it switches once');
-});
-
-test('Ambush turns round in a quarter of a second, not in one frame', () => {
-  const game = createGame({ z: 100 });
-  const face = new THREE.Group();
-  face.rotation.y = Math.PI;
-  game.rushEntity = { isAmbush: true, mesh: at(0, 1.9, -29.9), face, startZ: 20, endZ: -30, dir: -1, reboundsLeft: 1, speed: 28, delayTimer: 0 };
-  run(game, 0.09);
-  assert.ok(face.rotation.y > 0.5 && face.rotation.y < Math.PI);
-  run(game, 0.3);
-  assert.ok(Math.abs(face.rotation.y) < 1e-9);
+  assert.equal(game.hits[0]?.[0], 'The Gazelier');
 });
 
 test('god mode: monsters neither hurt nor use up the crucifix', () => {
   const game = holdCrucifix(createGame());
   game.godmode = true;
-  game.rushEntity = { mesh: at(0, 1.9, 5), face: new THREE.Group(), startZ: 20, endZ: -30, dir: -1, reboundsLeft: 0, speed: 21, delayTimer: 0 };
-  game.eyesEntity = { mesh: at(0, 0, -5), creature: puppet(), baseY: 0, age: 5 };
-  game.screechEntity = { mesh: at(0, 0, 3), creature: puppet(), timer: 0.2, stareProgress: 0 };
+  game.rushEntity = rosace(5);
+  game.eyesEntity = gazelier(game, 1);
   run(game, 3);
   assert.equal(game.used, undefined);
   assert.deepEqual(game.hits, []);
-  assert.equal(game.screechEntity, null);
+  assert.equal(game.rushEntity, null, 'it has flown over them'); // the Latchling has a test of its own
 });

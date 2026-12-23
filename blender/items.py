@@ -1,6 +1,9 @@
-"""Things held in the right hand, and the puzzle pieces. Original designs. Writes src/assets/rooms/items.glb.
+"""Things held in the right hand, the same things lying in a drawer, and pieces of the halls. Original designs. Writes src/assets/rooms/items.glb.
 
-    blender --background --factory-startup --python blender/items.py [-- held_key padlock ...]   (names: build only those, no file)
+    blender --background --factory-startup --python blender/items.py [-- held_key crucifix ...]   (names: build only those, no file)
+
+The ids of the game stay: crucifix is the Do Not Disturb sign, vitamins the night coffee, lockpick(s) the pass key.
+Padlock, code paper, fuse and fuse box are in items_before_sign.py; the errands took their place (errands.py).
 
 All helpers take GAME axes (x right, y up, front +z). Every piece is a top-level empty at the origin.
 Held things are modelled in the axes of the camera (x right, y up, -z ahead) around the point where they are gripped,
@@ -92,28 +95,24 @@ def stroke(mat, pts, half, high, at):
     return mesh(verts, faces, mat, angle=None)
 
 
-ROUND = [(-0.27 * math.sin(math.tau * k / 9), 0.5 * math.cos(math.tau * k / 9)) for k in range(10)]
-SIX = [(0.21, 0.42), (0.02, 0.50), (-0.19, 0.32), (-0.27, -0.06), (-0.18, -0.40), (0.03, -0.50), (0.25, -0.30), (0.18, 0.0), (-0.06, 0.05), (-0.26, -0.12)]
-DIGITS = [[ROUND], [[(-0.20, 0.28), (0.03, 0.50), (0.03, -0.50)]], [[(-0.26, 0.27), (-0.14, 0.46), (0.10, 0.49), (0.26, 0.30), (0.18, 0.04), (-0.27, -0.50), (0.30, -0.50)]],
-          [[(-0.26, 0.40), (0.0, 0.50), (0.22, 0.38), (0.20, 0.14), (-0.04, 0.03), (0.22, -0.10), (0.26, -0.34), (0.0, -0.50), (-0.28, -0.38)]],
-          [[(0.13, -0.50), (0.13, 0.50), (-0.30, -0.20), (0.32, -0.20)]], [[(0.24, 0.50), (-0.19, 0.50), (-0.23, 0.06), (0.06, 0.13), (0.26, -0.06), (0.24, -0.34), (0.0, -0.50), (-0.28, -0.38)]],
-          [SIX], [[(-0.28, 0.50), (0.28, 0.50), (-0.06, -0.50)]],
-          [[(0.0, 0.05), (-0.21, 0.18), (-0.19, 0.42), (0.0, 0.50), (0.19, 0.42), (0.21, 0.18), (0.0, 0.05), (-0.26, -0.12), (-0.24, -0.40), (0.0, -0.50), (0.24, -0.40), (0.26, -0.12), (0.0, 0.05)]],
-          [[(-x, -y) for x, y in SIX]]]
+LETTERS = {   # capitals 1 high, as strokes
+    'B': [[(-0.26, 0.5), (0.06, 0.5), (0.24, 0.40), (0.24, 0.14), (0.06, 0.04), (-0.26, 0.04)], [(0.06, 0.04), (0.29, -0.08), (0.29, -0.38), (0.08, -0.5), (-0.26, -0.5), (-0.26, 0.5)]],
+    'D': [[(-0.28, -0.5), (-0.28, 0.5), (0.02, 0.5), (0.24, 0.34), (0.31, 0.0), (0.24, -0.34), (0.02, -0.5), (-0.28, -0.5)]], 'H': [[(-0.28, -0.5), (-0.28, 0.5)], [(0.28, -0.5), (0.28, 0.5)], [(-0.28, 0), (0.28, 0)]],
+    'I': [[(0, -0.5), (0, 0.5)]], 'N': [[(-0.28, -0.5), (-0.28, 0.5)], [(-0.27, 0.44), (0.27, -0.44)], [(0.28, -0.5), (0.28, 0.5)]], 'O': [[(-0.33 * math.sin(math.tau * k / 10), 0.5 * math.cos(math.tau * k / 10)) for k in range(11)]],
+    'R': [[(-0.26, -0.5), (-0.26, 0.5), (0.06, 0.5), (0.26, 0.38), (0.26, 0.12), (0.06, 0.0), (-0.26, 0.0)], [(0.02, 0.0), (0.30, -0.5)]],
+    'S': [[(0.26, 0.34), (0.06, 0.5), (-0.14, 0.48), (-0.27, 0.30), (-0.16, 0.10), (0.16, -0.10), (0.28, -0.30), (0.12, -0.48), (-0.08, -0.5), (-0.28, -0.34)]], 'T': [[(0, -0.5), (0, 0.5)], [(-0.33, 0.5), (0.33, 0.5)]],
+    'U': [[(-0.28, 0.5), (-0.28, -0.24), (-0.14, -0.48), (0.14, -0.48), (0.28, -0.24), (0.28, 0.5)]]}
 
 
-def short_strokes(line, most=0.60):
-    """Long strokes in two or three pieces, so that they follow the round of the wheel."""
-    out = [line[0]]
-    for a, b in zip(line, line[1:]):
-        n = max(1, math.ceil(abs(b[1] - a[1]) / most))
-        out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1)]
-    return out
-
-
-DIGITS = [[short_strokes(line) for line in lines] for lines in DIGITS]
-LETTERS = {'H': [[(-0.28, -0.5), (-0.28, 0.5)], [(0.28, -0.5), (0.28, 0.5)], [(-0.28, 0), (0.28, 0)]], 'O': [ROUND], 'T': [[(0, -0.5), (0, 0.5)], [(-0.32, 0.5), (0.32, 0.5)]],
-           'E': [[(0.24, 0.5), (-0.24, 0.5), (-0.24, -0.5), (0.24, -0.5)], [(-0.24, 0.02), (0.14, 0.02)]], 'L': [[(-0.22, 0.5), (-0.22, -0.5), (0.26, -0.5)]]}
+def words_on(mat, text, cx, cy, high, step, put, half=0.115):
+    """A line of capitals round (cx, cy); put(x, y, h) brings a point of the face into space."""
+    wide = {'I': 0.55}
+    room = [wide.get(c, 1.0) if c != ' ' else 0.6 for c in text]
+    x = cx - sum(room) * step / 2
+    for c, w in zip(text, room):
+        for line in LETTERS.get(c, []):
+            stroke(mat, line, half, 0.0005, lambda px, py, up, x0=x + w * step / 2: put(x0 + px * high, cy + py * high, up))
+        x += w * step
 
 
 def own(name, objs, at, parent, uv=None):
@@ -521,419 +520,206 @@ def held_key():
     held('held_key', thing_key, around, (moving,))
 
 
-# ---------------------------------------------------------------- lockpicks
-def one_pick(handle, turn, tip, grip=0.034, long=0.098):
-    """A pick drawn upright from its handle, then turned."""
+# ---------------------------------------------------------------- pass key (lockpick)
+def pass_key():
+    """Upright, the bow round (0, 0): one slim shank, three teeth like a comb, a green ribbon through the bow, a round tag with an H."""
+    long = 0.150
+    rod(brass, [(0.0230 * math.sin(math.tau * k / 16), 0.0170 * math.cos(math.tau * k / 16), 0) for k in range(16)], 0.0040, 6, True)
+    spun(brass, [(0.0040, 0.0150), (0.0088, 0.0175), (0.0088, 0.0215), (0.0055, 0.0240), (0.0055, 0.0270), (0.0074, 0.0295), (0.0046, 0.0320), (0.0043, long - 0.006), (0.0060, long - 0.003), (0.0060, long + 0.001), (0.0030, long + 0.006), (0, long + 0.007)], sides=9, angle=50)
+    plate(brass, [(-0.0090, long - 0.050), (-0.0020, long - 0.050), (-0.0020, long - 0.004), (-0.0090, long - 0.004)], [(0, -0.0030), (0, 0.0024), (0.0008, 0.0032)])
+    for k, reach in enumerate((0.0300, 0.0215, 0.0300)):   # the three teeth
+        y = long - 0.046 + 0.0165 * k
+        plate(brass, [(-reach, y), (-0.0080, y - 0.0012), (-0.0080, y + 0.0092), (-reach, y + 0.0080)], [(0, -0.0030), (0, 0.0024), (0.0008, 0.0032)])
+
+
+def ribbon_and_tag(at, drop=0.052):
+    """A green ribbon looped through the bow, and the round brass tag on it. `at`: where it hangs."""
+    x, y, z = at
     first = len(parts)
-    spun(handle, [(0, -grip), (0.0030, -grip), (0.0044, -grip + 0.0030), (0.0036, -grip + 0.0070), (0.0044, -grip * 0.45), (0.0036, 0.0060), (0.0050, 0.0080), (0.0050, 0.0110), (0.0030, 0.0135)], sides=8, angle=50)
-    rod(steel, [(0, 0.012, 0), (0, long * 0.6, 0), (0, long * 0.86, 0)] + [(a, long * 0.86 + b, 0) for a, b in tip], lambda t: 0.0026 - 0.0008 * t, 6)
-    return turn_z(parts[first:], turn)
+    for s in (-1, 1):   # two ends of the ribbon side by side
+        path = curve([(s * 0.0012, 0.0050, -0.0010), (s * 0.0030, -0.004, 0.0052), (s * 0.0046, -drop * 0.45, 0.0040 + 0.0018 * s), (s * 0.0014, -drop + 0.010, 0.0030)], 3)
+        rings = [[(p[0] + a * 0.0042, p[1], p[2] + b * 0.0005) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for p in path]
+        loft(ribbon_green, rings, angle=40)
+    keep(torus('part', brass, 0.0046, 0.0012, B((0, -drop + 0.006, 0.0022)), (90, 0, 20), 9, 3))
+    cy = -drop - 0.0165
+    disc = [(0.0205 * math.cos(math.tau * k / 24), 0.0205 * math.sin(math.tau * k / 24)) for k in range(24)]
+    plate(brass, disc, [(0, -0.0012), (0, 0.0012), (0.0010, 0.0024), (0.0026, 0.0024), (0.0034, 0.0014)], (0, cy, 0.0010))
+    flat(tag_face, [(px * 0.84, py * 0.84) for px, py in disc], 0.0027, (0, cy, 0))
+    words_on(ink, 'H', 0, cy, 0.0185, 0.018, lambda px, py, up: (px, py, 0.0028 + up), 0.13)
+    return carry(parts[first:], Matrix.Translation(V(x, y, z)))
 
 
 def thing_lockpick():
-    one_pick(ebony, 38, [(0.0010, 0.006), (0.0045, 0.012), (0.0105, 0.0145)])
-    # The tension wrench: a flat bar with a twist and a square foot.
     first = len(parts)
-    loft(steel, [[(s * c + x, y, t * 0.0011 * (1 if k < 3 else 1.3)) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for k, (x, y, c) in enumerate(((0, -0.036, 0.0036), (0, 0.030, 0.0036), (0, 0.082, 0.0030)))], angle=30)
-    loft(steel, [[(x, y + s * 0.0030, t * 0.0013) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for x, y in ((0.0028, 0.0808), (-0.0180, 0.0845))], angle=30)
-    turn_z(parts[first:], 8, (0.0030, 0, 0.0052))
-
-
-def leather_roll(wrist, F, N):
-    """The open roll: a coil against the ball of the thumb, its leather lying along the fingers, with loops full of picks."""
-    T, first = N.cross(F), len(parts)
-    spiral = [(0.0430 + r * math.cos(a), 0.0330 + r * math.sin(a)) for r, a in ((0.0035 + 0.0085 * t, math.radians(250 + 900 * (1 - t))) for t in (k / 20 for k in range(21)))]
-    sheet(leather, spiral + [(0.0600, 0.0218), (0.0780, 0.0190), (0.0940, 0.0180), (0.1120, 0.0230), (0.1270, 0.0315), (0.1370, 0.0440)], 0.0028, 0.074)
-    sheet(leather_light, [(0.0620, 0.0238), (0.0780, 0.0212), (0.0940, 0.0202), (0.1110, 0.0250), (0.1235, 0.0322)], 0.0028, 0.034)   # pocket
-    carry(parts[-1:], Matrix.Translation(V(0, 0, -0.0170)))
-    for k, (x, y) in enumerate(((0.0680, 0.0258), (0.0800, 0.0236), (0.0920, 0.0232), (0.1040, 0.0258), (0.1140, 0.0300))):
-        rod(thread_pale, [(x - 0.0055, y + 0.0004, -0.0335), (x - 0.0055, y + 0.0004, -0.0005)], 0.0006, 3)
-        rod(steel if k % 2 else brass, [(x, y - 0.0005, -0.010), (x, y + 0.0006, 0.014 + 0.004 * (k % 3)), (x + 0.003 * (k % 2), y + 0.0006, 0.022 + 0.004 * (k % 3))], lambda t: 0.0021 - 0.0008 * t, 5)
-    carry(parts[first:], axes(wrist - T * 0.012, F, -N, T))
+    pass_key()
+    a = math.radians(33)
+    turn_z(parts[first:], 33)
+    ribbon_and_tag((-0.0175, -0.0110, 0.0040), 0.046)
 
 
 def held_lockpick():
-    F, N = fist(50, 16, 4)
+    F, N = fist(52, 14, -4)
     T = N.cross(F)
-    wrist = -T * 0.043 + N * 0.044 - F * 0.090
+    wrist = -T * 0.038 + N * 0.044 - F * 0.088
 
     def around(solid):
-        leather_roll(wrist, F, N)
-        low = (24, 40, 46)
-        hand(wrist, F, N, solid, [('reach', 3, V(0.0, -0.003, -0.0140), (38, 62, 28)), ('bend', 0, low), ('bend', -2, low), ('bend', -7, (12, 22, 26))], (V(-0.003, 0.002, 0.0180), V(-0.3, 0.6, 0.7), V(-0.9, 0.3, 0.1)))
+        hand(wrist, F, N, solid, [('reach', 2, V(0.006, 0.000, -0.0125), (45, 65, 30)), ('bend', 0, (64, 82, 48)), ('bend', -2, (72, 88, 52)), ('bend', -5, (78, 90, 54))], (V(0.006, 0.004, 0.0150), V(-0.3, 0.6, 0.7), V(-0.9, 0.3, 0.1)))
         sleeve(wrist, V(-0.62, 0.44, -0.65))
     held('held_lockpick', thing_lockpick, around)
 
 
-# ---------------------------------------------------------------- vitamins
-def thing_vitamins():
-    spun(glass, [(0, -0.0480), (0.0230, -0.0500), (0.0285, -0.0478), (0.0300, -0.0440), (0.0300, 0.0250), (0.0288, 0.0320), (0.0245, 0.0385), (0.0172, 0.0425), (0.0165, 0.0470)], sides=20, angle=60)
-    spun(enamel, [(0.0190, 0.0440), (0.0205, 0.0452), (0.0205, 0.0480), (0.0195, 0.0490), (0.0195, 0.0610), (0.0205, 0.0620), (0.0200, 0.0650), (0.0165, 0.0668), (0, 0.0668)], sides=18, angle=35)
-    for k in range(12):   # grip ribs
-        a = math.radians(-100 + 17 * k)
-        block(paper_grey, 0.0018, 0.0112, 0.0014, 0.0197 * math.sin(a), 0.0550, 0.0197 * math.cos(a), 0)
-        carry(parts[-1:], Matrix.Translation(V(0.0197 * math.sin(a), 0, 0.0197 * math.cos(a))) @ Matrix.Rotation(a, 4, 'Y') @ Matrix.Translation(V(-0.0197 * math.sin(a), 0, -0.0197 * math.cos(a))))
+def lockpicks():
+    """The pass key as it lies in a drawer."""
     first = len(parts)
-    wrap(paper_cream, 0.03040, -98, 98, -0.0410, 0.0220, 14)
-    for y0, y1 in ((-0.0395, -0.0372), (0.0182, 0.0205)):
-        wrap(paper_red, 0.03075, -98, 98, y0, y1, 14)
-    wrap(cross_red, 0.03090, -13, 13, -0.0235, 0.0145, 4)   # the red cross
-    wrap(cross_red, 0.03090, -36, -13, -0.0110, 0.0020, 3)
-    wrap(cross_red, 0.03090, 13, 36, -0.0110, 0.0020, 3)
-    for y, a in ((-0.0282, 30), (-0.0322, 22)):   # small print
-        wrap(ink, 0.03090, -a, a, y - 0.0009, y + 0.0009, 5)
-    carry(parts[first:], Matrix.Rotation(math.radians(-14), 4, 'Y'))
+    pass_key()
+    move(parts[first:], (0, 0.0088, 0), 0, 90)
+    first = len(parts)
+    ribbon_and_tag((0, 0, 0), 0.050)
+    move(parts[first:], (0.012, 0.0036, 0.014), 38, 90)
+    move(parts[:], yaw=-24)
+    small('lockpicks')
+
+
+# ---------------------------------------------------------------- night coffee (vitamins)
+def flask():
+    """A dented pocket flask of steel in a sewn leather sleeve; its lid is a little cup. Middle of the body at the origin."""
+    w, d, n = 0.0375, 0.0205, 24
+    dents = ((V(0.020, 0.036, 0.019), 0.0042, 0.012), (V(-0.024, 0.028, 0.017), 0.0030, 0.009), (V(0.006, 0.046, 0.019), 0.0022, 0.007), (V(-0.012, 0.014, 0.022), 0.0018, 0.006))
+
+    def ring(k, y, more=0.0):
+        out = []
+        for j in range(n):
+            a = math.tau * j / n
+            p = V(math.copysign(abs(math.cos(a)) ** 0.75, math.cos(a)) * (w * k + more), y, math.copysign(abs(math.sin(a)) ** 0.75, math.sin(a)) * (d * k + more))
+            for at, deep, r in dents:
+                p.z -= math.copysign(deep, at.z) * math.exp(-((p - at).length / r) ** 2) if more == 0 else 0
+            out.append(p)
+        return out
+    loft(steel, [ring(k, y) for k, y in ((0.90, -0.0620), (1.0, -0.0590), (1.0, 0.0040), (1.0, 0.0160), (1.0, 0.0240), (1.0, 0.0320), (1.0, 0.0390), (0.985, 0.0455), (0.90, 0.0525), (0.70, 0.0585), (0.52, 0.0610))], (True, True), 60)
+    spun(steel, [(0.0150, 0.0590), (0.0150, 0.0660), (0.0168, 0.0670), (0.0168, 0.0700), (0.0150, 0.0710)], sides=16, angle=40)
+    # The cup, upside down over the stopper, with a rolled rim and a small wire handle folded against it.
+    spun(steel, [(0.0205, 0.0700), (0.0222, 0.0706), (0.0222, 0.0728), (0.0206, 0.0738), (0.0196, 0.0840), (0.0180, 0.0935), (0.0165, 0.0965), (0.0080, 0.0980), (0, 0.0980)], sides=18, angle=40)
+    spun(brass, [(0.0202, 0.0850), (0.0206, 0.0862), (0.0200, 0.0874)], sides=18)
+    rod(steel, curve([(0.0195, 0.0770, 0), (0.0285, 0.0790, 0), (0.0290, 0.0880, 0), (0.0182, 0.0915, 0)], 4), 0.0013, 5)
+    # Leather sleeve with a slanting upper edge, seams of pale thread, and a strap with a stud.
+    edge = lambda j: 0.0120 + 0.0050 * math.cos(math.tau * j / n)
+    rows = [ring(0.97, -0.0640, 0.0018), ring(1.0, -0.0610, 0.0022), ring(1.0, -0.0250, 0.0024), [V(p.x, edge(j), p.z) for j, p in enumerate(ring(1.0, 0, 0.0022))], [V(p.x, edge(j) + 0.0006, p.z) for j, p in enumerate(ring(1.0, 0, 0.0004))]]
+    loft(leather, rows, (True, False), 50)
+    for y0, more in ((-0.0560, 0.0029),):
+        rod(leather_light, [p for p in ring(1.0, y0, more)], 0.0009, 3, True)
+    rod(leather_light, [V(p.x, edge(j) - 0.0040, p.z) for j, p in enumerate(ring(1.0, 0, 0.0026))], 0.0010, 3, True)
+    front = d + 0.0024
+    for k in range(9):   # stitches down the front seam
+        block(thread_pale, 0.0011, 0.0042, 0.0008, -0.0210, -0.0510 + 0.0068 * k, front - 0.0006, 0)
+    strap = [(0.0135, -0.0585), (0.0235, -0.0585), (0.0235, 0.0000), (0.0185, 0.0060), (0.0135, 0.0000)]
+    plate(leather_light, strap, [(0, front - 0.0026), (0, front + 0.0008), (0.0010, front + 0.0014)], back=False)
+    dome(gold_light, 0.0185, -0.0040, front + 0.0012, 0.0036, 8)
+
+
+def thing_vitamins():
+    first = len(parts)
+    flask()
+    carry(parts[first:], Matrix.Translation(V(0, 0.0, 0)) @ Matrix.Rotation(math.radians(-16), 4, 'Y'))
 
 
 def held_vitamins():
     F, N = fist(50, 18, -4)
-    wrist = V(0, -0.012, 0) + N.normalized() * 0.0470 - F * 0.084
+    wrist = V(0, -0.024, 0) + N.normalized() * 0.0520 - F * 0.084
 
     def around(solid):
-        hand(wrist, F, N, solid, [('curl', 3, (80, 95, 60)), ('curl', 1, (80, 95, 60)), ('curl', -2, (82, 95, 60)), ('curl', -5, (84, 95, 60))], (V(0.0020, 0.0360, 0.0360), V(-0.45, 0.65, 0.4), V(-0.9, 0.5, 0.0)))
+        hand(wrist, F, N, solid, [('curl', 3, (80, 95, 60)), ('curl', 1, (80, 95, 60)), ('curl', -2, (82, 95, 60)), ('curl', -5, (84, 95, 60))], (V(0.0060, 0.0210, 0.0330), V(-0.45, 0.65, 0.4), V(-0.9, 0.5, 0.0)))
         sleeve(wrist, V(-0.62, 0.42, -0.66))
     held('held_vitamins', thing_vitamins, around)
 
 
-# ---------------------------------------------------------------- crucifix
-CROSS_Y, CROSS_K = 0.118, 1.16
+def vitamins():
+    """The flask lying on its back in a drawer."""
+    first = len(parts)
+    flask()
+    move(parts[first:], (0, 0.0232, 0.0), 0, 90)
+    move(parts[:], yaw=28)
+    small('vitamins')
+
+
+# ---------------------------------------------------------------- Do Not Disturb sign (crucifix)
+SIGN_W, SIGN_H, SIGN_Y = 0.176, 0.212, 0.090   # the plate, and its middle above the grip
+
+
+def door_sign():
+    """An oval enamel plate, a little domed, cream with dark green: DO NOT DISTURB, below it a bell struck out. Middle at the origin, front +z."""
+    n = 36
+    at = lambda k, r: (SIGN_W / 2 * r * math.cos(math.tau * k / n), SIGN_H / 2 * r * math.sin(math.tau * k / n))
+    rise = lambda x, y: 0.0052 * (1 - (2 * x / SIGN_W) ** 2 - (2 * y / SIGN_H) ** 2)
+    face = lambda x, y, up=0.0: (x, y, 0.0022 + rise(x, y) + up)
+    rows = [(1.0, sign_green), (0.945, enamel_cream), (0.62, enamel_cream), (0.28, enamel_cream), (0.0, enamel_cream)]
+    chips = [(0.93, 14.2), (0.90, 27.4), (0.95, 4.6)]
+    for (r0, _), (r1, mat) in zip(rows, rows[1:]):
+        if r1 == 0.0:
+            mesh([face(*at(k, r0)) for k in range(n)] + [face(0, 0)], [(k, (k + 1) % n, n) for k in range(n)], mat, angle=None)
+        else:
+            mesh([face(*at(k, r)) for r in (r0, r1) for k in range(n)], [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], sign_green if r0 == 1.0 else mat, angle=None)
+    plate(steel, [at(k, 1.0) for k in range(n)], [(0.0008, -0.0014), (0, -0.0004), (0, 0.0016), (0.0006, 0.0022)])
+    for r0, r1 in ((0.905, 0.885),):   # thin green line inside the rim
+        mesh([face(*at(k, r), 0.0004) for r in (r0, r1) for k in range(n)], [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], sign_green, angle=None)
+    for r, k in chips:   # where the enamel is chipped the iron shows
+        x, y = at(k, r)
+        flat(ink, [(x + 0.0052 * q * math.cos(a), y + 0.0040 * q * math.sin(a)) for a, q in ((math.tau * j / 7, 0.7 + 0.3 * ((j * 5) % 3)) for j in range(7))], face(x, y, 0.0006)[2])
+    words_on(sign_ink, 'DO NOT', 0, 0.0440, 0.0225, 0.0200, face)
+    words_on(sign_ink, 'DISTURB', 0, 0.0110, 0.0225, 0.0186, face)
+    bell = [(-0.0250, -0.0140), (0.0250, -0.0140), (0.0190, -0.0085), (0.0165, 0.0030), (0.0110, 0.0135), (0.0040, 0.0175), (-0.0040, 0.0175), (-0.0110, 0.0135), (-0.0165, 0.0030), (-0.0190, -0.0085)]
+    cy = -0.0400
+    flat(sign_ink, bell, face(0, cy, 0.0008)[2], (0, cy, 0))
+    for y, r in ((0.0205, 0.0038), (-0.0178, 0.0048)):   # crown and clapper
+        flat(sign_ink, [(r * math.cos(math.tau * k / 9), y + r * math.sin(math.tau * k / 9)) for k in range(9)], face(0, cy, 0.0008)[2], (0, cy, 0))
+    for half, up, mat in ((0.0050, 0.0012, enamel_cream), (0.0024, 0.0016, sign_ink)):   # the bar across it
+        a, b = V(-0.0300, -0.0215, 0), V(0.0300, 0.0225, 0)
+        s = V(-(b - a).y, (b - a).x, 0).normalized() * half
+        z = face(0, cy, up)[2]
+        flat(mat, [(p.x, p.y) for p in (a - s, b - s, b + s, a + s)], z, (0, cy, 0))
+    for s in (-1, 1):   # brass eyes for the cord
+        x, y = s * 0.0330, 0.0830
+        keep(torus('part', brass, 0.0050, 0.0014, B(face(x, y, 0.0004)), (90, 0, 0), 10, 3))
+        flat(ink, [(x + 0.0042 * math.cos(math.tau * k / 8), y + 0.0042 * math.sin(math.tau * k / 8)) for k in range(8)], face(x, y, 0.0009)[2])
 
 
 def thing_crucifix():
     first = len(parts)
-
-    def branch(long, flare=1.0):
-        side = [(0.0095, 0.0095), (0.0112, long - 0.026), (0.0205 * flare, long - 0.0235), (0.0240 * flare, long - 0.0150), (0.0165 * flare, long - 0.0095), (0.0125, long - 0.0015)]
-        return side + [(0, long + 0.0055)] + [(-a, b) for a, b in reversed(side[1:])]
-    pts = []
-    for turn, long in ((0, 0.074), (90, 0.068), (180, 0.172), (270, 0.068)):
-        a = math.radians(turn)
-        pts += [(x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)) for x, y in branch(long)]
-    plate(glow_cross, pts, [(-0.0016, -0.0010), (-0.0016, 0.0010)], angle=None, back=False)   # the thin line of light along the edge
-    plate(ebony, pts, [(0.0010, -0.0060), (0.0002, 0.0050), (0.0016, 0.0066)])
-    b = 0.0050
-    inlay = [(b, b), (b, 0.052), (-b, 0.052), (-b, b), (-0.046, b), (-0.046, -b), (-b, -b), (-b, -0.148), (b, -0.148), (b, -b), (0.046, -b), (0.046, b)]
-    plate(brass, inlay, [(0, 0.0062), (0.0004, 0.0082), (0.0016, 0.0088)], back=False)
-    for k in range(4):   # rays between the arms
-        a = math.radians(45 + 90 * k)
-        d, s = V(math.cos(a), math.sin(a)), V(-math.sin(a), math.cos(a))
-        for t, long in ((-0.30, 0.0245), (0, 0.0330), (0.30, 0.0245)):
-            e = (d + s * t).normalized()
-            q = V(-e.y, e.x)
-            plate(brass, [tuple(e * 0.008 - q * 0.0026), tuple(e * long), tuple(e * 0.008 + q * 0.0026)], [(0, -0.0015), (0.0004, 0.0058)], back=False)
-    flower(brass, 0.0150, 0, 0, 0.0080, 0, 6, 0.0050)
-    dome(gold_light, 0, 0, 0.0125, 0.0050, 8)
-    for x, y in ((0, 0.0625), (0.0565, 0), (-0.0565, 0), (0, -0.1605)):
-        plate(brass, [(0.0105, 0), (0.0036, 0.0036), (0, 0.0105), (-0.0036, 0.0036), (-0.0105, 0), (-0.0036, -0.0036), (0, -0.0105), (0.0036, -0.0036)], [(0, 0.0064), (0.0008, 0.0084)], (x, y, 0), back=False)
-        dome(gold_light, x, y, 0.0088, 0.0036, 7)
-    keep(torus('part', brass, 0.0068, 0.0016, B((0, 0.0860, 0)), (90, 0, 0), 9, 3))
-    for o in parts[first:]:
-        place(o, B((0, CROSS_Y, 0)), (0, 0, 0), CROSS_K)
+    door_sign()
+    # The cord comes out of the eyes and falls behind the plate and over the wrist.
+    left = [(-0.0330, 0.0830, 0.0050), (-0.0380, 0.0980, 0.0090), (-0.0560, 0.1060, 0.0010), (-0.0820, 0.0860, -0.0060), (-0.1010, 0.0420, -0.0070), (-0.1030, -0.0060, -0.0050), (-0.0900, -0.0480, -0.0060), (-0.0600, -0.0740, -0.0100)]
+    right = [(0.0330, 0.0830, 0.0050), (0.0350, 0.0990, 0.0090), (0.0420, 0.1130, 0.0020), (0.0300, 0.1090, -0.0080), (0.0100, 0.0820, -0.0120)]
+    for path in (left, right):
+        cord = rod(ribbon_green, curve(path, 4), 0.0017, 5)
+        tint(cord, [1.35 if (i // 5 + i % 5) % 3 == 0 else 0.8 for i in range(len(cord.data.vertices))])
+    carry(parts[first:], Matrix.Translation(V(0.004, SIGN_Y, 0)) @ Matrix.Rotation(math.radians(5), 4, 'Z') @ Matrix.Rotation(math.radians(-7), 4, 'X'))
 
 
 def held_crucifix():
-    F, N = fist(54, 16, -4)
-    wrist = V(0, 0, 0) + N.normalized() * 0.0300 - F * 0.090
+    F, N = fist(52, 14, -4)
+    T = N.cross(F)
+    wrist = V(0.010, -0.004, 0) - T * 0.038 + N * 0.044 - F * 0.088
 
     def around(solid):
-        hand(wrist, F, N, solid, [('curl', 2, (78, 100, 62)), ('curl', 0, (80, 100, 62)), ('curl', -2, (82, 100, 62)), ('curl', -5, (84, 100, 62))], (V(-0.0130, 0.0310, 0.0190), V(-0.3, 0.7, 0.6), V(-0.9, 0.3, -0.1)))
+        hand(wrist, F, N, solid, [('reach', 2, V(0.012, 0.002, -0.0130), (45, 65, 30)), ('bend', 0, (64, 82, 48)), ('bend', -2, (72, 88, 52)), ('bend', -5, (78, 90, 54))], (V(0.012, 0.000, 0.0165), V(-0.3, 0.6, 0.7), V(-0.9, 0.3, 0.1)))
         sleeve(wrist, V(-0.62, 0.46, -0.64))
     held('held_crucifix', thing_crucifix, around)
 
 
-# ---------------------------------------------------------------- padlock
-WHEEL_Y, WHEEL_Z, WHEEL_R, PITCH, FRONT = -0.160, 0.050, 0.036, 0.0545, 0.066
-
-
-def lion(at, size, faces):
-    """A lion's mask: the face modelled like clay, the mane in two rows of separate locks, eyes and nose cut in after."""
+def crucifix():
+    """The sign lying in a drawer, face up, its cord beside it."""
     first = len(parts)
-    bead(brass, (0, 0.02, 0.02), (0.40, 0.47, 0.24), 14, 8)
-    for s in (-1, 1):
-        bead(brass, (s * 0.115, -0.215, 0.33), (0.135, 0.110, 0.135), 10, 6)      # muzzle
-        bead(brass, (s * 0.265, -0.040, 0.19), (0.115, 0.150, 0.095), 8, 6)       # cheekbone
-        rod(brass, curve([(s * 0.050, 0.130, 0.330), (s * 0.150, 0.215, 0.320), (s * 0.300, 0.165, 0.200)], 4), lambda t: 0.062 * (1 - 0.40 * t), 6)   # brow
-        bead(brass, (s * 0.330, 0.360, 0.150), (0.100, 0.115, 0.070), 8, 5)       # ear
-    rod(brass, curve([(0, 0.36, 0.21), (0, 0.13, 0.30), (0, -0.09, 0.42)], 4), lambda t: 0.070 + 0.028 * t, 8)
-    bead(brass, (0, -0.430, 0.20), (0.125, 0.075, 0.110), 8, 5)                   # chin
-    objs = parts[first:]
-    del parts[first:]
-    keep(fuse(objs, 'part', 0.026, 1, faces))
-    for count, r0, r1, z0, z1, wide, off in ((8, 0.34, 0.70, 0.150, 0.110, 0.150, 0.5), (13, 0.50, 0.90, 0.060, 0.020, 0.150, 0.0)):   # locks, each with a ridge and a curled tip
-        for k in range(count):
-            a = math.radians(-58 + 296 * (k + off) / (count - 1 + 2 * off))
-            d, s = V(math.cos(a), math.sin(a), 0), V(-math.sin(a), math.cos(a), 0) * (1 if math.cos(a) > 0 else -1)
-            rings = []
-            for t, w, high in ((0.0, 0.70, 0.5), (0.45, 1.05, 1.0), (0.80, 0.62, 0.72), (1.0, 0.04, 0.0)):
-                c = d * (r0 + (r1 - r0) * t) - s * 0.16 * t * t + V(0, 0, z0 + (z1 - z0) * t)
-                rings.append([c - s * wide * w, c - V(0, 0, 0.05), c + s * wide * w, c + V(0, 0, 0.115 * high)])
-            loft(brass if off else brass_dark if k % 2 else brass, rings, (False, False), 60)
-    nose = [(-0.085, -0.075), (-0.030, -0.150), (0.030, -0.150), (0.085, -0.075), (0.0, -0.045)]
-    plate(ink, nose, [(0, 0.40), (0.012, 0.505)], back=False)
-    for s in (-1, 1):
-        plate(ink, [(s * x, y) for x, y in ((0.090, 0.070), (0.150, 0.028), (0.225, 0.070), (0.160, 0.105))][::s], [(0, 0.20), (0.006, 0.292)], back=False)
-        plate(gold_light, [(s * x, y) for x, y in ((0.135, 0.062), (0.160, 0.046), (0.182, 0.066), (0.158, 0.088))][::s], [(0, 0.29), (0.004, 0.300)], back=False)
-    flat(ink, [(-0.15, -0.330), (0, -0.375), (0.15, -0.330), (0.09, -0.300), (0, -0.318), (-0.09, -0.300)], 0.318)
-    return carry(parts[first:], Matrix.Translation(V(*at)) @ Matrix.Scale(size, 4))
+    door_sign()
+    path = [(-0.0330, 0.0830, 0.0050), (-0.0420, 0.0990, 0.0075), (-0.0300, 0.1150, 0.0010), (0.0100, 0.1180, 0.0002), (0.0560, 0.1080, 0.0002), (0.0700, 0.0960, 0.0002), (0.0520, 0.0990, 0.0040), (0.0330, 0.0830, 0.0050)]
+    cord = rod(ribbon_green, curve(path, 4), 0.0017, 5)
+    tint(cord, [1.35 if (i // 5 + i % 5) % 3 == 0 else 0.8 for i in range(len(cord.data.vertices))])
+    for o in parts[first:]:
+        place(o, (0, 0, 0), (0, 0, 0), 0.86)
+    move(parts[first:], (0, 0.0018, 0), 0, 90)
+    move(parts[:], yaw=-14)
+    small('crucifix')
 
 
-def digit_wheel(k, root):
-    x = (k - 2) * PITCH
-    if k:
-        return again(f'wheel{k + 1}', bpy.data.objects['wheel1'].children[0].data, (x, WHEEL_Y, WHEEL_Z), root)
-    keep(lathe('part', drum_brass, [(WHEEL_R, -0.0215), (WHEEL_R, 0.0215)], 18))
-    carry(parts[-1:], Matrix.Rotation(math.radians(90), 4, 'Y') @ Matrix.Rotation(math.radians(90), 4, 'X') @ Matrix.Rotation(math.radians(10), 4, 'Y'))
-    for d, lines in enumerate(DIGITS):   # the next higher digit stands above and comes down to the front when the wheel turns by +36 degrees
-        for line in lines:
-            def on_drum(px, py, up, a0=math.radians(36 * d)):
-                a = a0 + py * 0.0188 / WHEEL_R
-                r = WHEEL_R - 0.0001 + up
-                return (px * 0.0262, r * math.sin(a), r * math.cos(a))
-            stroke(digit_ink, line, 0.094, 0.0015, on_drum)
-    wheel = fine(take(), reach=0.004, floor=0.75)
-    wheel.data.transform(Matrix.Translation(B((x, WHEEL_Y, WHEEL_Z))))
-    pivot(f'wheel{k + 1}', B((x, WHEEL_Y, WHEEL_Z)), [wheel], root)
-
-
-def padlock():
-    """Hangs with its back against z = 0; the middle of the whole lock (0.36 x 0.5) is the origin."""
-    right = [(0.050, -0.2430), (0.098, -0.2290), (0.140, -0.2160), (0.166, -0.2020), (0.1760, -0.1700), (0.1730, -0.1000), (0.1800, -0.0400), (0.1740, 0.0180), (0.1500, 0.0560), (0.1120, 0.0800), (0.060, 0.0860)]
-    pts = [(0, -0.2500)] + right + [(-x, y) for x, y in reversed(right)]
-    plate(brass, pts, [(0.006, 0), (0, 0.0060), (0, 0.0240), (0.007, 0.0280), (0, 0.0340), (0, 0.0560), (0.010, 0.0680), (0.019, FRONT)], back=False)
-    # The wheels' window.
-    wide = PITCH * 5
-    flat(ink, rect(wide, 0.070, 0, WHEEL_Y), FRONT + 0.0006)
-    for s in (-1, 1):
-        block(brass, wide + 0.022, 0.0120, 0.0200, 0, WHEEL_Y + s * 0.0385, FRONT + 0.0060, 0.0040)
-        block(brass, 0.0110, 0.0760, 0.0200, s * (wide / 2 + 0.0050), WHEEL_Y, FRONT + 0.0060, 0)
-    for k in range(4):
-        block(brass, 0.0110, 0.0660, 0.0160, (k - 1.5) * PITCH, WHEEL_Y, FRONT + 0.0050, 0)
-    for k in range(5):
-        turned(brass, [(0.0264, 0), (0.0248, 0.0066), (0.0219, 0.0040)], (k - 2) * PITCH, -0.0925, FRONT, 14, (90, 0, 0))
-    lion((0, 0.0100, FRONT - 0.006), 0.100, 310)
-    for s in (-1, 1):
-        turned(brass, [(0.0290, 0), (0.0285, 0.008), (0.0225, 0.018), (0.0170, 0.018)], s * 0.094, 0.0720, 0.034, 11)
-        dome(gold_light, s * 0.150, -0.2080, FRONT + 0.001, 0.0058, 5)
-    crown(gold_light, 0.021, (0, -0.2215, 0), FRONT - 0.001, FRONT + 0.0045, 0.0014)
-    root = pivot('padlock', (0, 0, 0), [fine(take(), lambda p, n, name: 0.86 + 0.20 * noise.noise(Vector((p[0] * 22, p[1] * 22, p[2] * 22))) if name == 'brass' else 1.0, 0.05, 0.22)])
-    foot, r = 0.0880, 0.0165   # the left leg stays in the lock, the right one is short
-    arch = [(-0.094, foot - 0.120, 0.034), (-0.094, foot - 0.030, 0.034), (-0.094, foot + 0.040, 0.034)] + [(-0.094 * math.cos(a), foot + 0.0515 + 0.094 * math.sin(a), 0.034) for a in (math.pi * k / 10 for k in range(1, 10))] + [(0.094, foot + 0.040, 0.034), (0.094, foot - 0.050, 0.034)]
-    rod(steel, arch, lambda t: r, 8)
-    keep(torus('part', brass, 0.0168, 0.0036, B((-0.094, foot + 0.030, 0.034)), (0, 0, 0), 9, 3))
-    keep(torus('part', brass, 0.0168, 0.0036, B((0.094, foot + 0.030, 0.034)), (0, 0, 0), 9, 3))
-    top = max(v.co.z for o in parts for v in o.data.vertices)
-    for o in parts:   # the whole lock is exactly 0.5 high
-        for v in o.data.vertices:
-            if v.co.z > foot + 0.05:
-                v.co.z = foot + 0.05 + (v.co.z - foot - 0.05) * (0.25 - foot - 0.05) / (top - foot - 0.05)
-    pivot('shackle', B((-0.094, foot, 0.034)), [fine(take())], root)
-    for k in range(5):
-        digit_wheel(k, root)
-        x = (k - 2) * PITCH
-        circle = [(0.022 * math.cos(math.tau * j / 16), 0.022 * math.sin(math.tau * j / 16)) for j in range(16)]
-        if k:
-            again(f'disc{k + 1}', bpy.data.objects['disc1'].data, (x, -0.0925, FRONT + 0.0052), root, False)
-            continue
-        plate(enamel, circle, [(0, 0.0020), (0, 0.0052)], (x, -0.0925, FRONT), back=False)
-        own(f'disc{k + 1}', [settle(take(), 0.01, 0.9, 0.0008, False, None, 28.0, (1.0, 1.0))], (x, -0.0925, FRONT + 0.0052), root, (0.044, 0.044))
-
-
-# ---------------------------------------------------------------- code paper
-def codepaper():
-    """21 x 29.7 cm, lying; its top points away from the reader (-z). Below z = -0.030 it is flat and empty."""
-    w, h, clean = 0.210, 0.297, -0.030
-
-    def height(x, z):
-        up = max(0.0, (clean - z) / (h / 2 + clean))
-        lift = 0.0030 * up * (0.5 + 0.5 * math.cos(z * 95)) + 0.0045 * up ** 2 * (abs(x) / 0.105) ** 3 + 0.0014 * up * noise.noise(Vector((x * 26, z * 26, 2)))
-        return 0.0012 + max(0.0, lift) * (1 - 0.9 * math.exp(-(x / 0.05) ** 2 - ((z + 0.118) / 0.03) ** 2))
-
-    def tone(u, v):
-        x, z = (u - 0.5) * w, (0.5 - v) * h
-        edge = min(1, min(u, 1 - u) * 9, min(v, 1 - v) * 12)
-        crease = 0.16 * math.exp(-((z - clean) / 0.0055) ** 2) + 0.13 * math.exp(-((z - 0.066) / 0.0055) ** 2) + 0.10 * math.exp(-(x / 0.0075) ** 2)
-        stain = 0.06 * noise.noise(Vector((x * 16, z * 16, 1)))
-        t = (0.84 + 0.16 * edge) * (1 - crease) + stain
-        return (t, t * (0.985 - 0.03 * (1 - edge)), t * (0.96 - 0.10 * (1 - edge)))
-    us, vs = 12, 20
-    patch(paper_letter, lambda u, v: ((u - 0.5) * w, height((u - 0.5) * w, (0.5 - v) * h) if v > 0.6 else 0.0012, (0.5 - v) * h), us, vs, tone)
-    edges = [(i / us * w - w / 2, h / 2) for i in range(us + 1)] + [(w / 2, h / 2 - h * j / vs) for j in range(1, vs + 1)] + [(w / 2 - i / us * w, -h / 2) for i in range(1, us + 1)] + [(-w / 2, -h / 2 + h * j / vs) for j in range(1, vs + 1)]
-    top = lambda x, z: height(x, z) if z < clean - 0.0001 else 0.0012
-    mesh([(x, top(x, z), z) for x, z in edges] + [(x, 0.0, z) if z > clean else (x, max(0, top(x, z) - 0.0012), z) for x, z in edges], [(k, k + len(edges), k + 1 + len(edges), k + 1) for k in range(len(edges) - 1)], paper_letter, angle=None)
-    # Letterhead: a crown, HOTEL between two rules.
-    page = lambda x, z, up=0.0004: (x, height(x, z) + up, z)
-    crown_pts = [(a * 0.016, -0.0775 - b * 0.016) for a, b in CROWN]
-    mesh([page(x, z) for x, z in crown_pts], [list(range(len(CROWN)))], ink_blue, angle=None)
-    for k, letter in enumerate('HOTEL'):
-        for line in LETTERS[letter]:
-            stroke(ink_blue, line, 0.075, 0.00025, lambda px, py, up, cx=(k - 2) * 0.0165: page(cx + px * 0.0110, -0.0565 - py * 0.0115, 0.0003 + up))
-    for z, half in ((-0.0440, 0.075), (-0.0415, 0.045)):
-        for s in range(8):
-            x0, x1 = -half + 2 * half * s / 8, -half + 2 * half * (s + 1) / 8
-            mesh([page(x0, z + 0.0004), page(x1, z + 0.0004), page(x1, z - 0.0004), page(x0, z - 0.0004)], [(0, 1, 2, 3)], ink_blue, angle=None)
-    # The paperweight: a brass key-plate shape with a round knob, across the top edge.
-    first = len(parts)
-    base = [(0.052 * math.cos(a) * (1 + 0.10 * math.cos(4 * a)), 0.0185 * math.sin(a) * (1 - 0.10 * math.cos(4 * a))) for a in (math.tau * k / 24 for k in range(24))]
-    plate(brass, base, [(0, 0), (0, 0.0060), (0.0016, 0.0078), (0.0052, 0.0066)], back=False)
-    carry(parts[first:], Matrix.Rotation(math.radians(-90), 4, 'X'))
-    spun(brass, [(0.0120, 0.0062), (0.0110, 0.0090), (0.0060, 0.0115), (0.0055, 0.0145), (0.0100, 0.0175), (0.0138, 0.0225), (0.0130, 0.0280), (0.0085, 0.0318), (0, 0.0330)], sides=12, angle=50)
-    for s in (-1, 1):
-        dome(gold_light, s * 0.036, 0.0066, 0, 0.0052, 8, False)
-        for t in (-1, 1):
-            plate(gold_light, [(s * 0.018, 0), (s * 0.024, t * 0.0050), (s * 0.030, 0)][::s * t], [(0, 0.0060), (0.0006, 0.0082)], back=False)
-            carry(parts[-1:], Matrix.Rotation(math.radians(-90), 4, 'X'))
-    carry(parts[first:], Matrix.Translation(V(0.0, 0.0012, -0.1240)) @ Matrix.Rotation(math.radians(5), 4, 'Y'))
-    pivot('codepaper', (0, 0, 0), [settle(take(), 0.035, 0.42, 0.0008, False, None, 12.0, (1.0, 1.0), -0.0003)])
-
-
-# ---------------------------------------------------------------- fuse
-FUSE_R = 0.0200
-
-
-def fuse_parts(y=FUSE_R):
-    """Along x, 16 cm long, its middle at height y."""
-    first = len(parts)
-    cap = [(0, -0.0800), (0.0072, -0.0796), (0.0078, -0.0778), (0.0170, -0.0774), (0.0200, -0.0735), (0.0200, -0.0660), (0.0188, -0.0640), (0.0200, -0.0620), (0.0200, -0.0500), (0.0184, -0.0485)]
-    spun(brass, cap, sides=16, angle=35)
-    spun(porcelain, [(0.0186, -0.0490), (0.0186, -0.0330), (0.0172, -0.0312), (0.0130, -0.0310)], sides=16, angle=50)
-    lower = list(parts[first:])
-    for o in lower:   # the other end
-        twin = o.copy()
-        twin.data = o.data.copy()
-        bpy.context.scene.collection.objects.link(twin)
-        carry([keep(twin)], Matrix.Rotation(math.pi, 4, 'X'))
-    for k in range(3):   # thin brass stays inside the glass
-        a = math.tau * k / 3 + 0.5
-        rod(brass, [(0.0125 * math.cos(a), y0, 0.0125 * math.sin(a)) for y0 in (-0.034, 0.034)], 0.0009, 4)
-    glow_line = [(0, -0.032, 0), (0, -0.024, 0)] + [(0.0055 * math.cos(a), -0.021 + 0.042 * t, 0.0055 * math.sin(a)) for t, a in ((k / 27, 3 * math.tau * k / 27) for k in range(28))] + [(0, 0.024, 0), (0, 0.032, 0)]
-    rod(glow_fuse, glow_line, 0.0012, 3)
-    spun(clear_glass, [(0.0160, -0.0325), (0.0160, 0.0325)], sides=16)
-    carry(parts[first:], Matrix.Translation(V(0, y, 0)) @ Matrix.Rotation(math.radians(-90), 4, 'Z'))
-    return parts[first:]
-
-
-def fuse_piece():
-    fuse_parts()
-    pivot('fuse', (0, 0, 0), [settle(take(), 0.04, 0.45, 0.0008, False, None, 40.0, (0.98, 1.03))])
-
-
-# ---------------------------------------------------------------- fuse box
-SOCKET_Y, SOCKET_Z = 1.030, 0.118
-SWITCH = (0.0, 0.400, 0.098)
-
-
-def fuse_x(k):
-    return (k - 2) * 0.205
-
-
-def fusebox():
-    w, h = 1.30, 1.70
-    # Cast case: a back, four walls with a rolled rim, a cornice, bolts.
-    block(iron, w - 0.02, h - 0.02, 0.020, 0, h / 2, 0.010, 0)
-    for s in (-1, 1):
-        block(iron, 0.035, h - 0.02, 0.262, s * (w / 2 - 0.0275), h / 2, 0.131, 0)
-        block(iron, w - 0.08, 0.045, 0.262, 0, h / 2 + s * (h / 2 - 0.0325), 0.131, 0)
-        for t in (-1, 1):
-            spun(iron, [(0.030, 0), (0.026, 0.034), (0, 0.042)], s * (w / 2 - 0.085), h / 2 + t * (h / 2 - 0.095), 0.018, 6, True)
-    rim = [(-w / 2 + 0.010, 0.010), (w / 2 - 0.010, 0.010), (w / 2 - 0.010, h - 0.010), (-w / 2 + 0.010, h - 0.010)]
-    for a, b in zip(rim, rim[1:] + rim[:1]):
-        rod(iron, [(a[0], a[1], 0.250), (b[0], b[1], 0.250)], 0.010, 5)
-    block(slate, 1.16, 1.50, 0.022, 0, h / 2, 0.033, 0)
-    top = 0.044
-    # Brass bus bars on porcelain, above; the holders below.
-    for y in (1.420, 1.480):
-        block(brass, 1.02, 0.026, 0.008, 0, y, 0.108, 0)
-    for x in (-0.46, 0, 0.46):
-        spun(porcelain, [(0.030, 0), (0.030, 0.012), (0.018, 0.018), (0.027, 0.034), (0.017, 0.044), (0.017, 0.062)], x, 1.450, top, 8, True)
-    for k in range(5):
-        x = fuse_x(k)
-        relief(porcelain, outline(0.074, 0.232), [(0, 0), (0, 0.020), (0.006, 0.026)], x, SOCKET_Y, top)
-        for s in (-1, 1):
-            y = SOCKET_Y + s * 0.0610
-            block(brass, 0.030, 0.026, 0.030, x, y, top + 0.038, 0)
-            for t in (-1, 1):   # sprung tongs that take the caps of the fuse
-                pts = [(0.008, 0.078), (0.0222, 0.102), (0.0195, SOCKET_Z + 0.013), (0.0265, SOCKET_Z + 0.024)]
-                loft(brass, [[(x + t * (p + q), y + e, z) for q, e in ((0, -0.012), (0, 0.012), (0.0022, 0.012), (0.0022, -0.012))] for p, z in pts], angle=50)
-        # Lamp holder over each fuse, a cable from the bar to the lamp, one from the holder down.
-        spun(brass, [(0.034, 0), (0.032, 0.010), (0.024, 0.014), (0.024, 0.032)], x, 1.260, top, 9, True, 40)
-        rod(brass, [(x, 1.420, 0.106), (x, 1.292, 0.066)], 0.0045, 3)
-        rod(brass, [(x, 1.228, 0.066), (x, SOCKET_Y + 0.105, 0.066)], 0.0045, 3)
-        color = cloth_red if k % 2 else cloth_black
-        end = (k - 2) * 0.046
-        path = curve([(x, SOCKET_Y - 0.105, 0.072), (x, 0.860, 0.080), (x * 0.86, 0.760, 0.066), (end * 1.5, 0.690, 0.070), (end, 0.610, 0.072)], 2)
-        braid = rod(color, path, 0.0095, 4)
-        tint(braid, [1.25 if (i // 4 + i % 4) % 3 == 0 else 0.85 for i in range(len(braid.data.vertices))])
-    # The knife switch: a slab of marble, posts, two brass quadrants for the blades to slide on.
-    sx, sy, sz = SWITCH
-    block(marble, 0.320, 0.460, 0.030, sx, sy, top + 0.015, 0.010)
-    for s in (-1, 1):
-        x = sx + s * 0.075
-        block(brass, 0.036, 0.050, 0.060, x, sy, top + 0.045, 0)
-        for e in (-1, 1):
-            outer = [(sz + 0.012 + 0.108 * math.sin(a), sy + 0.108 * math.cos(a)) for a in (math.radians(38 + 26 * j / 2) for j in range(3))]
-            inner = [(sz + 0.012 + 0.082 * math.sin(a), sy + 0.082 * math.cos(a)) for a in (math.radians(38 + 26 * j / 2) for j in range(3))]
-            foot = [(top + 0.026, sy + 0.098), (top + 0.026, sy + 0.140)]
-            side = foot + outer + inner[::-1]
-            side = [(z, sy + e * (y - sy)) for z, y in side]
-            for t in (1,) if s > 0 else (-1,):   # jaws outside the blades
-                loft(brass, [[(x + t * 0.0085 + q, y, z) for z, y in side] for q in (-0.0025, 0.0025)], angle=40)
-        for y in (sy + 0.200, sy - 0.200):
-            dome(gold_light, x, y, top + 0.030, 0.011, 6)
-    for s in (-1, 1):   # supply: two thick cables in through the floor, held by porcelain cleats
-        path = curve([(s * 0.300, 0.050, 0.090), (s * 0.300, 0.150, 0.080), (s * 0.270, 0.240, 0.072), (s * 0.170, 0.262, 0.074), (s * 0.085, 0.225, 0.080)], 2)
-        braid = rod(cloth_black if s > 0 else cloth_red, path, 0.0140, 5)
-        tint(braid, [1.25 if (i // 5 + i % 5) % 3 == 0 else 0.85 for i in range(len(braid.data.vertices))])
-        block(porcelain, 0.060, 0.030, 0.050, s * 0.300, 0.140, top + 0.025, 0)
-        path = curve([(s * 0.500, 1.450, 0.108), (s * 0.535, 1.440, 0.100), (s * 0.545, 1.300, 0.075), (s * 0.520, 0.900, 0.070), (s * 0.440, 0.620, 0.072), (s * 0.170, 0.560, 0.076), (s * 0.085, 0.545, 0.076)], 2)
-        braid = rod(cloth_red if s > 0 else cloth_black, path, 0.0110, 5)
-        tint(braid, [1.25 if (i // 5 + i % 5) % 3 == 0 else 0.85 for i in range(len(braid.data.vertices))])
-        for y in (1.10, 0.80):
-            block(porcelain, 0.050, 0.026, 0.044, s * (0.533 if y > 1 else 0.500), y, top + 0.022, 0)
-    root = pivot('fusebox', (0, 0, 0), [settle(take(), 0.16, 0.24, 0.002, False, rusty, 9.0, (0.94, 1.06))])
-    for k in range(5):
-        node = pivot(f'socket{k + 1}', B((fuse_x(k) + FUSE_R, SOCKET_Y, SOCKET_Z)), None, root)
-        node.rotation_euler.y = -math.pi / 2   # +90 degrees about the game's z: a fuse added here stands upright in the tongs
-        x = fuse_x(k)
-        bulb = [(0.0170, 0.030), (0.0255, 0.047), (0.0225, 0.065), (0, 0.078)]
-        if k:
-            again(f'lamp{k + 1}', bpy.data.objects['lamp1'].data, (x, 1.260, top + 0.030), root, False)
-            continue
-        spun(glow_lamp, bulb, x, 1.260, top, 11, True, 70)
-        own(f'lamp{k + 1}', take(), (x, 1.260, top + 0.030), root)
-    # Switch: two blades, a cross bar, a turned handle. Up at rest (40 degrees from the wall), down after +100 degrees about x.
-    first = len(parts)
-    for s in (-1, 1):
-        block(brass, 0.0090, 0.150, 0.024, s * 0.075, 0.058, 0, 0.002)
-        spun(brass, [(0.014, -0.012), (0.014, 0.012)], 0, 0, 0, 10)
-        carry(parts[-1:], Matrix.Translation(V(s * 0.075, 0, 0)) @ Matrix.Rotation(math.radians(90), 4, 'Z'))
-    block(ebony, 0.200, 0.030, 0.034, 0, 0.140, 0, 0.007)
-    spun(brass, [(0.013, 0.150), (0.013, 0.166), (0.009, 0.170)], 0, 0, 0, 8)
-    spun(handle_red, [(0.010, 0.166), (0.015, 0.176), (0.012, 0.190), (0.019, 0.216), (0.021, 0.236), (0.014, 0.250), (0, 0.254)], 0, 0, 0, 9, angle=60)
-    carry(parts[first:], Matrix.Translation(V(*SWITCH)) @ Matrix.Rotation(math.radians(40), 4, 'X'))
-    pivot('switch', B(SWITCH), [settle(take(), 0.08, 0.4, 0.001, False, None, 14.0, (0.96, 1.05))], root)
-    # Door: a cast panel with ribs, the hotel's crown over a bolt of lightning, louvres, a brass handle.
-    z = 0.262
-    block(iron, w - 0.020, h - 0.020, 0.022, 0, h / 2, z + 0.013, 0.006)
-    relief(iron, outline(w - 0.13, h - 0.13, 0.16, 10), [(0, 0), (0.004, 0.014), (0.024, 0.018), (0.044, 0.002)], 0, h / 2, z + 0.023)
-    relief(iron, oval(0.52, 0.64, 22), [(0, 0), (0.005, 0.014), (0.020, 0.016), (0.034, 0.005)], 0, 0.980, z + 0.024)
-    crown(brass, 0.170, (0, 1.170, 0), z + 0.030, z + 0.043, 0.006)
-    bolt = [(-0.020, 0.105), (-0.085, -0.030), (-0.012, -0.018), (-0.050, -0.145), (0.080, 0.022), (0.010, 0.012), (0.055, 0.105)]
-    plate(brass, bolt, [(0, z + 0.028), (0.002, z + 0.040), (0.008, z + 0.044)], (0, 0.940, 0), back=False)
-    for k in range(5):
-        y = 0.290 + 0.052 * k
-        mesh([(-0.30, y - 0.018, z + 0.026), (0.30, y - 0.018, z + 0.026), (0.30, y - 0.014, z + 0.045), (-0.30, y - 0.014, z + 0.045), (-0.30, y + 0.022, z + 0.026), (0.30, y + 0.022, z + 0.026)], [(0, 1, 2, 3), (3, 2, 5, 4), (0, 3, 4), (1, 5, 2)], iron)
-    for sx2 in (-1, 1):
-        for y in (0.085, h - 0.085):
-            spun(iron, [(0.024, 0), (0.016, 0.014), (0, 0.018)], sx2 * (w / 2 - 0.075), y, z + 0.024, 8, True)
-    for y in (0.300, h - 0.300):   # hinges on the left edge
-        rod(iron, [(-w / 2 + 0.016, y - 0.075, z + 0.012), (-w / 2 + 0.016, y + 0.075, z + 0.012)], 0.0155, 8)
-        plate(iron, [(-0.62, y - 0.040), (-0.50, y - 0.024), (-0.430, y), (-0.50, y + 0.024), (-0.62, y + 0.040)], [(0, z + 0.022), (0.002, z + 0.033)], back=False)
-    relief(brass, oval(0.070, 0.190, 14), [(0, 0), (0.004, 0.010), (0.014, 0.012)], 0.545, 0.850, z + 0.024)
-    rod(brass, [(0.545, 0.850, z + 0.028), (0.545, 0.850, z + 0.050)], 0.011, 6)
-    rod(brass, [(0.545, 0.880, z + 0.0480), (0.545, 0.850, z + 0.0480), (0.545, 0.780, z + 0.0470)], lambda t: 0.0095 - 0.003 * abs(t - 0.5), 7)
-    pivot('door', B((-w / 2 + 0.016, 0, z + 0.012)), [settle(take(), 0.12, 0.30, 0.002, False, rusty, 9.0, (0.94, 1.06))], root)
-
-
+# ---------------------------------------------------------------- iron
 def rusty(p, n, name):
     """Iron: rust that ran down, edges rubbed bright."""
     if name != 'iron':
@@ -1229,9 +1015,8 @@ def secret_niche():
 
 # ---------------------------------------------------------------- checking the exported file
 WANT = {'held_lighter': (3500, ['lid', 'flame']), 'held_flashlight': (3500, ['lens', 'beam']), 'held_key': (3500, ['tag']), 'held_lockpick': (3500, []), 'held_vitamins': (3500, []), 'held_crucifix': (3500, []),
-        'padlock': (4000, ['shackle'] + [f'wheel{k}' for k in range(1, 6)] + [f'disc{k}' for k in range(1, 6)]), 'codepaper': (4000, []), 'fuse': (4000, []),
-        'fusebox': (4000, ['door', 'switch'] + [f'socket{k}' for k in range(1, 6)] + [f'lamp{k}' for k in range(1, 6)]), 'wall_lever': (4000, ['handle', 'chains']), 'iron_gate': (4000, []), 'secret_picture': (4000, ['leaf']), 'secret_niche': (4000, [])}
-STANDS = ('codepaper', 'fuse', 'fusebox', 'wall_lever', 'iron_gate', 'secret_picture', 'secret_niche')
+        'crucifix': (1600, []), 'vitamins': (1900, []), 'lockpicks': (1600, []), 'wall_lever': (4000, ['handle', 'chains']), 'iron_gate': (4000, []), 'secret_picture': (4000, ['leaf']), 'secret_niche': (4000, [])}
+STANDS = ('crucifix', 'vitamins', 'lockpicks', 'wall_lever', 'iron_gate', 'secret_picture', 'secret_niche')
 
 
 def pack():
@@ -1269,19 +1054,6 @@ def pack():
     text += b' ' * (-len(text) % 4)
     with open(GLB, 'wb') as f:
         f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(text) + len(out)) + struct.pack('<II', len(text), 0x4E4F534A) + text + struct.pack('<II', len(out), 0x004E4942) + bytes(out))
-
-
-def front_digit(points, turn):
-    """Which digit looks at the player after a turn about x? Told by the number of ridge points in each tenth of the wheel."""
-    a = math.radians(turn)
-    y, z = points[:, 1] * math.cos(a) - points[:, 2] * math.sin(a), points[:, 1] * math.sin(a) + points[:, 2] * math.cos(a)
-    r = np.hypot(y, z)
-    ridge = r > WHEEL_R + 0.0005
-    tenth = np.round(np.degrees(np.arctan2(y, z)) / 36).astype(int) % 10
-    seen = [len({tuple(p) for p in np.round(points[ridge & (tenth == k)], 5).tolist()}) for k in range(10)]
-    want = [len({(round(q[0], 3), round(q[1], 3)) for line in lines for q in line}) for lines in DIGITS]
-    fits = [d for d in range(10) if all(abs(seen[k] - want[(d + k) % 10]) <= 1 for k in range(10))]
-    return fits or [seen, want]
 
 
 def check():
@@ -1344,13 +1116,12 @@ def check():
         print('      points', info[name]['points'])
     for extra in set(top) - set(WANT):
         problems.append('extra ' + extra)
-    for k in range(1, 6):
-        me = info[f'wheel{k}']
-        local = np.concatenate(me['v']) - np.array(me['world'].translation)
-        got = [front_digit(local, 36 * d) for d in range(10)]
-        if got != [[d] for d in range(10)]:
-            problems.append(f'wheel{k} shows {got}')
-    print('  wheels: rotation.x = +36 degrees x n shows n:', not any('shows' in p for p in problems))
+    raw = open(GLB, 'rb').read()
+    if b'Users' in raw:
+        problems.append('a folder name in the file')
+    names = [n['name'] for n in nodes]
+    if len(names) != len(set(names)):
+        problems.append('a node name twice')
     print('  TOTAL', total, 'triangles')
     print('PROBLEMS', len(problems))
     for p in problems:
@@ -1368,24 +1139,16 @@ paper = real('paper', '#ffffff', 0.88)
 leather_real = real('leather', '#ffffff', 0.55)
 gloss = real('gloss', '#ffffff', 0.28)       # glass, enamel, porcelain, lacquer
 ivory = real('bone', '#ffffff', 0.58)
-clear_glass = real('glass', '#bcd0cc', 0.12)
 glow_flame = real('glow-flame', '#ffb347', 0.6, 0.0, '#ffa63d')
 glow_lens = real('glow-lens', '#fff3cf', 0.3, 0.0, '#ffe9b0')
-glow_cross = real('glow-crucifix', '#d9a24e', 0.5, 0.0, '#c98a35')
-glow_fuse = real('glow-fuse', '#ffb35c', 0.5, 0.0, '#ff9a3a')
-glow_lamp = real('glow-lamp-off', '#5a4334', 0.25, 0.0, '#1d0d06')
-clear_glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = 0.24
-clear_glass.surface_render_method = 'BLENDED'
 
 darkwood, oldwood, floorwood, ebony = look('darkwood', '#512f1f', wood), look('oldwood', '#6b4529', wood), look('floorwood', '#6a4a30', wood), look('ebony', '#3a2016', wood)
 gold_light, gold_pale, brass_dark, tag_face, gilt = look('gold_light', '#f3c56c', brass), look('gold_pale', '#ffe2a0', brass), look('brass_dark', '#6b4c1c', brass), look('tag_face', '#eec878', brass), look('gilt', '#d29c42', brass)
-slate, marble, porcelain = look('slate', '#2a2b2f', gloss), look('marble', '#a9a297', gloss), look('porcelain', '#e6dfcd', gloss)
-glass, handle_red, drum_brass, digit_ink = look('glass_brown', '#6e3512', gloss), look('handle_red', '#7c1f1a', gloss), look('drum_brass', '#dfc17c', gloss), look('digit_ink', '#17110d', gloss)
+enamel_cream, sign_green = look('enamel_cream', '#efe4c6', gloss), look('sign_green', '#1c4a30', gloss)
+ribbon_green = look('ribbon_green', '#2c6a45', cloth)
 coat_dark, coat_cuff, coat_deep = look('coat_dark', '#3f3631', cloth), look('coat_cuff', '#574639', cloth), look('coat_deep', '#120e0c', cloth)
 shirt, shirt_white = look('shirt', '#cbbd9f', cloth), look('shirt_white', '#ded3ba', cloth)
-cloth_red, cloth_black = look('cloth_red', '#6e2320', cloth), look('cloth_black', '#2b2724', cloth)
-paper_letter, paper_cream, paper_red, cross_red = look('paper_letter', '#e2d3ae', paper), look('paper_cream', '#e4d5ae', paper), look('paper_red', '#93402f', paper), look('cross_red', '#a8261f', paper)
-paper_grey, enamel, ink, ink_blue = look('paper_grey', '#a59c88', paper), look('enamel', '#efe6cf', paper), look('ink', '#231c19', paper), look('ink_blue', '#2c2f45', paper)
+ink, sign_ink = look('ink', '#231c19', paper), look('sign_ink', '#1c4a30', paper)
 oil_floor, oil_red, oil_gold, oil_green = look('oil_floor', '#7a5232', paper), look('oil_red', '#a5302a', paper), look('oil_gold', '#d8a24a', paper), look('oil_green', '#5f7a58', paper)
 oil_wood, oil_dark, oil_plaster, oil_light = look('oil_wood', '#8a5230', paper), look('oil_dark', '#4a2a1a', paper), look('oil_plaster', '#a08a68', paper), look('oil_light', '#ffffff', paper)
 leather, leather_light, leather_black = look('leather_brown', '#7a4a2a', leather_real), look('leather_light', '#96623a', leather_real), look('leather_black', '#2a2422', leather_real)
@@ -1393,7 +1156,7 @@ thread_pale = look('thread_pale', '#d8c49a', leather_real)
 bone, bone_nail = look('bone_pale', '#d9c4a0', ivory), look('bone_nail', '#ead9ba', ivory)
 
 BUILD = {'held_lighter': held_lighter, 'held_flashlight': held_flashlight, 'held_key': held_key, 'held_lockpick': held_lockpick, 'held_vitamins': held_vitamins, 'held_crucifix': held_crucifix,
-         'padlock': padlock, 'codepaper': codepaper, 'fuse': fuse_piece, 'fusebox': fusebox, 'wall_lever': wall_lever, 'iron_gate': iron_gate, 'secret_picture': secret_picture, 'secret_niche': secret_niche}
+         'crucifix': crucifix, 'vitamins': vitamins, 'lockpicks': lockpicks, 'wall_lever': wall_lever, 'iron_gate': iron_gate, 'secret_picture': secret_picture, 'secret_niche': secret_niche}
 
 
 def export():

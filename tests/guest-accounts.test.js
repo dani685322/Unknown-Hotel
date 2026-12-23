@@ -10,6 +10,7 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { GUESTS, createGuestDoor, guestName, isGuestName } from '../server/guests.js';
+import { BUILD } from '../src/world/floors.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ownerPassword = randomBytes(24).toString('base64url');
@@ -43,7 +44,7 @@ function player(token) {
   const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`);
   const seen = []; const waiting = [];
   socket.on('message', (raw) => { const message = JSON.parse(raw); seen.push(message); waiting.slice().forEach((check) => check()); });
-  socket.on('open', () => socket.send(JSON.stringify({ type: 'join', token, gameSlug: 'unknown-halls' })));
+  socket.on('open', () => socket.send(JSON.stringify({ type: 'join', token, gameSlug: 'unknown-halls', build: BUILD })));
   const waitFor = (fits, ms = 4000) => new Promise((done, fail) => {
     const check = () => { const found = seen.find(fits); if (!found) return; clearTimeout(timer); waiting.splice(waiting.indexOf(check), 1); done(found); };
     const timer = setTimeout(() => { waiting.splice(waiting.indexOf(check), 1); fail(new Error('nothing came')); }, ms);

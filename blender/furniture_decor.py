@@ -6,6 +6,7 @@ import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hotel_kit import *
+from wood_tools import *
 
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
 OUT = os.path.join(ROOT, 'src', 'assets', 'rooms', 'furniture-decor.glb')
@@ -26,17 +27,59 @@ parts = []
 # ---------------------------------------------------------------- helpers
 def tint(obj, color, wear=0.22, grain=(9, 9, 9), dust=0.0):
     base = srgb(color)
+    mat = obj.data.materials[0]
+    if mat is SATIN and grain == WOOD['grain']:   # wood: see wood_tools.py
+        age(obj, KINDS.get(color, 'mahogany'), 2, dust=0.40)
+        parts.append(obj)
+        return obj
+    if mat is BRASS:
+        brassy(obj)
+        if color == OLD:
+            paint(obj, lambda co, n: (0.72, 0.70, 0.66))
+        parts.append(obj)
+        return obj
+    if mat is CLOTH:   # velvet: dark in the folds, bald where people have sat for a hundred years
+        bends, off = curvature(obj), Vector((random.random() * 20, 0, 0))
+        out = []
+        for v, bend in zip(obj.data.vertices, bends):
+            q, n = v.co, v.normal
+            k = 0.74 + 0.36 * noise.noise(q * 6 + off) + 0.20 * noise.noise(q * 17 + off)
+            k *= 1 + (0.40 * min(1, bend) if bend > 0 else 0.75 * max(-1, bend))
+            c = tuple(max(0.004, b * k) for b in base)
+            rubbed = max(math.exp(-((q.y + 0.38) / 0.13) ** 2 - ((q.z - 0.66) / 0.10) ** 2), 0.8 * math.exp(-((q.x - 0.03) / 0.19) ** 2 - ((q.y + 0.20) / 0.20) ** 2 - ((q.z - 0.53) / 0.06) ** 2), 0.75 * math.exp(-(q.x / 0.17) ** 2 - ((q.z - 1.16) / 0.13) ** 2) * (q.y < 0.33))
+            rubbed *= max(0, 0.55 + 1.1 * noise.noise(q * 11 + off))
+            c = mix(c, srgb('#8d664a'), min(0.75, rubbed))
+            out.append(mix(c, DUST, 0.10 * max(0, n.z)))
+        colour(obj, out)
+        parts.append(obj)
+        return obj
 
     def shade(co, n):
         k = 1 + wear * (noise.noise(Vector((co.x * grain[0], co.y * grain[1], co.z * grain[2]))) * 1.6 - 0.15)
         up = dust * max(0, n.z)
-        return tuple(max(0, c * k * (1 - up) + d * up) for c, d in zip(base, (0.30, 0.25, 0.19)))
+        c = tuple(max(0, c * k * (1 - up) + d * up) for c, d in zip(base, (0.30, 0.25, 0.19)))
+        if mat is LEAF:   # leaves that have begun to dry
+            c = mix(c, srgb('#6e4a22'), max(0, min(0.85, 0.1 + 1.6 * noise.noise(co * 7))))
+        return c
     paint(obj, shade)
     parts.append(obj)
     return obj
 
 
 WOOD = dict(wear=0.45, grain=(16, 16, 2.2), dust=0.12)
+KINDS = {EBONY: 'black', '#5b301b': 'mahogany_dark', '#8a5230': 'gilt'}
+# The boards of furniture_wood.py (the file up to its build steps), for the flat faces.
+CARPENTRY = {'__file__': os.path.join(HERE, 'furniture_wood.py'), '__name__': 'carpentry'}
+with open(CARPENTRY['__file__'], encoding='utf8') as wood_file:
+    exec(compile(wood_file.read().split('\nstart(41)')[0], 'furniture_wood.py', 'exec'), CARPENTRY)
+
+
+def joiner(name, *args, kind='mahogany', **kw):
+    """board, panel, stain, sliver ... in GAME axes, in the satin material of this file."""
+    CARPENTRY['TIMBER']['decor-satin'] = kind
+    CARPENTRY[name](SATIN, *args, **kw)
+    parts.extend(CARPENTRY['take']())
+
 
 
 def turned(mat, profile, color, sides=16, loc=(0, 0, 0), rot=(0, 0, 0), **kw):
@@ -48,7 +91,12 @@ def rod(mat, points, radius, color, sides=6, steps=4, smooth=True, closed=False,
 
 
 def block(mat, size, loc, color, bevel=0.012, rot=(0, 0, 0), segments=1, **kw):
-    return tint(box('p', mat, size, loc, rot, bevel, segments), color, **kw)
+    obj = box('p', mat, size, loc, rot, bevel, segments)
+    if mat is SATIN:
+        kind, tone, off = KINDS.get(color, 'mahogany'), random.uniform(-0.2, 0.1) + (0.35 if min(size) < 0.036 else 0), Vector((random.random() * 40, 0, 0))
+        parts.append(colour(obj, [grainy(kind, tone + 0.55 * noise.noise(Vector((v.co.x * 5, v.co.y * 5, v.co.z * 9)) + off)) for v in obj.data.vertices]))
+        return obj
+    return tint(obj, color, **kw)
 
 
 def pillow(mat, size, loc, color, cuts=4, power=5, rot=(0, 0, 0), puff=0.0, **kw):
@@ -202,9 +250,18 @@ def sconce():
 
 def armchair():
     cloth = dict(wear=0.28, grain=(7, 7, 7), dust=.05)
-    # Apron, seat cushion and its piping.
+    # Apron, seat cushion and its piping. The seat still keeps the shape of the last guest.
     pillow(CLOTH, (.80, .74, .20), (0, -.03, .315), WINE, 2, 9, **cloth)
-    pillow(CLOTH, (.63, .70, .17), (0, -.095, .455), '#8a1a2b', 4, 6, puff=.35, **cloth)
+    seat = pillow(CLOTH, (.63, .70, .17), (0, -.095, .455), '#8a1a2b', 6, 6, puff=.35, **cloth)
+    for v in seat.data.vertices:
+        if v.co.z > .47:
+            v.co.z -= .052 * math.exp(-((v.co.x - .03) / .17) ** 2 - ((v.co.y + .10) / .19) ** 2) - .010 * math.exp(-((v.co.x + .22) / .07) ** 2)
+    joiner('board', .125, .098, .006, .215, .335, .4035, 'x', 0, 2, 2, 0, '', kind='raw', tilt=7)
+    colour(parts[-1], [mix(srgb('#4d5a45'), srgb('#74765a'), .5 + noise.noise(v.co * 40)) for v in parts[-1].data.vertices])
+    for k in range(10):   # its stitches
+        side, t = k % 4, (k // 4 - 1) * .038
+        x, z = ((t, .047), (t, -.047), (.060, t * .8), (-.060, t * .8))[side]
+        joiner('sliver', .215 + x, .335 + z + x * .12, .4075, .017, 90 * (side > 1) + 7, .0035, 0, .9, kind='raw')
     for z in (.41, .498):
         rod(CLOTH, [(-.29, .1, z), (-.30, -.36, z), (-.27, -.435, z), (0, -.448, z), (.27, -.435, z), (.30, -.36, z), (.29, .1, z)], .006, '#c08a4a', 4, 2)
 
@@ -261,21 +318,32 @@ def armchair():
         turned(BRASS, [(.022, 0), (.030, .004), (.031, .028), (.024, .034)], OLD, 8, (s * .345, -.375, 0))
         rod(SATIN, [(s * .32, .28, .25), (s * .325, .32, .12), (s * .33, .40, .014)], lambda t: .032 - .012 * t, WALNUT, 6, 3, **WOOD)
     rod(SATIN, [(-.34, -.405, .235), (-.17, -.412, .222), (0, -.415, .20), (.17, -.412, .222), (.34, -.405, .235)], lambda t: .017 + .010 * math.exp(-((t - .5) / .1) ** 2), WALNUT, 6, 3, **WOOD)
-    gems(BRASS, [((x * .034, -.406, .272), .008, .014) for x in range(-9, 10)], GOLD, 4, .5, True)
+    gems(BRASS, [((x * .034, -.406, .272), .008, .014) for x in range(-9, 10) if x not in (-4, 3)], GOLD, 4, .5, True)
+    for k in range(5):   # horsehair coming out of the left arm
+        a = k * 1.3
+        rod(CLOTH, [(-.395 + .012 * math.cos(a), -.300 + k * .012, .690), (-.395 + .030 * math.cos(a), -.300 + k * .014, .722 + .008 * (k % 2)), (-.395 + .048 * math.cos(a + .6), -.292 + k * .015, .712)], lambda t: .0075 * (1 - .75 * t), '#b9a37c', 4, 1)
+    joiner('sliver', -.395, 0, 0, .12, 0, .026, 0, -1.0, kind='black')
+    parts[-1].data.transform(Matrix.Translation((0, -.275, .7175)) @ Matrix.Rotation(math.radians(-90), 4, 'X'))
     close('armchair')
 
 
 def sidetable():
-    top = turned(SATIN, [(0, .612), (.29, .614), (.325, .622), (.345, .615), (.372, .628), (.38, .643), (.378, .657), (.368, .665), (.345, .665), (.335, .665), (.225, .665), (.215, .665), (.10, .665), (0, .665)], '#7a4526', 32, **WOOD)
+    top = turned(SATIN, [(0, .612), (.29, .614), (.325, .622), (.345, .615), (.372, .628), (.38, .643), (.378, .657), (.368, .665), (.352, .6655), (.338, .6655), (.300, .6645)], '#7a4526', 32, **WOOD)
 
     def inlay(p, n):
         r, a = math.hypot(p.x, p.y), math.atan2(p.y, p.x)
-        if p.z < .664:
-            return 1
-        if .21 < r < .35:
-            return (1.5, 1.25, .8) if r > .33 or r < .23 else 1
-        return (.35, .3, .3) if r < .11 and round(a / math.tau * 32) % 4 < 2 and r > .05 else 1.1
+        return (1.35, 1.15, .80) if p.z > .664 and .33 < r < .356 else 1   # a thin light band let in along the edge
     paint(top, inlay)
+    CARPENTRY['TIMBER']['decor-satin'] = 'mahogany'
+    dice = random.getstate()   # the pieces that follow keep their own chance
+    R, cuts = .331, [-90 + 18 * k + (random.uniform(-4, 4) if 0 < k < 10 else 0) for k in range(11)]
+    points, tones, faces = CARPENTRY['grid']('mahogany', [R * math.sin(math.radians(q)) for q in cuts], [2 * k / 6 - 1 for k in range(7)], 0.0, False, 1, None, .30, -.12)
+    points = [(u * math.sqrt(max(0, R * R - v * v)), .6662, -v) for u, v, _ in points]
+    calm = grainy('mahogany', -.15)
+    tones = [mix(c, calm, .65) if k < 14 or k >= len(tones) - 14 else c for k, c in enumerate(tones)]   # the two narrow slips at the rim
+    colour(CARPENTRY['mesh'](points, faces, SATIN, angle=None), [mix(c, DUST, .12) for c in tones])
+    parts.extend(CARPENTRY['take']())
+    random.setstate(dice)
     turned(SATIN, [(0, .125), (.03, .13), (.045, .15), (.03, .17), (.05, .19), (.062, .23), (.052, .27), (.028, .31), (.024, .34), (.04, .355), (.026, .37), (.024, .43), (.034, .50), (.05, .54), (.034, .555), (.075, .585), (.13, .61), (.13, .615)], WALNUT, 12, **WOOD)
     turned(BRASS, [(.043, .347), (.047, .355), (.043, .363)], GOLD, 12)
     for i in range(3):
@@ -284,6 +352,8 @@ def sidetable():
         turned(BRASS, [(.018, 0), (.032, .006), (.036, .02), (.026, .036), (0, .043)], OLD, 9, spin([(.31, 0, 0)], a)[0])
         rod(SATIN, spin([(.13, 0, .19), (.14, 0, .245), (.105, 0, .265), (.09, 0, .24)], a), lambda t: .010 - .005 * t, WALNUT, 5, 3, **WOOD)
     gems(SATIN, [(p, .015, .036) for p in around(24, .335, .637)], WALNUT, 4, .6, True)
+    joiner('stain', -.13, .6672, .15, .036, 0.95, 14)
+    joiner('stain', -.16, .6674, .11, .036, -0.9, 14)
     close('sidetable')
 
 
@@ -291,6 +361,13 @@ def clock():
     W = dict(WOOD)
     for size, z, bev in (((.76, .50, .07), .035, .012), ((.72, .47, .035), .0875, .012), ((.68, .43, .31), .26, .010), ((.72, .47, .03), .43, .010), ((.69, .44, .025), .4575, .008)):
         block(SATIN, size, (0, 0, z), WALNUT, bev, **W)
+    joiner('board', .66, .30, .02, 0, .26, .207, 'x', 0, 4, 4, 0, '', tone=.1)
+    for s in (-1, 1):   # sides of the plinth, the trunk and the hood
+        joiner('board', .41, .30, .02, s * .332, .26, 0, 'x', 90 * s, 3, 3, 0, '')
+        joiner('board', .36, 1.15, .02, s * .3215, 1.05, 0, 'y', 90 * s, 4, 4, 0, '', knot=(.05 * s, .2))
+        joiner('panel', .24, .86, s * .331, 1.05, 0, 90 * s, 0, .35, strips=4, rows=3, kind='mahogany_dark', tone=.2)
+        joiner('board', .39, .50, .02, s * .302, 1.92, 0, 'y', 90 * s, 3, 3, 0, '')
+    joiner('board', .61, .51, .02, 0, 1.92, .1908, 'y', 0, 5, 2, 0, '', kind='mahogany_dark', tone=.15)
     front = lambda y: (lambda a, b, d: (a, y - d, b))
     lozenge = flower_of(lambda a: (.25 * math.cos(a) * (1 + .12 * math.cos(4 * a)), .10 * math.sin(a) * (1 + .12 * math.cos(4 * a)) + .26), 18)
     slab(SATIN, lozenge, [(1, -.01), (1, .010), (.92, .016), (.86, .006), (.7, .010), (.3, .020)], front(-.215), '#7d4627', **W)
@@ -308,9 +385,12 @@ def clock():
     for a, b in zip(rows, rows[1:]):
         for k in range(4):
             bm.faces.new((a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]))
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     tint(add('p', bm, SATIN, False), WALNUT, **W)
     rod(BRASS, [(x, -.207, z) for x, z in arch], .007, GOLD, 5, 1)
+    block(SATIN, (.59, .34, .004), (0, 0, .4715), EBONY, 0, **W)   # the dark floor of the case
     # Hood, cornice and swan-neck pediment.
     for size, z in (((.70, .43, .03), 1.625), ((.74, .47, .025), 1.652), ((.62, .40, .52), 1.92), ((.70, .45, .03), 2.185), ((.745, .485, .03), 2.215), ((.72, .465, .02), 2.24)):
         block(SATIN, size, (0, .0, z), WALNUT, .009, **W)
@@ -369,6 +449,13 @@ def clock():
         hand = [(side * w * k + out * t) for t, k in shape] + [(-side * w * k + out * t) for t, k in reversed(shape)]
         slab(SATIN, [(v.x, 1.92 + v.z) for v in hand], [(1, 0), (1, .003)], front(y), '#15100f', False, wear=0)
     turned(BRASS, [(.014, 0), (.012, .008), (0, .012)], GOLD, 10, (0, -.224, 1.92), (90, 0, 0))
+    for x, y, long, lean in ((.105, 1.835, .13, 38), (.135, 1.865, .07, 75), (.070, 1.775, .06, 12)):   # the enamel has cracked
+        joiner('sliver', x, y, .2192, long, lean, .0032, 0, -1.0, kind='black')
+    # What the pendulum hangs from: a thin steel spring out of the works and the pin it swings on.
+    dice = random.getstate()
+    rod(BRASS, [(0, -.15, 1.40), (0, -.15, 1.61)], .0042, OLD, 5, 1)
+    turned(BRASS, [(0, -.015), (.0125, -.008), (.0125, .008), (0, .015)], OLD, 8, (0, -.15, 1.405))
+    random.setstate(dice)
     # Pendulum, modelled in place; its node is the hinge.
     swing = [rod(BRASS, [(0, -.15, 1.41), (0, -.15, .70)], .0065, GOLD, 6, 1),
              turned(BRASS, [(0, -.014), (.05, -.012), (.078, -.004), (.082, 0), (.078, .004), (.066, .008), (.060, .006), (.03, .014), (0, .017)], GOLD, 16, (0, -.15, .625), (90, 0, 0)),
@@ -514,7 +601,7 @@ for path in (OUT, SHEET, os.path.join(HERE, 'scenes', 'x')):
     os.makedirs(os.path.dirname(path), exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_yup=True, export_apply=True, export_animations=False, export_vertex_color='ACTIVE', export_normals=True,
                           export_texcoords=False, export_tangents=False, export_skins=False, export_morph=False, export_extras=False, export_cameras=False, export_lights=False)
-print('KB', os.path.getsize(OUT) / 1024)
+pack(OUT)
 
 # ---------------------------------------------------------------- side by side scene and picture sheet
 spots = dict(chandelier=(0, 2.45), sconce=(1.15, 1.6), armchair=(2.0, 0), sidetable=(2.95, 0), clock=(3.8, 0), floorlamp=(4.6, 0), plant=(5.3, 0), vase=(5.9, 0), tablelamp=(6.3, 0))
@@ -546,8 +633,8 @@ camera.data.lens = 70
 scene.collection.objects.link(camera)
 scene.camera = camera
 scene.render.engine = 'BLENDER_EEVEE'
-scene.eevee.taa_render_samples = 16
-S = 480
+scene.eevee.taa_render_samples = 12
+S = 380
 scene.render.resolution_x = scene.render.resolution_y = S
 bpy.context.view_layer.update()
 tiles = []

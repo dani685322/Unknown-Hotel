@@ -380,7 +380,7 @@ export class PropLibrary {
     halo.position.y = 0.02;
     halo.userData.isGlow = false; // marks the key itself, so it stays on when lamp glow is turned off
     g.add(halo);
-    const light = new RoomLight(0x4fd1ff, 1.1, 6);
+    const light = new RoomLight(0xffb45a, 1.1, 6);
     light.position.y = 0.2;
     g.add(light);
     const baseY = g.position.y;

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { FUSE_BOX, FUSE_SPOTS, PAPER_SPOTS, POWER_PATROL, chooseFuseSpots, choosePaperSpot } from '../src/core/puzzles.js';
-import { createSeededRng } from '../src/world/legacyRoomGeneration.js';
 import { createWalkGrid, findPath, lineClear } from '../src/entities/pathing.js';
 
 const layoutOf = (file) => JSON.parse(fs.readFileSync(new URL(`../src/assets/rooms/${file}-layout.json`, import.meta.url), 'utf8'));
@@ -13,34 +11,22 @@ const walker = (layout, colliders) => {
   return (to, slack, what) => { const end = findPath(grid, { x: 0, z: -2 }, to).at(-1); assert.ok(Math.hypot(end.x - to.x, end.z - to.z) <= slack, `${what} at ${to.x}, ${to.z}`); };
 };
 
-test('the boiler house: every logbook and paper can be reached, and the Stoker can walk his round', () => {
+test('the boiler house: a shovel can lean at every place, and the Stoker can walk his round', () => {
   const layout = layoutOf('boilerhouse');
-  const { bookSpots, patrol, paperSpots = PAPER_SPOTS } = layout;
-  const colliders = furnished(layout);
-  const reaches = walker(layout, colliders);
-  assert.ok(bookSpots.length >= 9 && paperSpots.length >= 3 && layout.wardrobes.length >= 4);
-  bookSpots.forEach(({ faceX, faceZ, x, z }) => { reaches({ x: faceX, z: faceZ }, 0.8, 'a book'); assert.ok(Math.hypot(faceX - x, faceZ - z) < 2.6, 'near enough to take it'); });
-  paperSpots.forEach((spot) => {
-    assert.ok(spot.y > 0.5 && spot.y < 1.3 && !bookSpots.some(({ x, z }) => Math.hypot(x - spot.x, z - spot.z) < 0.5), `the paper at ${spot.x}, ${spot.z}`);
-    const grid = createWalkGrid({ origin: { x: 0, z: 0 }, ...layout.size, colliders }, 0.4);
-    const end = findPath(grid, { x: 0, z: -2 }, spot).at(-1);
-    assert.ok(Math.hypot(end.x - spot.x, end.z - spot.z) < 1.9, `nobody gets near the paper at ${spot.x}, ${spot.z}`);
-  });
-  assert.ok(paperSpots.includes(choosePaperSpot(createSeededRng(3), paperSpots)));
+  const { bookSpots, patrol } = layout;
+  const reaches = walker(layout, furnished(layout));
+  assert.ok(bookSpots.length >= 9 && layout.wardrobes.length >= 4);
+  bookSpots.forEach(({ faceX, faceZ, x, z }) => { reaches({ x: faceX, z: faceZ }, 0.8, 'a shovel'); assert.ok(Math.hypot(faceX - x, faceZ - z) < 2.6, 'near enough to take it'); });
   patrol.forEach((point, i) => assert.ok(lineClear(layout.colliders, point, patrol[(i + 1) % patrol.length], 0.5), `his round is blocked after point ${i}`));
 });
 
-test('the winding house: every fuse can be fetched, the cage stands where the hotel has its lift, and the round is free', () => {
+test('the winding house: every sack can be fetched, and the cage stands where the hotel has its lift', () => {
   const layout = layoutOf('winder');
-  const hotel = layoutOf('exit');
-  const { fuseBox: at = FUSE_BOX, fuseSpots = FUSE_SPOTS, patrol = POWER_PATROL } = layout;
-  assert.deepEqual(layout.lift, hotel.lift, 'the ride is made for this place');
-  const colliders = furnished(layout, [{ minX: at.x - 0.68, maxX: at.x + 0.68, minZ: at.z - 0.1, maxZ: at.z + 0.36 }]);
+  assert.deepEqual(layout.lift, layoutOf('exit').lift, 'the ride is made for this place');
+  const colliders = furnished(layout);
   const reaches = walker(layout, colliders);
-  fuseSpots.forEach((spot) => { assert.ok(!colliders.some((c) => spot.x > c.minX && spot.x < c.maxX && spot.z > c.minZ && spot.z < c.maxZ), `a fuse inside a machine at ${spot.x}, ${spot.z}`); reaches(spot, 0.9, 'a fuse'); });
-  for (let seed = 1; seed <= 60; seed++) assert.equal(new Set(chooseFuseSpots(createSeededRng(seed), fuseSpots)).size, 5);
-  reaches({ x: at.x, z: at.z + 1.2 }, 0.6, 'the fuse box');
-  patrol.forEach((point, i) => assert.ok(lineClear(colliders, point, patrol[(i + 1) % patrol.length], 0.5), `the round is blocked after point ${i}`));
+  assert.ok(layout.fuseSpots.length >= 8);
+  layout.fuseSpots.forEach((spot) => { assert.ok(!colliders.some((c) => spot.x > c.minX && spot.x < c.maxX && spot.z > c.minZ && spot.z < c.maxZ), `a sack inside a machine at ${spot.x}, ${spot.z}`); reaches(spot, 0.9, 'a sack'); });
 });
 
 /** Every triangle of a piece as three points, straight from the file. */

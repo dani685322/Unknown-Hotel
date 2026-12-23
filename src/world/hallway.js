@@ -1,7 +1,8 @@
 // How an ordinary hallway is furnished: panels, pilasters, ceiling, and one thing after another along the walls.
 // Pure planning in room coordinates, from the seed alone, so all players of a run walk through the same hotel.
 import { createSeededRng } from './legacyRoomGeneration.js';
-import { BAY } from './hallShapes.js';
+import { BAY, HALL_SHAPES } from './hallShapes.js';
+import { floorRecord } from './floors.js';
 
 const PITCH = 3.25; // about the width of one bay, from pilaster to pilaster
 const PANEL = 3.0; // the modelled width of a wainscot, which is stretched a little to fit
@@ -54,6 +55,9 @@ const THINGS = {
   trunk_stack: { piece: true, file: 'service', half: 0.75, deep: 0.7 },
   boiler_small: { piece: true, file: 'service', half: 0.6, deep: 0.9 },
   dumbwaiter: { piece: true, file: 'service' }, chute: { piece: true, file: 'service' }, bells: { piece: true, file: 'service' }, timeclock: { piece: true, file: 'service' },
+  // on the Back Stairs
+  flight: { piece: true, file: 'backstairs', half: 1.5, deep: 1.3 }, boot_rack: { piece: true, file: 'backstairs', half: 1.0, deep: 0.5, above: ['bells', null] },
+  livery_rack: { piece: true, file: 'backstairs', half: 1.2, deep: 0.45 }, ironing: { piece: true, file: 'backstairs', half: 0.9, deep: 0.7, above: ['bells', null] },
 };
 /** The same places in a wall, filled from another kit. */
 const KITS = {
@@ -82,6 +86,12 @@ const BELOW_THINGS = {
     ore_cart: { often: 2, half: 1.0, deep: 0.9 }, prop_stack: { often: 1.8, half: 1.23, deep: 0.9 }, tool_rack: { often: 1.8, half: 1.08, deep: 0.45 }, powder_box: { often: 1.2, half: 0.95, deep: 0.88 },
     rock_heap: { often: 1.8, half: 1.24, deep: 0.9 }, mushrooms: { often: 2.4, half: 1.0, deep: 0.6 }, bucket_winch: { often: 1.2, half: 0.9, deep: 0.85 }, root_curtain: { often: 1.8 },
   },
+  // The pieces keep the names of the kit above: a trolley, a rack of trunks, belts, the scales, a heap of cases, the porters' lamps, a hoist, garment bags.
+  luggage: {
+    door_a: { often: 2.4 }, door_b: { often: 1.8 }, door_open: { often: 1.0 }, opening: { often: 2.2 },
+    ore_cart: { often: 2.4, half: 1.23, deep: 0.9 }, prop_stack: { often: 2.6, half: 1.22, deep: 0.82 }, tool_rack: { often: 1.4 }, powder_box: { often: 1.4, half: 1.21, deep: 0.94 },
+    rock_heap: { often: 2.2, half: 1.25, deep: 0.98 }, mushrooms: { often: 1.4, half: 1.05, deep: 0.62 }, bucket_winch: { often: 1.2, half: 1.2, deep: 0.84 }, root_curtain: { often: 1.6 },
+  },
 };
 export const belowThings = (kit) => BELOW_THINGS[kit];
 
@@ -96,6 +106,9 @@ const WEIGHTS = {
   salon: { picture: 3, bookcase: 4, window: 3, bust: 1.4, clock: 1.4, console: 1.6, floorlamp: 2, palm: 1.6, globe: 1.6, mirror: 1.4 },
   columns: { guestdoor_a: 3, picture: 3, bench: 2.4, bust: 2.6, palm: 2.6, window: 2.6, mirror: 1.6, clock: 1, seating: 1.4 },
   service: { staffdoor_a: 4, staffdoor_b: 2.4, shelf_supplies: 3, crates: 2.4, mop: 1.8, trunk_stack: 1.6, boiler_small: 1.4, dumbwaiter: 1.6, chute: 1.6, bells: 1.4, timeclock: 1.2 },
+  scullery: { staffdoor_a: 3, staffdoor_b: 1.6, shelf_supplies: 4, crates: 3.4, boiler_small: 3, mop: 1.8, dumbwaiter: 2, bells: 1, boot_rack: 0.8 },
+  linenway: { staffdoor_a: 3, staffdoor_b: 2, livery_rack: 2.6, ironing: 2.4, chute: 3, trunk_stack: 1.4, shelf_supplies: 1.4, bells: 1 },
+  landing: { staffdoor_a: 3.4, staffdoor_b: 2, boot_rack: 2.4, livery_rack: 1.4, trunk_stack: 1.8, bells: 1.6, mop: 1.2 },
 };
 
 const pick = (rng, weights) => {
@@ -130,7 +143,7 @@ export function besideDoors(width, doors) {
  * Plans one hallway. Returns kit pieces and hotel furniture with their places, where the wardrobes, dressers and wall lamps go,
  * what players bump into, the small numbers for the guest doors, the lever of a gate and the niche behind a picture.
  */
-export function planHallway({ roomNum, roomType, variation = 'straight', width, length, height, seed, entranceX = 0, exitDoors = [0], gate = false, secret = null, floor = 'carpet', kit: depthKit = null }) {
+export function planHallway({ roomNum, roomType, variation = 'straight', width, length, height, seed, entranceX = 0, exitDoors = [0], gate = false, secret = null, floor = 'carpet', kit: depthKit = null, clock: clockWanted = false }) {
   const rng = createSeededRng(((seed ^ 0x2f6b41d3) + roomNum * 15485863) >>> 0);
   const { pitch, pilasters, middles } = baysOf(length);
   const placements = [];
@@ -141,12 +154,14 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
   const nooks = [];
   const wall = (side) => (side * width) / 2;
   const facing = (side) => (side < 0 ? Math.PI / 2 : -Math.PI / 2);
-  const kit = KITS[variation] ?? KITS.usual;
+  const staff = Boolean(HALL_SHAPES[variation]?.staff); // behind the scenes
+  const race = Boolean(floorRecord(seed).race); // there a clock on the wall means time, so no other thing may look like one
+  const kit = staff ? KITS.service : KITS[variation] ?? KITS.usual;
   const things = depthKit ? BELOW_THINGS[depthKit] : THINGS;
   const put = (name, x, z, rotY, more = {}) => { const [piece, file] = depthKit ? [BELOW[name] ?? name, depthKit] : kit[name] ?? [name, THINGS[name]?.file]; placements.push({ piece, ...(file ? { file } : {}), x, y: 0, z, rotY, ...more }); };
   const part = (piece, x, z, rotY = 0, more = {}) => placements.push({ piece: depthKit ? BELOW[piece] ?? piece : piece, file: depthKit ?? 'parts', x, y: 0, z, rotY, ...more });
   /** The game's own lamps are replaced by those of the place. */
-  const wallLamp = depthKit ? `${depthKit}:lamp_wall` : variation === 'service' ? 'service:bulb_cage' : null;
+  const wallLamp = depthKit ? `${depthKit}:lamp_wall` : staff ? 'service:bulb_cage' : null;
   const block = (cx, cz, hx, hz) => colliders.push({ minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz });
   const aged = depthKit === 'mine' ? 0.5 : roomType === 'dark' ? 0.55 : 0.16; // two plain panels of rock side by side look alike
   const panel = () => (rng() < aged ? 'wainscot_worn' : 'wainscot');
@@ -205,7 +220,7 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
   }
 
   // ---- what gives the hall its shape
-  const hanging = [1 / 3, 2 / 3].map((share) => ({ kind: depthKit ? 'lamp' : variation === 'service' ? 'bulb' : 'chandelier', x: 0, z: -length * share }));
+  const hanging = [1 / 3, 2 / 3].map((share) => ({ kind: depthKit ? 'lamp' : staff ? 'bulb' : 'chandelier', x: 0, z: -length * share }));
   const border = (share) => pilasters.reduce((best, z) => (Math.abs(z + length * share) < Math.abs(best + length * share) ? z : best), pilasters[0]);
   /** Where the straight line from door to door is at z: what rushes through the halls comes along it. */
   const lane = (z) => entranceX + ((exitDoors.length === 1 ? exitDoors[0] : 0) - entranceX) * (-z / length);
@@ -269,16 +284,23 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
   }
   const woven = ['columns', 'gallery'].includes(variation); // the Persian rugs; elsewhere it wears the colours of the wing
   const runner = floor === 'wood' && variation !== 'salon' && !woven;
-  if (depthKit && variation !== 'salon') middles.forEach((z) => part('runner', 0, z, 0, { sz: pitch / BAY })); // rails, a gutter, a grating
   if (floor === 'wood' && woven) middles.forEach((z) => part((seed + roomNum) % 2 ? 'runner_a' : 'runner_b', 0, z, 0, { sz: pitch / BAY }));
-  if (variation === 'service') {
+  if (staff) {
     placements.push({ piece: 'grate', file: 'service', x: 0, y: 0, z: -length * (0.3 + rng() * 0.4), rotY: 0 });
     if (rng() < 0.7) placements.push({ piece: 'puddle', file: 'service', x: (rng() - 0.5) * 2.4, y: 0, z: -length * (0.2 + rng() * 0.6), rotY: rng() * 6 });
-    if (rng() < 0.6) {
-      const z = border(rng() < 0.5 ? 0.35 : 0.65);
+    const curtains = variation === 'linenway' ? [border(0.32), border(0.68)] : rng() < 0.6 ? [border(rng() < 0.5 ? 0.35 : 0.65)] : [];
+    for (const z of curtains) {
       placements.push({ piece: 'curtain_strips', file: 'service', x: 0, y: 0, z, rotY: 0, sx: width / 6.5 });
       for (const side of [-1, 1]) block(side * (width / 2 + PART.curtain) / 2, z, (width / 2 - PART.curtain) / 2, 0.16);
     }
+  }
+  if (variation === 'landing') { // the stair that leads nowhere any more
+    const side = [...free[1]].length >= [...free[-1]].length ? 1 : -1;
+    const options = [...free[side]].filter((bay) => bay > 0 && bay < middles.length - 1);
+    const bays = options.length ? options : [...free[side]];
+    const z = claim(side, bays[Math.floor(rng() * bays.length)]);
+    put('flight', wall(side) - side * 0.1, z, facing(side));
+    block(wall(side) - side * 0.69, z, 0.65, 1.5);
   }
 
   let lever = null;
@@ -303,8 +325,18 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
     }
   }
 
+  let clock = null;
+  if (clockWanted) { // where you see it coming: not right beside a door
+    const inner = (side) => [...free[side]].filter((bay) => bay > 0 && bay < middles.length - 1);
+    let side = rng() < 0.5 ? -1 : 1;
+    if (!inner(side).length) side = -side;
+    const options = inner(side).length ? inner(side) : [...free[side]];
+    if (options.length) clock = { x: wall(side) - side * 0.1, z: claim(side, options[Math.floor(rng() * options.length)]), rotY: facing(side) };
+  }
+
   // ---- everything else
-  const weights = depthKit ? Object.fromEntries(Object.entries(things).map(([name, { often }]) => [name, often])) : { ...(variation === 'service' ? WEIGHTS.service : WEIGHTS[roomType] ?? WEIGHTS[variation] ?? WEIGHTS.usual) };
+  const weights = depthKit ? Object.fromEntries(Object.entries(things).map(([name, { often }]) => [name, often])) : { ...(staff ? WEIGHTS[variation] : WEIGHTS[roomType] ?? WEIGHTS[variation] ?? WEIGHTS.usual) };
+  if (race) delete weights.timeclock;
   if (variation === 'arches') delete weights.bookcase; // too wide between two walls
   let doorsSoFar = 0;
   for (const side of [-1, 1]) {
@@ -323,7 +355,7 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
         if (number) numbers.push({ text: String(roomNum * 10 + (doorsSoFar += 1)), x: wall(side) - side * 0.29, y: 1.75, z, rotY: facing(side) });
       };
       add(name);
-      if (info.above && rng() < 0.75) { const over = info.above[Math.floor(rng() * info.above.length)]; if (over) add(over); }
+      if (info.above && rng() < 0.75) { const over = info.above[Math.floor(rng() * info.above.length)]; if (over && !(race && over === 'timeclock')) add(over); }
       // The same thing is less likely to come again in this room.
       const key = PICTURES.includes(name) ? 'picture' : name;
       if (weights[key]) weights[key] *= name.startsWith('guestdoor') || variation === 'gallery' ? 0.8 : 0.35;
@@ -339,5 +371,5 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
     put('chandelier_fallen', side * 1.9, z + 0.68, 0);
     block(side * 1.9, z, 0.74, 0.68);
   }
-  return { placements, props, colliders, wardrobes, dressers, lamps, nooks, numbers, lever, niche, hanging, runner, height };
+  return { placements, props, colliders, wardrobes, dressers, lamps, nooks, numbers, lever, niche, clock, hanging, runner, height };
 }

@@ -1088,8 +1088,45 @@ def concierge(stage):
         return v
     play(stage, 'grab', 0.8, grabbing)
 
+    # ---- wait_2: he stands and waits. The light comes up to your face, then the bell tips over to listen: tick, tick, tick,
+    # like a clock that is wound. Behind his back three fingers drum. Then everything goes back as if it had never moved.
+    lit = arm('left', (-0.285, -0.690, 2.175), (0.02, -1, 0.16), (0.05, 0, -1), (-0.8, 0.5, -0.9))
+    listen = between([
+        (0.00, {}),
+        (0.34, {'spine.r': (1.0, -1, 2), 'head.r': (5, 1, 3), 'hover.l': (0, 0.015, 0.004), **arm('left', (-0.470, -0.430, 1.850), (-0.24, -1, -0.12))}),
+        (0.78, {'spine.r': (5.5, -1, -4), 'head.r': (3, 0, -4), 'hover.l': (0, -0.030, 0.012), **lit, 'chain.w': (22, 2, 0), 'lantern.w': (28, 2, -6)}),
+        (0.94, {'spine.r': (6.5, -1, -5), 'head.r': (3, 0, -5), 'hover.l': (0, -0.036, 0.010), **lit, 'chain.w': (2, 4, 0), 'lantern.w': (0, 6, 0)}),
+        (1.12, {'spine.r': (6.5, -1, -5), 'head.r': (3, 0, -5), **lit, 'chain.w': (12, 3, 0), 'lantern.w': (14, 3, 0)}),
+        (1.155, {'spine.r': (6.5, -1, -5), 'head.r': (4, 9, -5), **lit}),
+        (1.29, {'spine.r': (6.6, -1, -5), 'head.r': (4, 9, -5), **lit}),
+        (1.325, {'spine.r': (6.8, -1, -5), 'head.r': (5, 18, -6), **lit, 'glimmer.s': (1, 1, 1.2)}),
+        (1.53, {'spine.r': (6.8, -1, -5), 'head.r': (5, 18, -6), **lit, 'glimmer.s': (1, 1, 1.2)}),
+        (1.57, {'spine.r': (8.0, 2, -6), 'head.r': (6, 29, -8), **lit, 'glimmer.s': (1, 1, 1.55)}),
+        (2.24, {'spine.r': (9.0, 2.5, -6), 'head.r': (7, 30, -8), **lit, 'glimmer.s': (1, 1, 1.5)}),
+        (2.29, {'spine.r': (6.8, -1, -5), 'head.r': (5, 13, -5), **lit, 'glimmer.s': (1, 1, 1.1)}),
+        (2.42, {'spine.r': (6.2, -1, -4), 'head.r': (5, 13, -5), **arm('left', (-0.300, -0.670, 2.150), (0.00, -1, 0.13))}),
+        (2.47, {'spine.r': (5.8, -1, -3), 'head.r': (4, 0, -3), **arm('left', (-0.320, -0.640, 2.110), (-0.03, -1, 0.09))}),
+        (2.82, {'spine.r': (2.6, 0, 1), 'head.r': (4, -2, 0), 'hover.l': (0, 0.010, 0.012), **arm('left', (-0.446, -0.452, 1.872), (-0.21, -1, -0.09)), 'chain.w': (-2, 3, 0), 'lantern.w': (-4, 4, 0)}),
+        (3.00, {'chain.w': (12, 1, 0), 'lantern.w': (15, 1, 0)}),
+        (3.20, {})])
 
-CLIPS = {'glide': 72, 'ring': 27, 'turn': 21, 'bow': 66, 'grab': 24}
+    def waiting(u):
+        t, a = u * 3.2, u * TAU
+        v, slow, first = listen(t), glide(u), glide(0.0)
+        for k in ('skirt.r', 'skirt.s', 'veil_1.r', 'veil_2.r', 'veil_1.s', 'veil_2.s', 'hover.r', 'hover.l'):   # the cloth goes on breathing
+            v[k] = tuple(x + (y - z) for x, y, z in zip(v[k], slow[k], first[k]))
+        tick = 3.2 * quiver(t, 1.155, 11, 0.05) + 3.6 * quiver(t, 1.325, 11, 0.05) + 5.0 * quiver(t, 1.57, 11, 0.09) + 3.0 * quiver(t, 2.29, 11, 0.05) + 3.0 * quiver(t, 2.47, 11, 0.06)
+        k = 1 - ease(t, 2.8, 3.1)
+        v['head.r'] = plus(v['head.r'], (0.25 * tick * k, 0.6 * tick * k, 0.5 * tick * k))
+        v['lantern.w'] = plus(v['lantern.w'], (0.5 * tick * k, 0.9 * tick * k, 0))
+        drum = sum(math.exp(-((t - at) / 0.030) ** 2) for at in (1.80, 1.885, 1.97)) - 0.5 * math.exp(-((t - 1.70) / 0.06) ** 2)
+        v['right.fingers'] = plus(v['right.fingers'], (17 * drum, 0, 0))
+        v['glimmer.s'] = (1, 1, v['glimmer.s'][2] * (1 + 0.08 * sin(3 * a)))
+        return v
+    play(stage, 'wait_2', 3.2, waiting)
+
+
+CLIPS = {'glide': 72, 'ring': 27, 'turn': 21, 'bow': 66, 'grab': 24, 'wait_2': 96}
 
 
 # ================================================================ out of the door

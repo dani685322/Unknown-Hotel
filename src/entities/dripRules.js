@@ -8,7 +8,7 @@ import { createWalkGrid, findPath } from './pathing.js';
  */
 export const DRIP = { from: 4, often: 0.36, radius: 3.6, catches: 0.95, twitch: 0.34, fall: 0.3, holds: 3.4, tear: 0.45, leaves: 0.9, bite: 8, perSecond: 5, every: 1.5 };
 /** Where the ceiling is, by the building parts of a depth. */
-export const CEILING = { vault: 4.25, works: 4.4, mine: 4.0 };
+export const CEILING = { vault: 4.25, works: 4.4, mine: 4.0, luggage: 4.25 };
 
 /**
  * Places in a hall, in room coordinates: over the ways, never at a door, a lamp or a wardrobe, and always with a way round them.

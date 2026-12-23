@@ -1,3 +1,5 @@
+import { BUILD } from '../world/floors.js';
+
 export class WebSocketClient {
   constructor({ url, username, token, gameSlug = 'unknown-halls', onOpen, onClose, onError, onJoined, onPlayers, onGamePlayers, onParty, onPublicParties, onMessage, onGameChat, onGameTyping, onModeration, onPlayerState, onPartyLeft, onPartyJoined, onPartyStarted, onRoomState, onRoleUpdated, onCoop }) {
     this.url = url;
@@ -41,7 +43,7 @@ export class WebSocketClient {
     const socket = this.socket;
     socket.addEventListener('open', () => {
       if (this.socket !== socket) return;
-      this.send({ type: 'join', username: this.username, token: this.token, gameSlug: this.gameSlug, client: 'unknown-hotel-beta' });
+      this.send({ type: 'join', username: this.username, token: this.token, gameSlug: this.gameSlug, client: 'unknown-hotel-beta', build: BUILD });
       this.onOpen?.();
     });
     socket.addEventListener('message', (event) => {

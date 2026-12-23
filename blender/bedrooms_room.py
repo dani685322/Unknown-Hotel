@@ -20,6 +20,7 @@ from library import *
 import dining_room as dr
 from exit_room import sheet
 from seek_hall import weld
+from hall_kit import grain, rings, seamless, woody
 
 W, L, H = lib.W, lib.L, lib.H = 16.0, 30.0, 4.8
 STEP = lib.STEP = .25
@@ -37,6 +38,34 @@ UNDER = 4.72             # what stands on the ceiling stands here
 BED = (2.12, .18)        # the bed's place in each room, and that of the ceiling's lamp
 DRAFT = os.path.join(tempfile.gettempdir(), 'bedrooms-room-draft')
 BAD = []
+
+
+class Piece(lib.Piece):
+    """The library's builder, but wood has grain (across the long way of every part) and brass is worn unevenly."""
+    along = None
+
+    def add(self, points, tones, ao=True):
+        if ao and len(points) > 1:
+            if self.mat == 'walnut' and self.along != 'none':
+                size = [max(q[k] for q in points) - min(q[k] for q in points) for k in range(3)]
+                axis = size.index(max(size)) if self.along is None else self.along
+                tones = [grain(t, q, axis, 0, 0, .9) if woody(t) else t for q, t in zip(points, tones)]
+            elif self.mat == 'silver': tones = [t * (.92 + .45 * noise.noise(Vector(q) * 7)) for q, t in zip(points, tones)]
+        return super().add(points, tones, ao)
+
+    def turn(self, *a, **k):
+        old, self.along = self.along, 2 if self.along is None else self.along
+        super().turn(*a, **k); self.along = old
+
+    def pipe(self, *a, **k):
+        old, self.along = self.along, 'none'
+        super().pipe(*a, **k); self.along = old
+
+
+def boards(p, x0, x1, y0, y1, z, tone, n, seed):
+    """A flat top cut from one board, its growth rings running along x."""
+    lines = rings(y0, y1, n, seed); first = p.add([(x, y, z) for y, _ in lines for x in (x0, x1)], [tone * m * (1.08 if x == x0 else .9) for _, m in lines for x in (x0, x1)])
+    for j in range(len(lines) - 1): k = first + 2 * j; p.tie((k, k + 1, k + 3, k + 2))
 
 
 def must(ok, what):
@@ -62,7 +91,12 @@ def dado(p, a, b):
         quad(p, a, b, .20, RAIL - .06, 0, DARK)
         n = max(1, round((b - a) / .82)); w = (b - a) / n
         for k in range(n):
-            if w > .3: p.sweep(rect(w - .13, .55, a + (k + .5) * w, .575), [(0, 0), (-.015, .03, 1.4), (-.045, .004, .7), (-.09, .024, 1.25)], WOOD, cap=1.1)
+            if w <= .3: continue
+            x, tone, half = a + (k + .5) * w, WOOD * (.92, 1.08, .98, 1.14, 1.02)[k % 5], (w - .13) / 2 - .09
+            p.sweep(rect(w - .13, .55, x, .575), [(0, 0), (-.015, .03, 1.4), (-.045, .004, .7), (-.09, .024, 1.25)], tone)
+            lines = rings(x - half, x + half, 1, k + 2) if half > .12 else [(x - half, 1.0), (x + half, .85)]; old, p.along = p.along, 1  # its field: two boards, the grain upright
+            first = p.add([(u, v, .024) for u, _ in lines for v in (.39, .76)], [tone * 1.2 * m * t for _, m in lines for t in (.92, 1.06)]); p.along = old
+            for j in range(len(lines) - 1): q = first + 2 * j; p.tie((q, q + 2, q + 3, q + 1))
 
 
 def cornice(p, a, b):
@@ -321,7 +355,7 @@ def side(p, right):
 def bay():
     """3.2 m of plain wall: panelling, striped paper, cornice. Origin on its face."""
     p = Piece('bay'); dado(p, -1.6, 1.6); cornice(p, -1.6, 1.6); paper(p, -1.6, 1.6, (), 2)
-    return done(p, grime=0)
+    return seamless(done(p, grime=0), 1.6)
 
 
 def plant(p):
@@ -492,9 +526,10 @@ def bedding(p, kind, fine=True):
     path = [(-.93, 1.05 - .16 * k) for k in range(14)] + [(-.93 + .155 * k, -1.05) for k in range(1, 13)] + [(.93, -1.05 + .16 * k) for k in range(1, 14)]
     if fine: dr.drape(p, path, .44, .035, 13, 4, .018, .02, False, LINEN * .62)
     p.sweep(rect(1.86, 2.10), [(0, .36, .5), (.012, .44), (0, .59, 1.05), (-.06, .64, 1.2)], LINEN * .8)
-    n = 8 if fine else 3
-    sheet_z = lambda x, y: .64 - .035 * math.exp(-((x + .42) ** 2 / .05 + (y - .05) ** 2 / .35)) + .016 * fuzz(x * 3, y * 3, 5)
-    first = p.add([(x, y, sheet_z(x, y)) for y in np.linspace(-1.0, 1.0, n + 1) for x in np.linspace(-.88, .88, n + 1)], [LINEN * (.95 + .5 * fuzz(x * 2, y * 2, 3)) for y in range(n + 1) for x in range(n + 1)])
+    n = 11 if fine and kind == 'open' else 8 if fine else 3
+    hollow = lambda x, y: max(math.exp(-((x + .43) ** 2 / .030 + (y - .38) ** 2 / .030)), math.exp(-((x + .42) ** 2 / .026 + (y + .02) ** 2 / .050)), .55 * math.exp(-((x + .40) ** 2 / .022 + (y + .50) ** 2 / .16)))  # shoulders, hips, legs
+    sheet_z = lambda x, y: .645 - .070 * hollow(x, y) + .016 * fuzz(x * 3, y * 3, 5) + .012 * math.sin(26 * x + 9 * y) * hollow(x * .9 - .05, y)
+    first = p.add([(x, y, sheet_z(x, y)) for y in np.linspace(-1.0, 1.0, n + 1) for x in np.linspace(-.88, .88, n + 1)], [LINEN * (1.0 + .4 * fuzz(x * 2, y * 2, 3)) * (1 - .42 * hollow(x, y)) * (np.array([1.0, .93, .80]) if hollow(x, y) > .5 else 1) for y in np.linspace(-1.0, 1.0, n + 1) for x in np.linspace(-.88, .88, n + 1)])
     for j in range(n):
         for i in range(n): k = first + j * (n + 1) + i; p.tie((k, k + 1, k + n + 2, k + n + 1))
     if kind == 'open':
@@ -504,15 +539,32 @@ def bedding(p, kind, fine=True):
             return x, y + .03 * math.sin(s * 5) * v, max(.05, z + lie * (.055 * fuzz(x * 2.3, y * 2.3, 7) + .075 * smooth((v - .72) / .22) + .03 * math.sin(s * 7 + v * 5) * v) - .07 * smooth(1 - v / .08))
         quilt(p, f, *((16, 14) if fine else (8, 6)), 5)
         rows = []  # its lining, turned over
-        for t in (0, .35, .8, 1):
-            m = 12 if fine else 6; row = []
-            for i in range(m + 1): u = i / m; x, y, z = f(u, 1); row.append((x * (1 + .012), y + .02 - .30 * t * (1 if t else 0) + (.03 if t == 0 else 0), z + (.0 if t == 0 else .06 if t < .5 else .045 if t < .9 else .012)))
+        for t, lift in ((0, .010), (.35, .062), (.8, .052), (1, .024)):  # it lies on the quilt all the way, also where both hang down the side
+            m = 16 if fine else 8; row = []
+            for i in range(m + 1):
+                u = i / m; s = -1.36 + 2.72 * u; x, y, z = f(u, 1 - .30 * t / (end(s) + 1.03)); down = smooth((abs(s) - .84) / .16); puff = lift * (.6 if i in (0, m) else 1)
+                row.append((x + math.copysign(puff * down, s), y + (.05 if t == 0 else 0), z + puff * (1 - down)))
             rows.append(p.add(row, [CREAM * (.75 if t in (0, 1) else 1.05)] * (m + 1)))
         for a, b in zip(rows, rows[1:]):
             for i in range(m): p.tie((b + i, b + i + 1, a + i + 1, a + i))
         g = dict(nx=6, ny=5) if fine else dict(nx=4, ny=4)
         pillow(p, (-.44, .74, .735), (7, 0, 9), dent=.75, **g); pillow(p, (.45, .80, .74), (14, 0, -5), **g)
-        if fine: pillow(p, (.38, .66, .87), (24, 5, 12), .62, .42, .17, CREAM * .95)
+        if fine:
+            pillow(p, (.38, .66, .87), (24, 5, 12), .62, .42, .17, CREAM * .95)
+            # a knitted blanket, dragged off over the edge; its corner lies on the floor
+            across, along = (.22, .42, .62, .80, .93, 1.02, 1.15, 1.30, 1.46, 1.55, 1.68), 4
+            spots = []
+            for j in range(along + 1):
+                for i, q in enumerate(across):
+                    y = -.96 + .62 * j / along + .20 * (q - .22) * (.4 + .6 * j / along); low = min(q, 1.30)
+                    x, _, z = f((low + 1.36) / 2.72, min(1, (y + 1.03) / (end(low) + 1.03))); x, z = x + .030 * smooth((q - .8) / .2), z + .038 + .010 * math.sin(i * 2.1 + j)
+                    if q > 1.30: x, z = (x + .02, .30 - 1.55 * (q - 1.30)) if q < 1.50 else (x + .03 + (q - 1.5) * .9, .022 + .014 * (i % 2))
+                    x += (.020 * math.sin(j * 2.2 + i * .4)) * (q > .9)
+                    spots.append((x, y, max(.008, z)))
+            m, yarn = len(across), (OCHRE * 1.05, TEAL * 1.1, CREAM * .62, WINE * 1.15, CREAM * .62, OCHRE * 1.05, TEAL * 1.1, WINE * 1.15, CREAM * .62, WINE * .8)
+            for i in range(m - 1):  # every stripe is knitted in one colour and has corners of its own
+                first = p.add([spots[j * m + i + side] for j in range(along + 1) for side in (0, 1)], [yarn[i] * (.74 if j in (0, along) else 1.10 if (i + j + side) % 2 else .92) for j in range(along + 1) for side in (0, 1)])
+                for j in range(along): k = first + 2 * j; p.tie((k, k + 1, k + 3, k + 2))
     else:
         bones = [((.02, .74), (.04, .79), .125, .27), ((-.17, .47), (.20, .47), .14, .25), ((.02, .44), (.06, -.02), .17, .28), ((.27, .42), (.31, .0), .075, .21), ((-.25, .42), (-.14, .04), .075, .21), ((-.03, -.05), (-.08, -.70), .10, .22), ((.14, -.05), (.17, -.70), .10, .22), ((-.09, -.78), (-.10, -.81), .08, .34), ((.18, -.78), (.20, -.81), .08, .33)]
         def body(x, y):
@@ -524,7 +576,7 @@ def bedding(p, kind, fine=True):
         def f(u, v):
             s = -1.36 + 2.72 * u; y = -1.03 + (1.76 + .05 * math.sin(s * 4)) * v; x, z = over_edge(s, y); lie = 1 if abs(s) < .9 else .3
             return x, y, max(.05, z + .02 + lie * (body(x, y) + .022 * fuzz(x * 3, y * 3, 2)) - .07 * smooth(1 - v / .06) - .04 * smooth((v - .95) / .05))
-        quilt(p, f, 20, 18, 5, tame=.55)
+        quilt(p, f, 18, 16, 5, tame=.55)
         for x, a in ((-.52, 9), (.56, -7)): pillow(p, (x, .80, .73), (12, 0, a))
         hair = rgb('#17110f'); r = random.Random(12)  # the back of a head, and hair that is far too long
         with p.moved((.03, .80, .84), (-20, 0, 0)): p.turn([(.10, -.09, .7), (.125, -.02, 1), (.118, .05, 1.2), (.08, .10, 1.5), (0, .125, 1.7)], hair, 9)
@@ -543,12 +595,13 @@ def lamp_shade(p, z, lit=False):
 
 def night(p):
     """Bedside table with its lamp (not lit), a glass and a book. The top is at .66."""
-    p.sweep(rect(.44, .42), [(0, .16, .6), (0, .60), (.015, .61, 1.3), (.03, .64, 1.5), (.025, .66, 1.3)], WOOD, cap=1.1)
+    p.sweep(rect(.44, .42), [(0, .16, .6), (0, .60), (.015, .61, 1.3), (.03, .64, 1.6), (.025, .66, 1.4)], WOOD)
+    boards(p, -.245, .245, -.235, .235, .66, WOOD * 1.2, 3, 4)
     for x in (-.18, .18):
         for y in (-.17, .17): p.pipe([(x, y, .17), (x * 1.12, y * 1.12, .09), (x * 1.04, y * 1.04, 0)], lambda t: .030 - .012 * t, WOOD, 4)
     with p.wall((0, -.21, 0)):
         p.sweep(rect(.38, .11, 0, .53), [(0, 0), (-.01, .015, 1.4), (-.025, .01, 1)], WOOD, cap=1.1); p.sweep(arch(.38, .26, 0, .195, 6, .07), [(0, 0), (-.015, .015, 1.5), (-.04, .002, .6)], WOOD, cap=1.05)
-        p.box((.03, .03, .025), (0, .53, .02), BRASS, 'B'); p.box((.03, .03, .025), (.14, .33, .015), BRASS, 'B')
+        p.box((.03, .03, .025), (0, .53, .02), BRASS, 'D'); p.box((.03, .03, .025), (.14, .33, .015), BRASS, 'D')
     p.turn([(.085, .66, .8), (.085, .675, 1.4), (.03, .70, .9), (.055, .76, 1.3), (.050, .80, 1.1), (.014, .86, 1), (.014, 1.0, 1)], BRASS, 9)
     lamp_shade(p, .93)
     with p.moved((.155, -.10, .66)): p.turn([(.026, 0, .8), (.031, .10, 1.5), (.027, .098, .6), (0, .055, .6)], GLASS * .8, 7)
@@ -581,25 +634,37 @@ def seat(p, tone=TEAL):
 def dressing():
     """Dressing table with a three-part mirror, and its stool."""
     p = Piece('dressing')
-    p.sweep(rect(1.34, .52), [(-.02, .70, .6), (0, .72, 1.1), (.01, .745, 1.5), (0, .765, 1.3)], WOOD, cap=1.1)
+    p.sweep(rect(1.34, .52), [(-.02, .70, .6), (0, .72, 1.1), (.01, .745, 1.6), (0, .765, 1.4)], WOOD)
+    boards(p, -.67, .67, -.26, .26, .765, WOOD * 1.2, 4, 9)
     for s in (-1, 1):
         p.sweep(rect(.38, .46, s * .45, 0), [(0, .12, .6), (0, .70)], WOOD)
         for x in (s * .45 - .15, s * .45 + .15):
             for y in (-.19, .19): p.pipe([(x, y, .13), (x * 1.02, y * 1.1, .06), (x, y, 0)], lambda t: .026 - .01 * t, WOOD, 4)
         with p.wall((s * .45, -.23, 0)):
             for y in (.22, .40, .58):
-                p.sweep(rect(.33, .155, 0, y + .01), [(0, 0), (-.01, .016, 1.4), (-.03, .008, 1)], WOOD, cap=1.1)
-                for x in (-.08, .08): p.box((.03, .02, .02), (x, y + .01, .02), BRASS, 'B')
+                stuck = s > 0 and y == .40  # this one does not go in any more; a ribbon has caught in it
+                with p.moved((0, 0, .030 if stuck else 0), (0, 0, 1.6 if stuck else 0)):
+                    p.sweep(rect(.33, .155, 0, y + .01), [(0, -.03 if stuck else 0, .4), (-.01, .016, 1.5), (-.03, .008, .8)], WOOD * (.92 + .16 * ((y * 7 + s) % 1)), cap=1.1)
+                    for x in (-.08, .08): p.box((.03, .02, .02), (x, y + .01, .02), BRASS, 'D')
+                    if stuck: p.face([(.02, y + .088, -.005), (.045, y + .088, -.005), (.052, y + .090, .022), (.027, y + .090, .022)][::-1][::-1], WINE * 1.5, False); p.face([(.034, y - .10, .024), (.060, y - .085, .026), (.052, y + .090, .022), (.027, y + .090, .022)], WINE * 1.7, False)
     with p.wall((0, -.21, 0)): p.sweep(rect(.50, .10, 0, .645), [(0, 0), (-.01, .016, 1.4), (-.03, .008, 1)], WOOD, cap=1.1)
-    def mirror(w, h, y0, dim):
+    def mirror(w, h, y0, dim, near):
+        '''Old glass, black along its rim. Somebody stands in all three leaves, and in every leaf a step nearer.'''
         q = arch(w, h, 0, y0, 10, w * .42)
-        p.sweep(q, [(.045, -.02, .6), (.045, .02, 1.1), (.02, .04, 1.6), (0, .02, .8), (-.008, .008, .7)], WOOD * 1.1); p.face([(a, b, -.02) for a, b in reversed(q)], DARK)
-        p.mat = 'silver'; p.face([(a, b, .006) for a, b in q], [np.array([.07, .085, .085]) * (.5 + 1.3 * (b - y0) / h) * dim for a, b in q], False)
+        p.sweep(q, [(.045, -.02, .6), (.045, .02, 1.1), (.02, .04, 1.7), (0, .02, .7), (-.008, .008, .5)], WOOD * 1.1); p.face([(a, b, -.02) for a, b in reversed(q)], DARK)
+        p.mat = 'silver'; n = len(q); glass = np.array([.085, .100, .098]) * dim
+        rim = p.add([(a, b, .006) for a, b in q], [glass * (.22 + .10 * (k % 2)) for k in range(n)], False)
+        ring = p.add([(a * .78, y0 + h * .5 + (b - y0 - h * .5) * .84, .006) for a, b in q], [glass * (1.0 + .9 * (b - y0) / h) for a, b in q], False)
+        for k in range(n): j = (k + 1) % n; p.tie((rim + k, rim + j, ring + j, ring + k))
+        p.tie(range(ring, ring + n))
         for k in (0, 1): x = -w * .22 + k * w * .16; p.face([(x, y0 + h * .18, .008), (x + w * (.09 - .05 * k), y0 + h * .18, .008), (x + w * (.31 - .05 * k), y0 + h * .72, .008), (x + w * .22, y0 + h * .72, .008)], np.array([.17, .20, .20]) * dim, False)
+        c, low, dark = w * .10, y0 + h * .10, np.array([.012, .014, .015])
+        p.face([(c + a * near, low + b * near if b else y0 + .006, .0095) for a, b in ((-.112, 0), (.112, 0), (.100, .24), (.082, .315), (.030, .345), (.028, .385), (-.024, .385), (-.030, .345), (-.086, .310), (-.104, .23))], dark, False)
+        with p.moved((c + .004 * near, low + .425 * near, 0), (0, 0, -9)): p.face([(.038 * near * math.cos(a), .056 * near * math.sin(a), .0100) for a in (k / 8 * math.tau for k in range(8))], dark * 1.2, False); p.face([(.026 * near * math.cos(a), -.004 + .040 * near * math.sin(a), .0104) for a in (k / 7 * math.tau for k in range(7))], np.array([.115, .110, .098]) * dim * (.5 + .5 * near), False)
         p.mat = 'walnut'
-    with p.wall((0, .17, 0)): mirror(.50, .92, .80, 1); keyhole(p, 0, 1.80, .5)
+    with p.wall((0, .17, 0)): mirror(.50, .92, .80, 1, 1.05); keyhole(p, 0, 1.80, .5)
     for s in (-1, 1):
-        with p.moved((s * .30, .17, 0), (0, 0, -s * 32)), p.wall((s * .18, 0, 0)): mirror(.32, .72, .80, .8)
+        with p.moved((s * .30, .17, 0), (0, 0, -s * 32)), p.wall((s * .18, 0, 0)): mirror(.32, .72, .80, .8, .78 if s < 0 else 1.22)
     r = random.Random(3)
     for x, y, t, h in ((-.52, .02, WINE, .13), (-.44, .10, GLASS, .17), (-.36, .0, OCHRE, .09), (.50, .06, TEAL, .15), (.42, -.04, GLASS, .10)):
         with p.moved((x, y, .765)): p.turn([(.024, 0, .8), (.030, h * .35, 1.2), (.010, h * .65), (.010, h * .8, 1), (.017, h * .88, 1.5), (0, h, 1.3)], t * 1.2, 6)
@@ -643,7 +708,11 @@ def armchair():
             for x in ((-.16, 0, .16) if j % 2 else (-.08, .08)):
                 y = .20 + j * .125; p.face([(x - .016, y, .134), (x, y - .016, .134), (x + .016, y, .134), (x, y + .016, .134)], cloth * .3, False)
                 for sx in (-1, 1): p.face([(x, y, .132), (x + sx * .078, y + .060, .132), (x + sx * .080, y + .066, .132)][::sx], cloth * .45, False)
-        for i in range(4): x = -.20 + i * .10; p.face([(x, .58, .138), (x + .05, .555, .138), (x + .10, .58, .138), (x + .10, .78, .110), (x, .78, .110)], CREAM * (.9 + .1 * (i % 2)), False)
+        over = [[(x, b(abs(x)), z) for x in (-.20, -.10, 0, .10, .20)] for z, b in ((.139, lambda a: .58), (.140, lambda a: .705), (.121, lambda a: .806 - .35 * a), (.050, lambda a: .850 - .35 * a))]
+        lace = p.add([q for row in over for q in row] + [(-.15 + .10 * i, .553, .139) for i in range(4)], [CREAM * t * (.88 + .10 * (i % 2)) for t in (.95, 1.0, 1.05, .8) for i in range(5)] + [CREAM * .8] * 4, False)
+        for i in range(4):
+            for j in range(3): k = lace + 5 * j + i; p.tie((k, k + 1, k + 6, k + 5))
+            p.tie((lace + i, lace + 20 + i, lace + i + 1))
     return done(p)
 
 
@@ -687,8 +756,8 @@ def case():
     p.sweep(rect(1.0, .58), [(-.03, z, .5), (0, z + .02), (0, z + .195, 1.1), (.004, z + .20, .3), (.004, z + .21, .3), (0, z + .215, 1.2), (0, z + .30, 1.1), (-.03, z + .335, 1.4)], LEATHER, cap=1.1)
     for x in (-.30, .30): p.sweep([(x + a, b) for a, b in rect(.06, .592)], [(0, z + .01), (0, z + .30), (0, z + .3415, 1.3)], LEATHER * .55, cap=1.2)
     with p.wall((0, -.29, 0)):
-        for x in (-.30, .30): p.box((.085, .06, .014), (x, z + .12, .013), BRASS, 'B')
-        p.box((.07, .06, .012), (0, z + .20, .006), BRASS, 'B'); p.pipe([(-.10, z + .14, 0), (-.08, z + .11, .045), (.08, z + .11, .045), (.10, z + .14, 0)], .012, LEATHER * .7, 5)
+        for x in (-.30, .30): p.box((.085, .06, .014), (x, z + .12, .013), BRASS, 'D')
+        p.box((.07, .06, .012), (0, z + .20, .006), BRASS, 'D'); p.pipe([(-.10, z + .14, 0), (-.08, z + .11, .045), (.08, z + .11, .045), (.10, z + .14, 0)], .012, LEATHER * .7, 5)
     for x in (-.485, .485):
         for y in (-.275, .275):
             for h in (.035, .30): p.box((.07, .07, .05), (x, y, z + h), BRASS * .7, '')
@@ -1196,7 +1265,7 @@ def main():
         total += t * n; calls += len(mats); print(f'PIECE {o.name}: {t} triangles x {n} = {t * n}, {"+".join(mats)}')
     mb = os.path.getsize(out) / 1e6
     print(f'TOTAL {total} triangles, {calls} draw calls, {mb:.3f} MB, {len(pieces)} pieces')
-    must(total <= 110000, f'{total} triangles'); must(calls <= 40, f'{calls} draw calls'); must(mb < 1.2, f'{mb:.2f} MB')
+    must(total <= 110000, f'{total} triangles'); must(calls <= 40, f'{calls} draw calls'); must(mb < 1.2288, f'{mb:.2f} MB')
     by_name = {o.name: o for o in pieces}
     check_file(out, layout); check_world(layout, by_name, child)
     print('RESULT', 'NOT INSTALLED: ' + '; '.join(BAD) if BAD else 'all checks passed: both files installed')

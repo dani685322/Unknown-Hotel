@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { copyPiece } from './hotelModels.js';
 import { createHalo } from '../graphics/Glow.js';
+import { tintGlow } from '../graphics/plainSurfaces.js';
 import { approach, spring } from '../core/smoothing.js';
 
 /** Where the thing in the hand is (right, up, back, in metres from the eyes) and how it is turned. */
@@ -78,11 +79,12 @@ export class HeldItems {
       part.castShadow = false;
       part.frustumCulled = false;
       if (part.material.name.startsWith('glow')) return;
-      // So close to the lens hardly any lamp of the room reaches it: a little light of its own keeps it readable.
+      // So close to the lens hardly any lamp of the room reaches it: a little warm light of its own keeps it readable.
       part.material = part.material.clone();
       part.material.userData = {};
-      part.material.emissive.setHex(0x20160e);
-      part.material.emissiveIntensity = 0.85;
+      part.material.emissive.setRGB(1, 0.76, 0.5);
+      part.material.emissiveIntensity = 0.34;
+      tintGlow(part.material);
     });
     if (id === 'lighter') {
       const flame = piece.getObjectByName('flame');

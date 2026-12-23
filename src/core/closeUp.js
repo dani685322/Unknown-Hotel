@@ -89,12 +89,12 @@ export function findLabel(find, seed = 0) {
   switch (find?.kind) {
     case 'roomkey': return `Key to Door ${doorName(find.door, seed)}`;
     case 'coins_small': case 'coins_large': return `${find.gold} gold`;
-    case 'lockpicks': return 'Lockpick';
-    case 'vitamins': return 'Vitamins';
+    case 'lockpicks': return 'Pass key';
+    case 'vitamins': return 'Night coffee';
     case 'bandage': return 'Bandage';
     case 'battery': return 'Lamp battery';
-    case 'crucifix': return 'Crucifix';
-    default: return '';
+    case 'crucifix': return 'Do Not Disturb sign';
+    default: return find?.name ?? ''; // a lost thing brings its own
   }
 }
 

@@ -9,7 +9,7 @@ import { createSeededRng } from '../world/legacyRoomGeneration.js';
 import { LINEN, PORTER, SITTER, inSight, linenStep, porterStep, sitterPose, sitterStep } from './guestRules.js';
 import { approach } from '../core/smoothing.js';
 
-/** Which rooms they can walk through: the ordinary hallways, never a big scene. */
+/** Which rooms they can walk through: the ordinary hallways, never a big scene. Only the Porter also comes to the last room, to complain at the switchboard. */
 const HALLWAYS = new Set(['standard', 'locked', 'dupe', 'dark']);
 export const GUESTS = {
   porter: { slot: 'porterEntity', name: 'the Porter' },
@@ -27,7 +27,7 @@ export const guestMethods = {
   spawnGuest(kind, fromNetwork = false) {
     const room = this.currentRoomData;
     const { slot } = GUESTS[kind];
-    if (!room || this[slot] || !HALLWAYS.has(room.roomType) || (kind === 'linen' && room.roomType === 'dark') || !suitsShape(kind, room.variation, this.floorNow)) return false;
+    if (!room || this[slot] || !(HALLWAYS.has(room.roomType) || (kind === 'porter' && room.board)) || (kind === 'linen' && room.roomType === 'dark') || !suitsShape(kind, room.variation, this.floorNow)) return false;
     if (!fromNetwork) this.multiplayer.broadcast({ type: 'spawnEntity', entityType: kind, room: this.currentRoomNum });
     const creature = createCreature(kind);
     const mesh = new THREE.Group();
@@ -68,7 +68,7 @@ export const guestMethods = {
     }
     this.scene.add(mesh);
     this[slot] = entity;
-    this.maybeShowGuidingHint?.(kind);
+    this.maybeShowHint?.(kind);
     this.updateHUD();
     return true;
   },

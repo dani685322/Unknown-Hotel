@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { HEART, heartOf, voicesOf } from '../src/audio/monsterSounds.js';
 import { chooseTarget } from '../src/core/closeUp.js';
-import { lockAnswer } from '../src/core/puzzles.js';
 import { layOutHotel, whereTheyStand, withinReach } from '../src/world/hotelLayout.js';
 
 const hotel = layOutHotel(1203);
@@ -18,7 +17,7 @@ test('a teammate stands where they really are, however far ahead our own door is
   assert.ok(withinReach(hotel, 51, 66, seen), 'we can walk to them, so they are shown');
   assert.ok(!withinReach(hotel, 51, 66, hotel[80].originZ - 5), 'too far ahead');
   assert.ok(!withinReach(hotel, 51, 66, hotel[40].originZ - 5), 'behind a door that has shut');
-  assert.equal(whereTheyStand(hotel, 101, -3, -200), -203, 'whoever has already left the hotel has no room any more');
+  assert.equal(whereTheyStand(hotel, 101, -3, -200), -203, 'whoever has already left the hotel (the way out is Door 101) has no room any more');
   assert.equal(whereTheyStand(undefined, 5, -3, -200), -203);
   assert.equal(withinReach(undefined, 0, 5, -3), false);
 });
@@ -48,13 +47,7 @@ test('nobody reaches a book through the bookcase from behind', () => {
   assert.equal(chooseTarget({ x: 0.4, y: 1.7, z: -1.5 }, { x: -0.25, y: -0.18, z: 0.95 }, [book]), null);
 });
 
-test('the lock says why it stays shut', () => {
-  assert.match(lockAnswer(5, false), /note/);
-  assert.match(lockAnswer(3, true), /2 of the books/);
-  assert.match(lockAnswer(5, true), /sign/);
-});
-
-test('every book in the library stands on a shelf of a bookcase, between the other books', () => {
+test('every place for a book in the library is on a shelf of a bookcase, between the other books', () => {
   const cases = layout.placements.filter(({ piece }) => /^bookcase_[ab]$/.test(piece));
   assert.equal(layout.bookSpots.length, 12);
   for (const spot of layout.bookSpots) {

@@ -31,7 +31,7 @@ export function shapeStays(state, dot, dt) {
 }
 
 export const dawnMethods = {
-  /** Steps out of the lift into the morning. `finish` is called at the gate. Returns false when the place could not be loaded. */
+  /** Steps out of the revolving door, or of the coal cage, into the morning. `finish` is called at the gate. Returns false when the place could not be loaded. */
   startDawn(finish) {
     const plan = setPlan('dawn');
     if (!plan || !hasSetPieces('dawn')) return false;
@@ -102,7 +102,7 @@ export const dawnMethods = {
     this.sound.setMusic('dawn');
     this.sound.setRoomMood('dawn');
     this.sound.floor = 'stone';
-    this.dawnSays('Seven minutes past six. The door was open all along.', 5200);
+    this.dawnSays('Seven minutes past six. It has stopped raining.', 5200);
     return true;
   },
 

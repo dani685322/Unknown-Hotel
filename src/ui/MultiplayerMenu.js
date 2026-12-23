@@ -491,7 +491,7 @@ export class MultiplayerMenu {
     this.setLobbyStatus(this.waitingWords(), 'pending');
   }
 
-  waitingWords() { return readFloor(this.party?.floor) === 2 ? 'The lift is going down…' : 'Preparing the hotel…'; }
+  waitingWords() { return FLOORS[readFloor(this.party?.floor)].words.loading; }
 
   updatePartyView() {
     const view = this.root.querySelector('#party-view');
@@ -520,7 +520,7 @@ export class MultiplayerMenu {
       ${floors(readFloor(party.floor), !isLeader)}
       ${levels(party.difficulty ?? 'Normal', !isLeader)}
       ${rulesLine(party, isLeader)}
-      <div class="party-foot">${waits ? `<button type="button" class="desk-plate" disabled>${this.waitingWords()}</button>` : isLeader ? `<button type="button" id="party-start" class="desk-plate" ${canStart ? '' : 'disabled'}>${canStart ? (readFloor(party.floor) === 2 ? 'Down to the Cellars' : 'Enter the hotel') : 'Waiting for a second guest'}</button>` : '<button type="button" class="desk-plate" disabled>The leader opens the door</button>'}<button type="button" id="party-leave" class="desk-link is-bad">Leave the party</button></div>
+      <div class="party-foot">${waits ? `<button type="button" class="desk-plate" disabled>${this.waitingWords()}</button>` : isLeader ? `<button type="button" id="party-start" class="desk-plate" ${canStart ? '' : 'disabled'}>${canStart ? FLOORS[readFloor(party.floor)].words.start : 'Waiting for a second guest'}</button>` : '<button type="button" class="desk-plate" disabled>The leader opens the door</button>'}<button type="button" id="party-leave" class="desk-link is-bad">Leave the party</button></div>
     </div>`;
     view.querySelector('#party-copy')?.addEventListener('click', async (event) => {
       try { await navigator.clipboard.writeText(party.code); event.target.textContent = 'Copied'; } catch { event.target.textContent = 'Please copy it by hand'; }
@@ -558,7 +558,7 @@ export class MultiplayerMenu {
     const host = this.root.querySelector('#public-parties');
     if (!host) return;
     host.innerHTML = this.publicParties.length
-      ? this.publicParties.map((party) => `<div><div><b>${escapeHtml(party.name)}</b><span>${escapeHtml(party.members)} of ${PLACES} guests, ${escapeHtml(party.difficulty ?? 'Normal')}</span></div><button type="button" class="opt-btn" data-public-code="${escapeHtml(party.code)}">Join</button></div>`).join('')
+      ? this.publicParties.map((party) => `<div><div><b>${escapeHtml(party.name)}</b><span>${escapeHtml(party.members)} of ${PLACES} guests, ${escapeHtml(party.difficulty ?? 'Normal')}${readFloor(party.floor) > 1 ? `, ${FLOORS[readFloor(party.floor)].short}` : ''}</span></div><button type="button" class="opt-btn" data-public-code="${escapeHtml(party.code)}">Join</button></div>`).join('')
       : '<p>No open parties right now.</p>';
     host.querySelectorAll('[data-public-code]').forEach((button) => {
       button.addEventListener('click', () => this.ws?.joinParty(button.dataset.publicCode));

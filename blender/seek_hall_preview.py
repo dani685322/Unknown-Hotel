@@ -1,4 +1,4 @@
-"""Pictures of the finished Seek hall: blender --background --factory-startup --python blender/seek_hall_preview.py
+"""Pictures of the finished Long Way Round: blender --background --factory-startup --python blender/seek_hall_preview.py
 Lamps come from seek-layout.json and fall off as in the game. Writes pictures/seek-hall-*.png. SHOTS=start,gallery picks some."""
 import json
 import math
@@ -18,7 +18,7 @@ for mat in list(bpy.data.materials):
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes['Principled BSDF']
     if mat.name.startswith('glow'):
-        shader.inputs['Emission Strength'].default_value = {'glow-moon': .9, 'glow-guide': 4.0}.get(mat.name, 1.5)
+        shader.inputs['Emission Strength'].default_value = {'glow-moon': .9, 'glow-guide': 3.0}.get(mat.name, 1.5)
         continue
     col = nodes.new('ShaderNodeVertexColor'); col.layer_name = 'Col'
     links.new(col.outputs['Color'], shader.inputs['Base Color'])
@@ -40,7 +40,7 @@ def block(name, size, at, colour, glow=0):
 for d, sign in ((.12 + .16, 1), (63.88 - .16, -1)):
     for x in (-1.32, 1.32): block('casing', (.36, .32, 4.0), (x, d, 0), (.10, .035, .015))
     block('lintel', (3.0, .32, .5), (0, d, 3.5), (.10, .035, .015))
-block('entrance', (2.4, .1, 3.5), (0, .1, 0), (.07, .02, .012)); block('exit', (2.4, .1, 3.5), (0, 63.9, 0), (.35, .65, 1.0), 2.2)
+block('entrance', (2.4, .1, 3.5), (0, .1, 0), (.07, .02, .012)); block('exit', (2.4, .1, 3.5), (0, 63.9, 0), (1.0, .62, .25), 1.6)
 for s in layout['lights']:
     data = bpy.data.lights.new('light', 'POINT')
     data.color = [((int(s['color'][i:i + 2], 16) / 255) ** 2.2) for i in (1, 3, 5)]
@@ -48,7 +48,7 @@ for s in layout['lights']:
     data.use_custom_distance, data.cutoff_distance = True, s['distance']
     obj = bpy.data.objects.new('light', data); obj.location = (s['x'], -s['z'], s['y']); scene.collection.objects.link(obj)
 world = bpy.data.worlds.new('world'); world.use_nodes = True; scene.world = world
-world.node_tree.nodes['Background'].inputs[0].default_value = (.27, .25, .30, 1)
+world.node_tree.nodes['Background'].inputs[0].default_value = (.20, .25, .19, 1)
 world.node_tree.nodes['Background'].inputs[1].default_value = .55
 cam = bpy.data.objects.new('camera', bpy.data.cameras.new('camera')); scene.collection.objects.link(cam); scene.camera = cam
 scene.render.engine = 'BLENDER_EEVEE'
@@ -67,8 +67,25 @@ def along(m):
 
 
 def run(m, ahead=6.0, up=1.75): return (*along(m), 1.7), (*along(m + ahead), up), 74
-SHOTS = {'start': ((0, .7, 1.7), (0, 12, 1.9), 74), 'bend1': run(6.6, 6), 'leg1': run(12.0, 6), 'bend2': run(18.6, 5), 'side': run(23.2, 7), 'gallery': run(34.2, 9, 2.0), 'gallery2': run(43.0, 8, 1.9), 'left': run(55.2, 7), 'leg3': run(65.0, 7),
-         'last': run(75.6, 9, 1.9), 'exit': run(84.5, 6, 2.2), 'back': run(47.5, -9, 2.0), 'ooze': ((*along(24.2), 1.7), (*along(26.4), 1.5), 74), 'above': ((0, 31.9, 62), (0, 32, 0), 58)}
+def door(i, back, high=1.7, side=0.0, aim=1.6):
+    """Seen from `back` metres before crossdoor i (negative: from behind it)."""
+    q = layout['crossdoors'][i]; c, o = (q['x'], -q['z']), (q['out']['x'], -q['out']['z']); r = (-o[1], o[0])
+    return (c[0] + o[0] * back + r[0] * side, c[1] + o[1] * back + r[1] * side, high), (*c, aim), 74
+
+
+def shut(on):
+    """Turns the leaves and drops the bolts, as the game does with the angles of the layout."""
+    for i, q in enumerate(layout['crossdoors']):
+        for name in ('leaf_left', 'leaf_right'): scene.objects[f'{name}.{i}'].rotation_euler.z = q['shut'][name] if on else 0
+        bolt = scene.objects[f'bolt.{i}']
+        if 'rest' not in bolt: bolt['rest'] = bolt.location.z
+        bolt.location.z = bolt['rest'] + (q['shut']['bolt'] if on else 0)
+
+
+key = layout['keyboard']; n = (math.sin(key['rotY']), -math.cos(key['rotY'])); k = (key['x'], -key['z'])
+SHOTS = {'start': ((0, .7, 1.7), (0, 12, 1.9), 74), 'keyboard': ((k[0] + n[0] * 1.5, k[1] + n[1] * 1.5 + .3, 1.7), (*k, 1.8), 74), 'bend1': run(6.6, 6), 'leg1': run(12.0, 6), 'bend2': run(18.6, 5), 'side': run(23.2, 7), 'gallery': run(34.2, 9, 2.0), 'gallery2': run(43.0, 8, 1.9),
+         'left': run(55.2, 7), 'leg3': run(65.0, 7), 'last': run(75.6, 9, 1.9), 'exit': run(84.5, 6, 2.2), 'back': run(47.5, -9, 2.0), 'door-open': door(0, 3.0), 'door-shut': door(0, -1.9, side=.3), 'door-shut-front': door(1, 2.6, side=-.3), 'door-near': door(2, 1.2, 1.7, 0, 1.3), 'bell': ((*along(9.0), 1.7), (*along(12.4), 3.6), 60),
+         'above': ((0, 31.9, 62), (0, 32, 0), 58)}
 only = os.environ['SHOTS'].split(',') if os.environ.get('SHOTS') else SHOTS
 for name in only:
     at, aim, angle = SHOTS[name]
@@ -77,6 +94,7 @@ for name in only:
     if name == 'above': cam.rotation_euler = (0, 0, math.radians(90)); cam.data.angle = math.radians(60)
     world.node_tree.nodes['Background'].inputs[1].default_value = 1.7 if name == 'above' else .55
     for obj in scene.objects:  # take the roof off for the view from above
-        if obj.name.split('.')[0] in ('hall_ceiling', 'ooze_ceiling', 'ooze_arch'): obj.hide_render = name == 'above'
+        if obj.name.split('.')[0] in ('hall_ceiling',): obj.hide_render = name == 'above'
+    shut('shut' in name)
     scene.render.filepath = os.path.join(OUT, f'seek-hall-{name}.png')
     bpy.ops.render.render(write_still=True)

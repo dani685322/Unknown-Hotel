@@ -10,11 +10,11 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <style id="doors-custom-styles">
+    <style id="hotel-styles">
         :root {
             --hotel-gold: #d4af37;
             --hotel-crimson: #5c1616;
-            --guiding-blue: #4fd1ff;
+            --night-lamp: #ffb45a;
         }
         * {
             user-select: none;
@@ -72,14 +72,8 @@
         .damage-pulse {
             box-shadow: inset 0 0 130px 55px rgba(185, 20, 20, 0.88) !important;
         }
-        .hide-warning {
-            box-shadow: inset 0 0 150px 65px rgba(140, 0, 0, 0.92) !important;
-        }
         .crucifix-glow {
-            box-shadow: inset 0 0 150px 60px rgba(79, 209, 255, 0.88) !important;
-        }
-        .eyes-aura {
-            box-shadow: inset 0 0 135px 48px rgba(139, 38, 224, 0.82) !important;
+            box-shadow: inset 0 0 150px 60px rgba(255, 180, 90, 0.8) !important;
         }
         #film-grain {
             position: absolute;
@@ -104,14 +98,14 @@
         #coop-modal { z-index: 100 !important; background: rgba(4, 3, 3, 0.94); }
         /* HUD layout: hint and event banner sit under the room plaque, the interact prompt sits just above the hotbar,
            so nothing stacks on the crosshair or on each other. */
-        @media (max-width: 640px) { #guiding-hint { top: 128px; font-size: 12px; } }
-        #guiding-hint { position: fixed; left: 50%; top: 150px; transform: translate(-50%, -8px); z-index: 25; max-width: min(560px, calc(100vw - 40px)); padding: 9px 16px; border: 1px solid rgba(125,211,252,.4); background: rgba(5,16,24,.82); color: #bfe9ff; font: italic 14px/1.45 'Cinzel', serif; text-align: center; opacity: 0; pointer-events: none; transition: opacity .6s ease, transform .6s ease; }
-        #guiding-hint.show { opacity: 1; transform: translate(-50%, 0); }
+        @media (max-width: 640px) { #house-hint { top: 128px; font-size: 12px; } }
+        #house-hint { position: fixed; left: 50%; top: 150px; transform: translate(-50%, -8px); z-index: 25; max-width: min(560px, calc(100vw - 40px)); padding: 9px 16px; border: 1px solid #b89a62; background: #f3e6c8; color: #2a1a0e; font: italic 14px/1.45 'Cinzel', serif; text-align: center; opacity: 0; pointer-events: none; transition: opacity .6s ease, transform .6s ease; }
+        #house-hint.show { opacity: 1; transform: translate(-50%, 0); }
         @keyframes stamina-pulse { from { opacity: .55; } to { opacity: 1; } }
         /* The HD post-processing pass draws the real vignette and animated film grain; this is only a soft fallback. */
         #vignette-layer { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(0,0,0,.14) 78%, rgba(0,0,0,.5) 100%) !important; }
         #film-grain { display: none !important; }
-        /* Right corner: Options, fullscreen and the library padlock. The rest of the old button row stays hidden. */
+        /* Right corner: Options, fullscreen and what is left to do in a room with an errand. The rest of the old button row stays hidden. */
         #btn-admin-toggle, #btn-vscode-guide, #btn-download-hud { display: none; }
         #btn-fullscreen { border-radius: 2px; border-color: rgba(232,223,208,.18); background: rgba(6,7,7,.52); color: #d3c7b1; box-shadow: none; }
     </style>
@@ -129,6 +123,7 @@
     <div id="vignette-layer"></div>
     <div id="film-grain"></div>
     <div id="closet-overlay" class="hidden"></div>
+    <div id="dark-moment" aria-hidden="true"></div>
 
     <!-- Jumpscare Canvas -->
 
@@ -158,6 +153,8 @@
 
         <div class="hud-plaque">
             <div class="hud-plate"><div id="room-number-hud">000</div></div>
+            <div id="hud-hour" hidden></div>
+            <div id="run-clock" aria-label="Coats behind you" hidden>2 coats</div>
             <div id="room-subtitle">The Reception</div>
             <div id="autosave-indicator" aria-live="polite">Autosave ready</div>
         </div>
@@ -168,14 +165,14 @@
                 <button id="btn-fullscreen" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button>
             </div>
             <div id="library-hud" class="hidden">
-                <p id="puzzle-title">Padlock on Door 051</p>
+                <p id="puzzle-title"></p>
                 <div id="library-code-display"></div>
-                <div id="library-books-found">0 of 5 books</div>
+                <div id="library-books-found"></div>
             </div>
             <div id="down-panel" class="hidden" role="status"><b>You are down</b><span id="down-time">28</span><p>A teammate can help you up. X gives up.</p></div>
             <div id="help-bar" class="hidden" role="status"><b id="help-name"></b><i><u id="help-fill"></u></i><span>Stay close and keep still</span></div>
             <ol id="gesture-list" class="hidden" aria-label="Gestures"></ol>
-            <div id="lock-help" class="hidden"><b>Set the five wheels</b><span>Type the digits, or use the arrow keys. Enter tries the lock, E steps back.</span><button id="lever-back" type="button" class="hidden">Step back</button></div>
+            <div id="lock-help" class="hidden"><b>Flick the four levers</b><span>Press 1 to 4, or look at a lever and press E, or tap it. E or Escape steps back.</span><button id="lever-back" type="button" class="hidden">Step back</button></div>
             <!-- Reached with the keyboard or from other screens. -->
             <div class="hud-unused">
                 <button id="btn-coop-toggle" type="button">Co-Op</button>
@@ -186,7 +183,7 @@
         </div>
 
         <div id="crosshair"></div>
-        <div id="screech-indicator" class="hidden">“Psst!” Turn round and look at Screech!</div>
+        <div id="screech-indicator" class="hidden">Something hangs on your keys. Stand still!</div>
         <div id="event-banner" role="status" style="opacity: 0;"></div>
         <button id="interact-prompt" type="button" class="hidden">
             <kbd>E</kbd>
@@ -203,7 +200,7 @@
         <div class="max-w-lg w-full max-h-[90vh] bg-neutral-950 border-2 border-emerald-500/70 rounded-3xl p-5 sm:p-6 text-amber-100 shadow-[0_0_60px_rgba(16,185,129,0.28)] scrollable-modal">
             <div class="flex items-center justify-between pb-3 mb-4 border-b border-emerald-800/50">
                 <div>
-                    <h2 class="font-hotel text-lg sm:text-xl font-bold text-emerald-300 tracking-wide">👥 Co-Op Elevator Lobby</h2>
+                    <h2 class="font-hotel text-lg sm:text-xl font-bold text-emerald-300 tracking-wide">👥 Play with friends, without an account</h2>
                     <p class="text-[11px] text-emerald-200/70">Play together across desktop browsers via serverless WebRTC P2P</p>
                 </div>
                 <button id="close-coop-modal" class="text-emerald-300 hover:text-white font-bold text-lg px-2">✕</button>
@@ -220,7 +217,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="bg-emerald-950/35 border border-emerald-700/50 rounded-2xl p-3.5 flex flex-col justify-between gap-2">
                         <div>
-                            <div class="font-bold text-emerald-300 text-xs uppercase">Host Elevator</div>
+                            <div class="font-bold text-emerald-300 text-xs uppercase">Open a room</div>
                             <p class="text-[11px] text-emerald-100/75 mt-0.5">Generate a 4-letter Room Code for friends to join your hotel.</p>
                         </div>
                         <button id="btn-host-coop" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs tracking-wide transition">
@@ -234,7 +231,7 @@
                             <input id="coop-join-code" type="text" maxlength="4" class="w-full mt-1.5 px-3 py-1.5 rounded-lg bg-black/80 border border-sky-500/60 text-center font-mono-code text-base font-bold uppercase tracking-[0.25em] text-sky-200 focus:outline-none" placeholder="CODE">
                         </div>
                         <button id="btn-join-coop" class="w-full py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-black font-extrabold text-xs tracking-wide transition">
-                            🚪 Join Elevator
+                            🚪 Join a friend
                         </button>
                     </div>
                 </div>
@@ -266,9 +263,9 @@
                 <div class="bg-black/60 border border-amber-900/40 rounded-2xl p-3.5">
                     <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold mb-2">Team Callouts &amp; Chat</div>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-2.5">
-                        <button data-msg="⚡ HIDE NOW!" class="quick-chat-btn py-1.5 px-2 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-500/50 text-[11px] font-bold text-red-100">⚡ HIDE!</button>
+                        <button data-msg="⚡ Into the wardrobes!" class="quick-chat-btn py-1.5 px-2 rounded-lg bg-red-950/80 hover:bg-red-900 border border-red-500/50 text-[11px] font-bold text-red-100">⚡ Wardrobe!</button>
                         <button data-msg="🔑 I found the Key!" class="quick-chat-btn py-1.5 px-2 rounded-lg bg-amber-950/80 hover:bg-amber-900 border border-amber-500/50 text-[11px] font-bold text-amber-100">🔑 Key!</button>
-                        <button data-msg="👁️ EYES! Look down!" class="quick-chat-btn py-1.5 px-2 rounded-lg bg-purple-950/80 hover:bg-purple-900 border border-purple-500/50 text-[11px] font-bold text-purple-100">👁️ Eyes!</button>
+                        <button data-msg="🕯️ The Gazelier! Walk with the dark!" class="quick-chat-btn py-1.5 px-2 rounded-lg bg-purple-950/80 hover:bg-purple-900 border border-purple-500/50 text-[11px] font-bold text-purple-100">🕯️ Gazelier!</button>
                         <button data-msg="🏃 Follow me!" class="quick-chat-btn py-1.5 px-2 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/50 text-[11px] font-bold text-emerald-100">🏃 Follow!</button>
                     </div>
                     <div class="flex gap-2">
@@ -286,7 +283,7 @@
         <button type="button" id="old-menu-account" class="title-account">Login / Sign Up</button>
         <div class="title-desk">
             <h1>Unknown<br>Halls</h1>
-            <p class="title-line">Two hundred doors, no two rooms alike, and you are not the only guest.</p>
+            <p class="title-line">One night, one hundred doors, and you are not the only guest.</p>
             <button id="btn-start-game" class="title-plate"><span>Enter the hotel</span></button>
             <button type="button" class="title-again" id="btn-new-run" hidden>New run</button>
             <p id="game-start-status" role="status" aria-live="polite" hidden></p>
@@ -298,7 +295,7 @@
                 <button type="button" class="title-key only-alone" id="old-menu-register">Guest register</button><!-- in the copy without a server; otherwise it lies in Account -->
                 <button type="button" class="title-key" id="old-menu-options">Game Options</button>
             </nav>
-            <p class="title-foot">W A S D to walk, mouse to look, Shift to run, C to crouch, E to use, F for your light, T to chat, G for gestures<br>UNKNOWN HALLS · UPDATE 1.1.9.5</p>
+            <p class="title-foot">W A S D to walk, mouse to look, Shift to run, C to crouch, E to use, F for your light, T to chat, G for gestures<br>UNKNOWN HALLS · UPDATE 1.2.0.0</p>
         </div>
     </div>
 
@@ -374,13 +371,13 @@
     <div id="death-modal" class="hidden" data-outcome="died" role="dialog" aria-labelledby="death-header">
         <section class="run-end">
             <p class="run-end-house">Unknown Halls guest register</p>
-            <h2 id="death-header">You died</h2>
+            <h2 id="death-header">Room not vacated</h2>
             <div id="death-cause"></div>
-            <img id="death-portrait" alt="" hidden><div id="guiding-light-tip"></div>
+            <img id="death-portrait" alt="" hidden><div id="end-advice"></div>
             <div class="run-end-stamp" id="run-end-stamp">Never left</div>
             <div class="run-end-actions">
-                <button id="btn-revive" type="button">Revive here (free)</button>
-                <button id="btn-restart" type="button">Back to Reception</button>
+                <button id="btn-revive" type="button">Light the Night Lamp</button>
+                <button id="btn-restart" type="button">Another night</button>
                 <button id="btn-end-down" type="button" hidden>Down to the Cellars</button>
                 <button id="btn-death-shop" type="button">Shop</button>
                 <button id="btn-end-rules" type="button">Difficulty</button>
@@ -404,7 +401,7 @@
                 </ol>
                 <div class="font-bold text-emerald-300 uppercase tracking-wider text-xs">2. How to Play Co-Op Multiplayer</div>
                 <p class="bg-black/50 p-3.5 rounded-xl border border-emerald-900/50">
-                    Click <strong>👥 Co-Op</strong>, enter your name, and select <strong>Host Room</strong> to get a 4-letter Room Code. Friends can open the same game link, enter your code, and select <strong>Join Elevator</strong>.
+                    Click <strong>👥 Co-Op</strong>, enter your name, and select <strong>Host Room</strong> to get a 4-letter Room Code. Friends can open the same game link, enter your code, and select <strong>Come in</strong>.
                 </p>
             </div>
             <div id="export-status-modal" class="text-xs font-semibold text-emerald-300 mt-3 min-h-[18px]"></div>

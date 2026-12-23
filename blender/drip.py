@@ -9,8 +9,7 @@ An original character of this hotel. Its origin is on the ceiling: it is modelle
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from clatter import *
-from clatter import Set, reaches, weight, store
+from truck_tools import *
 
 NAME = 'drip'
 FOLDS = 7

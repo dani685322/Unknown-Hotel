@@ -1,10 +1,11 @@
-"""Door 135, the mine railway under the hotel: Seek's second chase, a switchback drift past a station that never opened. Run with
+"""Door 135, the railway under the hotel: the second long chase, a switchback drift past a station that never opened. Run with
 
     blender --background --factory-startup --threads 4 --python blender/railway_room.py
 
-Built on two older files. seek_hall.py gives the way of working: a middle line (s = metres along it, u = metres to its right),
-walls that follow it, obstacles that leave one gap, the route, and all the checks; its line is replaced by ours in `relay`.
-mine_kit.py gives the rock (`crag`), timber, lamps and mushrooms. Our own pieces are modelled in GAME axes like the mine kit.
+Built on two other files. rail_hall_tools.py gives the way of working: a middle line (s = metres along it, u = metres to its
+right), places on the walls that follow it, and all the checks; `relay` draws our line and hands it over. mine_kit.py gives
+the rock (`crag`), timber, lamps and mushrooms. Our own pieces are modelled in GAME axes like the mine kit.
+PLAN_ONLY=1 stops after the checks of the plan, QUICK=1 leaves those out, ROCK=some.blend keeps the slow rock for the next run.
 """
 import os
 import sys
@@ -12,10 +13,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import json
 import library as lib
-import seek_hall as sk
+import rail_hall_tools as rh
 import mine_kit as mine
 from mine_kit import *
-from seek_hall import spot, frame, half, middle, outer, on_wall, bay, must
+from rail_hall_tools import spot, frame, half, middle, outer, on_wall, bay, must
 
 L = 64.0
 lib.W, lib.L, lib.H, lib.STEP = 26.0, L, 5.6, .2  # the kits set other sizes when they are imported
@@ -24,12 +25,9 @@ DEEP, INK, STEELBLUE = rgb('#3a4a61'), rgb('#182130'), rgb('#5b7088')
 LIVERY = rgb('#1f4a3e')
 
 
-# ---------------------------------------------------------------- our own middle line, handed to seek_hall
-HOTEL = sk.TOTAL  # the length the chase was tuned for
-
-
+# ---------------------------------------------------------------- our own middle line, handed to rail_hall_tools
 def relay(reach):
-    R, first, last = sk.BEND, 9.6, 13.35
+    R, first, last = rh.BEND, 9.6, 13.35
     way = lambda a: Vector((math.sin(a), math.cos(a)))
     def corners(steep):
         a = [math.radians(v) for v in (0, -55, steep, -steep, 55, 0)]; at = Vector((0, first)); out = [Vector((0, 0)), at.copy()]
@@ -42,23 +40,22 @@ def relay(reach):
         m = (lo + hi) / 2
         if corners(m)[-1].y > L - last: lo = m
         else: hi = m
-    sk.CORNERS = corners(lo) + [Vector((0, L))]; sk.LEGS = ['start', 'leg1', 'platform', 'carriage', 'leg4', 'last']
-    sk.PARTS, sk.TOTAL = sk.line(); sk.SPAN = {q[1]: (q[2], q[3]) for q in sk.PARTS}; sk.BAYS = []
-    for kind, name, a, b, *_, turn_ in sk.PARTS:
+    rh.CORNERS = corners(lo) + [Vector((0, L))]; rh.LEGS = ['start', 'leg1', 'platform', 'carriage', 'leg4', 'last']
+    rh.PARTS, rh.TOTAL = rh.line(); rh.SPAN = {q[1]: (q[2], q[3]) for q in rh.PARTS}; rh.BAYS = []
+    for kind, name, a, b, *_, turn_ in rh.PARTS:
         n = max(2, round(abs(math.degrees(turn_)) / 25)) if kind == 'bend' else max(1, round((b - a) / 3.1))
-        sk.BAYS += [{'s0': a + (b - a) * k / n, 's1': a + (b - a) * (k + 1) / n, 'part': name, 'k': k, 'n': n, 'turn': turn_} for k in range(n)]
-    sk.STATIONS = [b['s0'] for b in sk.BAYS] + [sk.TOTAL]; sk.SUBS = sorted(set(sk.STATIONS + [(b['s0'] + b['s1']) / 2 for b in sk.BAYS]))
-    S, D, N, Wd = sk.SPAN, sk.DOORS, sk.NARROW, sk.WIDE; a, b = S['platform']; q = S['last']
-    sk._h = [(0, D), (3.4, D), (S['start'][1], N), (a, N), (a + 3, Wd), (b - 3, Wd), (b, N), (q[0], N), (q[0] + 3, D), (sk.TOTAL, D)]
+        rh.BAYS += [{'s0': a + (b - a) * k / n, 's1': a + (b - a) * (k + 1) / n, 'part': name, 'k': k, 'n': n, 'turn': turn_} for k in range(n)]
+    rh.STATIONS = [b['s0'] for b in rh.BAYS] + [rh.TOTAL]; rh.SUBS = sorted(set(rh.STATIONS + [(b['s0'] + b['s1']) / 2 for b in rh.BAYS]))
+    S, D, N, Wd = rh.SPAN, rh.DOORS, rh.NARROW, rh.WIDE; a, b = S['platform']; q = S['last']
+    rh._h = [(0, D), (3.4, D), (S['start'][1], N), (a, N), (a + 3, Wd), (b - 3, Wd), (b, N), (q[0], N), (q[0] + 3, D), (rh.TOTAL, D)]
 
 
 _lo, _hi = 7.0, 10.0
-for _ in range(24):  # as far out to the sides as it takes to be as long as the hotel's hall
+for _ in range(24):  # as far out to the sides as it takes to be as long as the chase was tuned for
     relay((_lo + _hi) / 2)
-    if sk.TOTAL < HOTEL + 1.5: _lo = (_lo + _hi) / 2
+    if rh.TOTAL < rh.RUN + 1.5: _lo = (_lo + _hi) / 2
     else: _hi = (_lo + _hi) / 2
-TOTAL, SPAN, BAYS, STATIONS, SUBS = sk.TOTAL, sk.SPAN, sk.BAYS, sk.STATIONS, sk.SUBS
-BLUE = sk.BLUE
+TOTAL, SPAN, BAYS, STATIONS, SUBS = rh.TOTAL, rh.SPAN, rh.BAYS, rh.STATIONS, rh.SUBS
 
 
 def flat(q, y): return (q.x, y, -q.y)  # plan to game axes
@@ -109,7 +106,7 @@ class Rock(Mine):
 
 
 # ---------------------------------------------------------------- the three long pieces
-def lit(tone, q, n=None): return np.clip(tone * (1 + 1.25 * sk.pool(q, n)), 0, 1)
+def lit(tone, q, n=None): return np.clip(tone * (1 + 1.25 * rh.pool(q, n)), 0, 1)
 
 
 def almond(r, n=6): return [(-r * math.cos(k / n * PI), r * .52 * math.sin(k / n * PI) ** .85) for k in range(n)] + [(r * math.cos(k / n * PI), -r * .42 * math.sin(k / n * PI) ** .85) for k in range(n)]
@@ -229,7 +226,7 @@ def railway_ground(way_u, holes):
 
 # ---------------------------------------------------------------- the ends
 def endwall():
-    p = Mine('endwall', 140, True); w = sk.DOORS + .02
+    p = Mine('endwall', 140, True); w = rh.DOORS + .02
     for s in (-1, 1):
         a, b = sorted((s * 1.62, s * w)); crag(p, a, b, 0, 4.2, 6, lambda x, y: (.06, .118), lambda x, y: night(x, y, 1.0 + s), 14, 1.3, .01, .3, ridge=0)
         a, b = sorted((s * 1.2, s * 2.67)); quad(p, a, b, 0, 5.5, .055, OLD * .3); a, b = sorted((s * 1.2, s * 1.64)); quad(p, a, b, 0, 3.5, .10, OLD * .5)
@@ -276,7 +273,7 @@ def prop():
 
 
 def cap(name, wide):
-    """The beam of a frame; the lamps Seek tears down hang from these."""
+    """The beam of a frame, with a hook in its middle."""
     p = Mine(name, 151, True); y = 5.12
     log(p, (-wide, y + .02, 0), (0, y - .02, 0), .150, blend(OLD, TIMBER, .3) * .80, 7, 3, .158, caps='', wob=.10); log(p, (0, y - .02, 0), (wide, y + .01, 0), .158, blend(OLD, TIMBER, .2) * .80, 7, 3, .148, caps='', wob=.10)
     for x, w, h, turn in ((-1.7, .5, .26, 4), (-.35, .42, .22, -5), (1.15, .55, .27, 3)):
@@ -394,7 +391,7 @@ def bed_heap():
         for k in range(3): p.sweep(rect(.72, .22, 0, -.26 + .26 * k), [(0, .30), (-.004, .33 + .20 * (k == 1), 1.3), (-.03, .335 + .20 * (k == 1), 1.5)], WOOD * 1.6, cap=1.1); p.stud(0, -.26 + .26 * k, .335 + .20 * (k == 1), .03, GOLD * 1.2, 1)
     for loc, turn in (((-.20, 1.36, -.24), (156, 20, 14)), ((.90, .86, .22), (96, 34, 20))):  # chairs
         q = lib.chair(); m = Matrix.Rotation(-PI / 2, 4, 'X')
-        with p.moved(loc, turn): sk.graft(p, q, m)
+        with p.moved(loc, turn): rh.graft(p, q, m)
         bpy.data.objects.remove(q)
     p.mats = ['walnut'] * len(p.mats)
     for x, z, a in ((-1.10, .48, .11), (1.14, .50, .10), (.30, .56, .09), (-.6, -.5, .16)): stone(p, (x, a * .5, z), (a, a * .8, a * .8), night(x, 1, 2) * 1.3, 7)
@@ -523,25 +520,8 @@ def platform():
     return p.done(.30, .30, dirt=.4)
 
 
-# ---------------------------------------------------------------- what looks back
-def eyes(name, seed, spots, runs):
-    """Eyes that have opened in the rock, black running out from under them."""
-    p = Mine(name, seed); p.at = Matrix(); r = random.Random(seed)  # seek_hall's eyes are made in Blender axes
-    for x, z, q, lid, tilt in spots:
-        p.mat = 'ooze'; n = 9; ring = [(x + q * (1.5 + .5 * r.random()) * math.cos(a), -.13, z + q * (1.3 + .5 * r.random()) * math.sin(a)) for a in (k / n * math.tau for k in range(n))]
-        a, m = p.add(ring, [sk.TAR * .8] * n, False), p.add([(x, -.20, z)], [sk.TAR * 2 + rgb('#4a5a86') * .15], False)
-        for k in range(n): p.tie((a + k, a + (k + 1) % n, m))
-        for _ in range(runs if q > .12 else 1):
-            u, long, w = x + r.uniform(-.8, .8) * q, r.uniform(.5, 1.5) * (.5 + 2 * q), r.uniform(.025, .05)
-            p.pipe([(u, -.15, z - q * .6), (u + .02, -.165, z - q - long * .5), (u, -.15, z - q - long * .93), (u, -.15, z - q - long)], lambda t, w=w: w * (1 - .5 * t) * (1.5 if .5 < t < .99 else 1 if t < .9 else .2), sk.TAR * 1.3, 4)
-        sk.eye(p, Vector((x, -.17, z)), Vector((0, -1, .02)), q, 'glow-eye', (r.uniform(-.2, .2), .12), lid, tilt)
-    p.keen = [0] * len(p.points)
-    return p.done(.2, .5, dirt=0)
-
-
 # ---------------------------------------------------------------- the plan
 SIZE = {'cart_over': (1.32, .66, .66), 'timber_fall': (1.32, .66, .66), 'bed_heap': (1.32, .66, .66), 'rubble_fall': (1.32, .66, .66), 'clock_fallen': (1.32, .66, .66)}
-HANDS = [('leg1', 0, -1), ('bend2', 1, -1), ('platform', 0, 1), ('platform', 2, 1), ('bend3', 1, 1), ('carriage', 0, -1), ('bend4', 1, -1), ('bend4', 3, -1), ('leg4', 0, 1), ('last', 0, -1)]
 
 
 def plan():
@@ -551,7 +531,7 @@ def plan():
         x0, x1, d0, d1 = max(-13, x0), min(13, x1), max(0, d0), min(L, d1)
         if x1 - x0 > .004 and d1 - d0 > .004: solid.append({'minX': round(x0, 3), 'maxX': round(x1, 3), 'minZ': round(-d1, 3), 'maxZ': round(-d0, 3)})
 
-    def slab(s0, s1, u0, u1, fine=.34):  # as in seek_hall: a slanted block becomes a row of straight boxes
+    def slab(s0, s1, u0, u1, fine=.34):  # a slanted block becomes a row of straight boxes
         c = [spot(s, u) for s, u in ((s0, u0), (s1, u0), (s1, u1), (s0, u1))]; xs, ds = [q.x for q in c], [q.y for q in c]; before = len(solid); _, t, _r = frame((s0 + s1) / 2)
         if min(abs(t.x), abs(t.y)) < .02: box(min(xs), max(xs), min(ds), max(ds)); return solid[before:]
         across = max(xs) - min(xs) >= max(ds) - min(ds); lo, hi = (min(xs), max(xs)) if across else (min(ds), max(ds)); n = math.ceil((hi - lo) / fine)
@@ -571,9 +551,9 @@ def plan():
     guide = [(b['s0'] + .5 * (b['s1'] - b['s0']), outer(b)) for b in BAYS if b['turn'] and (b['n'] < 4 or b['k'] in (0, 2, 4))] + [(s + .8, -side) for _, s, side, _ in OB]
     guide += [(c0 - 1.6, 1), (c1 + 1.3, -1), (2.6, 1)]
     for s, side in guide:
-        x, d, a = on_wall(s, side); n = Vector((math.sin(math.radians(a)), -math.cos(math.radians(a)), 0)); sk.LAMPS.append(Vector((x, d, 2.7)) + n * .5); put('pit_lamp', x, d, a)
-    for x in (-2.0, 2.0): sk.LAMPS.append(Vector((x * .4, L - .8, 4.9)))
-    m = spot((c0 + c1) / 2); sk.LAMPS.append(Vector((m.x, m.y, 2.9)))
+        x, d, a = on_wall(s, side); n = Vector((math.sin(math.radians(a)), -math.cos(math.radians(a)), 0)); rh.LAMPS.append(Vector((x, d, 2.7)) + n * .5); put('pit_lamp', x, d, a)
+    for x in (-2.0, 2.0): rh.LAMPS.append(Vector((x * .4, L - .8, 4.9)))
+    m = spot((c0 + c1) / 2); rh.LAMPS.append(Vector((m.x, m.y, 2.9)))
 
     for name in ('railway_ground', 'railway_walls', 'railway_roof'): put(name, 0, 0)
     put('endwall', 0, 0, 180); put('endwall', 0, L, 0); put('signal', 0, L, 0)
@@ -593,7 +573,7 @@ def plan():
         hw, front, back = SIZE[name]; h = half(s); u = side * (h - off - hw); q = spot(s, u); put(name, q.x, q.y, face_on(s)); inner = u - side * hw
         boxes = slab(s - front, s + back, *sorted((inner, side * (h + .1)))); blocks.append({'piece': name, 's': s, 's0': s - front, 's1': s + back, 'side': side, 'edge': inner, 'gap': (inner - side * h) / 2, 'boxes': boxes})
     q = spot((c0 + c1) / 2); put('carriage', q.x, q.y, face_on((c0 + c1) / 2)); boxes = []
-    for side in (-1, 1): boxes += slab(c0 - .08, c1 + .08, *sorted((side * CARRIAGE[1], side * (sk.NARROW + .1))), .17)
+    for side in (-1, 1): boxes += slab(c0 - .08, c1 + .08, *sorted((side * CARRIAGE[1], side * (rh.NARROW + .1))), .17)
     blocks.append({'piece': 'carriage', 's': (c0 + c1) / 2, 's0': c0, 's1': c1, 'side': 0, 'edge': CARRIAGE[1], 'gap': 0.0, 'boxes': boxes}); blocks.sort(key=lambda o: o['s'])
     s = a0 + 9.10; x, d, a = on_wall(s, -1); put('platform', x, d, a); slab(s - 2.7, s + 2.7, -half(s) - .1, -half(s) + .80)
     blocks[3]['gap'] = (blocks[3]['edge'] - half(s) + .80) / 2  # midway between the rubble and the edge of the platform
@@ -616,10 +596,8 @@ def plan():
             for y in (0,) if (i + (side > 0)) % 2 else (1.3,): put('crust', *on_wall(b['s0'] + r.uniform(.25, .75) * (b['s1'] - b['s0']), side), y + r.uniform(-.1, .5) * (y > 0))
     for s, u, a in ((6.8, .6, 250), (18.2, .9, 310), (25.4, -1.6, 70), (36.2, -.4, 15), (43.6, -1.6, 260), (64.0, 1.7, 170), (71.0, .5, 80), (83.6, -.6, 200), (3.6, -1.4, 20), (9.4, 1.0, 100), (14.0, -1.2, 60), (21.5, .8, 10), (27.0, -1.4, 200), (33.0, 1.6, 40), (40.0, -.8, 150), (47.0, 1.3, 90), (50.0, -1.3, 0), (61.5, 1.0, 220), (68.0, -1.2, 300), (74.0, .9, 30), (80.0, -1.5, 110), (87.0, 1.5, 250)): q = spot(min(s, TOTAL - 5.5), u); put('debris', q.x, q.y, a)
     for part, i_ in (('leg1', 1), ('platform', 2), ('leg4', 1), ('last', 2)): s = bay(part, i_)['s0']; c, t, rr = frame(s); put('chains', c.x, c.y, face_on(s))
-    for part, f, side in (('bend3', .45, 1), ('carriage', .20, -1), ('bend4', .29, -1), ('leg4', .38, 1), ('last', .20, -1), ('last', .70, 1)): hang('eyes_few', part, f, side)
-    for part, f, side in (('bend4', .74, -1), ('leg4', .60, 1), ('bend5', .5, 1), ('last', .46, -1), ('last', .87, -1)): hang('eyes_many', part, f, side)
 
-    # walls, as in seek_hall: straight ones as one box, slanted ones as a fine staircase behind the wall line
+    # walls: straight ones as one box, slanted ones as a fine staircase behind the wall line
     for side in (-1, 1):
         pts = [spot(s, side * half(s)) for s in SUBS]
         for a, v, b in zip(pts, pts[1:], pts[2:]):
@@ -641,7 +619,7 @@ def plan():
                     else: base = max(p0.x, p1.x) if n.x > 0 else min(p0.x, p1.x); box(base if n.x > 0 else base - .5, base + .5 if n.x > 0 else base, min(p0.y, p1.y), max(p0.y, p1.y))
             i = j
     for s in (-1, 1):
-        for d0, d1 in ((0, .12), (L - .12, L)): box(*sorted((s * 1.82, s * (sk.DOORS + .3))), d0, d1)
+        for d0, d1 in ((0, .12), (L - .12, L)): box(*sorted((s * 1.82, s * (rh.DOORS + .3))), d0, d1)
 
     # the way through, drawn toward each gap
     marks = [(0, 0)]
@@ -654,19 +632,13 @@ def plan():
     stops = [1.5]
     while stops[-1] < TOTAL - 1.5 - 1.9: stops.append(stops[-1] + 1.3)
     stops.append(TOTAL - 1.5); route = [spot(s, way_u(s)) for s in stops]
-    hands = []
-    for part, k, side in HANDS:
-        b = bay(part, k); s = middle(b) - .01 if not b['turn'] else b['s0'] + .3 * (b['s1'] - b['s0']); x, d, a = on_wall(s, side); hands.append({'x': round(x, 3), 'z': round(-d, 3), 'rotY': round(math.radians(a), 5), 's': s, 'side': side})
-    hooks = []
-    for part, k in (('bend1', 1), ('bend2', 2), ('platform', 3), ('bend4', 2), ('last', 1)):  # under the beam of a frame
-        s = bay(part, k)['s0']; q = spot(s, way_u(s)); hooks.append({'x': round(q.x, 3), 'y': 4.96, 'z': round(-q.y, 3)})
     def lamp_at(s, u, y, intensity, distance): q = spot(s, u); return {'x': round(q.x, 3), 'y': y, 'z': round(-q.y, 3), 'color': '#8fd4ff', 'intensity': intensity, 'distance': distance}
     mid = lambda part: sum(SPAN[part]) / 2
     lights = [lamp_at(5.0, .8, 3.2, 1.3, 14), lamp_at(mid('leg1') + .8, -1.0, 3.1, 1.4, 14), lamp_at(mid('bend2') + .6, -1.2, 3.1, 1.6, 15), lamp_at(a0 + 9.0, .4, 3.6, 1.6, 16), lamp_at(mid('bend3'), 1.2, 3.1, 1.6, 15),
               lamp_at((c0 + c1) / 2, 0, 2.7, 1.15, 12), lamp_at(mid('bend4') + .4, -1.2, 3.1, 1.7, 16), lamp_at(TOTAL - 5.2, 0, 3.5, 2.5, 20)]
     layout = {'size': {'width': 26, 'length': 64, 'height': 5.6}, 'placements': placed, 'colliders': solid, 'route': [{'x': round(q.x, 3), 'z': round(-q.y, 3)} for q in route],
-              'hands': [{k: h[k] for k in ('x', 'z', 'rotY')} for h in hands], 'chandeliers': hooks, 'wardrobes': [], 'dressers': [], 'lights': lights}
-    return layout, blocks, hands, way_u, [(c0 - .5, c1 + .5)]
+              'hands': [], 'chandeliers': [], 'wardrobes': [], 'dressers': [], 'lights': lights}  # nothing reaches out here and nothing falls
+    return layout, blocks, way_u, [(c0 - .5, c1 + .5)]
 
 
 def game_rules(layout):
@@ -684,28 +656,21 @@ def game_rules(layout):
             else: return False
         return True
     tight = [(k, next((m for m in (.75, .7, .65, .6) if clear(a, b, m)), 0)) for k, (a, b) in enumerate(zip(way, way[1:]))]; low = min(m for _, m in tight); print('CHECK game: free beside the route at least', low, 'm (0.6 needed), tightest after points', [k for k, m in tight if m == low]); must(low >= .6, f'route blocked after {[k for k, m in tight if m < .6]}')
-    for i, h in enumerate(layout['hands']):
-        dx, dz = math.sin(h['rotY']), math.cos(h['rotY']); near = min(way, key=lambda q: math.dist(q, (h['x'], h['z']))); ok = False
-        for more in (0, .6, 1.2, 1.8, 2.4):
-            q = (near[0] + dx * more, near[1] + dz * more); share = max(0, min(2.25, (q[0] - h['x']) * dx + (q[1] - h['z']) * dz)); ok |= math.dist(q, (h['x'] + dx * share, h['z'] + dz * share)) >= .5 and clear(near, q, .4)
-        must(ok, f'arm {i} cannot be passed')
-    must(all(min(math.dist(q, (c['x'], c['z'])) for q in way) < 4 for c in layout['chandeliers']), 'a lamp hangs away from the route'); must(math.dist(way[0], (0, -1.5)) < 1 and math.dist(way[-1], (0, -62.5)) < 1, 'ends of the route')
+    must(math.dist(way[0], (0, -1.5)) < 1 and math.dist(way[-1], (0, -62.5)) < 1, 'ends of the route')
 
 
 def main():
     start(35)
-    layout, blocks, hands, way_u, holes = plan()
-    print('LINE', HOTEL, TOTAL, _lo, {k: [round(v, 2) for v in q] for k, q in SPAN.items()}, 'corners', [tuple(round(v, 2) for v in c) for c in sk.CORNERS])
-    game_rules(layout); print('RESULT of the game rules', sk.BAD or 'passed')
+    layout, blocks, way_u, holes = plan()
+    print('LINE', rh.RUN, TOTAL, _lo, {k: [round(v, 2) for v in q] for k, q in SPAN.items()}, 'corners', [tuple(round(v, 2) for v in c) for c in rh.CORNERS])
+    game_rules(layout); print('RESULT of the game rules', rh.BAD or 'passed')
     if os.environ.get('PLAN_ONLY') == 'game': return
-    if not os.environ.get('QUICK'): sk.check_plan(layout, blocks, hands, way_u)
-    if os.environ.get('PLAN_ONLY'): print('RESULT', sk.BAD or 'plan passed'); return
+    if not os.environ.get('QUICK'): rh.check_plan(layout, blocks, way_u)
+    if os.environ.get('PLAN_ONLY'): print('RESULT', rh.BAD or 'plan passed'); return
     white = '#ffffff'; rough = material('walnut', white, .82)
-    lib.MATS = {'walnut': rough, 'wood': rough, 'brass': rough, 'ooze': material('ooze', white, .10, .25), 'glow-guide': material('glow-guide', '#8fd4ff', .3, emit='#8fd4ff'), 'glow-mushroom': material('glow-mushroom', '#6fc8ff', .5, emit='#6fc8ff'), 'glow-eye': material('glow-eye', '#f2f4ee', .3, emit='#eef2ff')}
-    clock = sk.weld(sk.clock_fallen(), 1.0, floor=True); debris_ = debris()
-    pieces = [railway_ground(way_u, holes), *rock(), endwall(), signal(), prop(), cap('cap', 2.5), cap('cap_wide', 3.05), lagging(), roots(), chains(), pit_lamp(), scree(), crust(), glimmer(), rail_twist(), cart_over(), timber_fall(), bed_heap(), rubble_fall(), clock, carriage(), platform(), debris_,
-              eyes('eyes_few', 5, [(-.30, 2.55, .17, .3, 8), (.32, 2.05, .11, .3, -12), (.12, 3.0, .08, 0, 0)], 2),
-              eyes('eyes_many', 9, [(-.42, 3.05, .26, .32, 8), (.42, 2.60, .19, .3, -10), (-.20, 2.20, .13, .3, 6), (.70, 3.30, .11, 0, 0), (.10, 3.55, .09, .3, 0), (-.80, 2.45, .10, 0, 0), (.36, 1.75, .11, .3, -14), (-.62, 1.60, .07, 0, 0)], 2)]
+    lib.MATS = {'walnut': rough, 'wood': rough, 'brass': rough, 'glow-guide': material('glow-guide', '#8fd4ff', .3, emit='#8fd4ff'), 'glow-mushroom': material('glow-mushroom', '#6fc8ff', .5, emit='#6fc8ff')}
+    clock = rh.weld(rh.clock_fallen(), 1.0, floor=True); debris_ = debris()
+    pieces = [railway_ground(way_u, holes), *rock(), endwall(), signal(), prop(), cap('cap', 2.5), cap('cap_wide', 3.05), lagging(), roots(), chains(), pit_lamp(), scree(), crust(), glimmer(), rail_twist(), cart_over(), timber_fall(), bed_heap(), rubble_fall(), clock, carriage(), platform(), debris_]
     keep = {o.name for o in pieces}
     for obj in list(bpy.data.objects):
         if obj.name not in keep: bpy.data.objects.remove(obj)
@@ -724,9 +689,9 @@ def ship(layout, pieces):
         t, n, mats = sum(len(f.vertices) - 2 for f in o.data.polygons), used.count(o.name), [m.name for m in o.data.materials]; total += t * n; calls += len(mats); print(f'PIECE {o.name}: {t} triangles x {n} = {t * n}, {len(o.data.vertices)} corners, {"+".join(mats)}')
     mb = os.path.getsize(out) / 1e6; print(f'TOTAL {total} triangles, {calls} draw calls, {mb:.3f} MB, {len(pieces)} pieces, {len(used)} placements')
     must(total <= 110000, f'{total} triangles'); must(calls <= 40, f'{calls} draw calls'); must(mb < 1.2, f'{mb:.2f} MB')
-    by_name = {o.name: o for o in pieces}; sk.check_file(out, layout); sk.check_world(layout, by_name)
-    print('RESULT', 'PROBLEMS: ' + '; '.join(sk.BAD) if sk.BAD else 'all checks passed')
-    for i, s in enumerate(layout['placements']): obj = bpy.data.objects.new(f"{s['piece']}.{i:03d}", by_name[s['piece']].data); obj.matrix_world = sk.spin(s); bpy.context.scene.collection.objects.link(obj)
+    by_name = {o.name: o for o in pieces}; rh.check_file(out, layout); rh.check_world(layout, by_name)
+    print('RESULT', 'PROBLEMS: ' + '; '.join(rh.BAD) if rh.BAD else 'all checks passed')
+    for i, s in enumerate(layout['placements']): obj = bpy.data.objects.new(f"{s['piece']}.{i:03d}", by_name[s['piece']].data); obj.matrix_world = rh.spin(s); bpy.context.scene.collection.objects.link(obj)
     for o in pieces: bpy.data.objects.remove(o)
     bpy.context.preferences.filepaths.save_version = 0; bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'scenes', 'railway.blend'), compress=True)
 

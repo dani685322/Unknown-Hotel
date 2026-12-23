@@ -1,4 +1,4 @@
-// How Seek hunts along a winding hall. Pure geometry and numbers, so that the chase can be checked without playing it.
+// Measuring the way through a winding hall. Pure geometry, so that whatever rolls or runs along it can be checked without playing it.
 // A route is a list of { x, z } points from the entrance to the exit; `along` is a distance in metres on it.
 
 /** Adds up the distances, once per chase. */
@@ -39,18 +39,5 @@ export function distanceAlong({ marks }, point, last = null, reach = 12) {
   return best;
 }
 
-/**
- * Metres per second for a gap in metres. Far behind it is faster than any sprint, so you never lose it;
- * right behind you it is a little slower than a sprint, so whoever keeps running and dodging gets away.
- * Walking (6.25) or stopping is never fast enough.
- */
-export const chaseSpeed = (gap) => Math.max(7.2, Math.min(10.5, 7.2 + (gap - 5) * 0.3));
-
-/** Fear lends you wings: sprinting costs less than half as much stamina while Seek is after you. */
+/** Fear lends you wings: sprinting costs less than half as much stamina while the Latchkey is awake. */
 export const CHASE_STAMINA = 0.42;
-
-/** Whether a point is within `width` metres of an arm that reaches from the wall in a direction. */
-export function touchesArm(point, { x, z, dx, dz }, reach, width) {
-  const share = Math.max(0, Math.min(reach, (point.x - x) * dx + (point.z - z) * dz));
-  return Math.hypot(point.x - x - dx * share, point.z - z - dz * share) < width;
-}

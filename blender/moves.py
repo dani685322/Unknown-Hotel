@@ -322,71 +322,9 @@ def eyes(s):
 
 # ---------------------------------------------------------------- the other players
 def explorer(s):
-    def lamp(arm, sway=0.0):
-        """The lantern arm, with the lantern hanging straight down whatever the arm and back do."""
-        return lambda lean: {'rightArm': {'r': (arm, -5, 0)}, 'lantern': {'r': (-arm - lean + sway, 5, 0)}}
-    s.loop('idle', 3.2, lambda a: {
-        'spine': {'r': (1.2 * sin(a), 0, 2 * sin(a))}, 'head': {'r': (1.5 * sin(a + 1), 2.5 * sin(a), 7 * sin(a + 0.4))},
-        'leftArm': {'r': (3 * sin(a), 5, 0)}, **lamp(-22 + 1.5 * sin(a), 3 * sin(a + 1))(0), 'pelvis': {'l': (0, 0, -0.008 * (1 + sin(2 * a)))},
-    })
-
-    def go(swing, lean, bob, arm):
-        def pose(a):
-            w = sin(a)
-            return {
-                'leftLeg': {'r': (-swing * w, 0, 0)}, 'rightLeg': {'r': (swing * w, 0, 0)},
-                'pelvis': {'l': (0, 0, -bob * cos(2 * a)), 'r': (0, 3 * w, 6 * w)}, 'spine': {'r': (lean, -4 * w, -10 * w)},
-                'head': {'r': (-lean * 0.8 + 2 * cos(2 * a), 3 * w, 6 * w)}, 'leftArm': {'r': (arm * w - lean, 9, 0)},
-                **lamp(-34 - 9 * w, 9 * sin(a + 0.8))(lean),
-            }
-        return pose
-    s.loop('walk', 0.62, go(30, 5, 0.022, 30))
-    s.loop('run', 0.46, go(46, 13, 0.045, 52))
-    s.loop('sneak', 0.9, lambda a: {
-        **go(24, 30, 0.012, 14)(a), 'pelvis': {'l': (0, 0.05, -0.05), 'r': (0, 5 * sin(a), 5 * sin(a))},
-    })
-
-
-    # Waiting: low and still in the library, or pressed small while something is coming down the hall.
-    s.loop('crouch', 2.6, lambda a: {
-        'pelvis': {'l': (0, 0.05, -0.05 - 0.006 * sin(2 * a))}, 'spine': {'r': (27 + 1.5 * sin(2 * a), 0, 3 * sin(a))}, 'head': {'r': (-23, 3 * sin(a), 20 * sin(a + 0.4))},
-        'leftLeg': {'r': (-12, 0, 0)}, 'rightLeg': {'r': (9, 0, 0)}, 'leftArm': {'r': (-38 + 2 * sin(a), 7, 0)}, **lamp(-44, 3 * sin(a + 1))(27),
-    })
-
-    def fright(a):
-        shiver = 1.3 * sin(9 * a)
-        return {
-            'pelvis': {'l': (0, 0.03, -0.03), 'r': (0, shiver * 0.5, 0)}, 'spine': {'r': (15 + shiver, 0, 13 * sin(a))},
-            'head': {'r': (-6, 0, 34 * max(-0.8, min(0.8, 1.5 * sin(a + 0.4))))}, 'leftLeg': {'r': (-7, 3, 0)}, 'rightLeg': {'r': (6, -3, 0)},
-            'leftArm': {'r': (-98 + shiver, 24, 0)}, **lamp(-74 + 2 * sin(a), 6 * sin(3 * a))(15),
-        }
-    s.loop('scared', 1.9, fright, keys=38)
-
-    # Reaching for a door, a key or a book.
-    s.clip('use', [
-        (0.00, {**lamp(-22)(0)}),
-        (0.16, {'leftArm': {'r': (-92, 6, 0)}, 'spine': {'r': (9, 0, 14)}, 'head': {'r': (4, 0, -10)}, 'leftLeg': {'r': (-14, 0, 0)}, 'rightLeg': {'r': (10, 0, 0)}, **lamp(-18)(9)}),
-        (0.32, {'leftArm': {'r': (-104, 2, 0)}, 'spine': {'r': (15, 0, 20)}, 'head': {'r': (2, 0, -16)}, 'leftLeg': {'r': (-17, 0, 0)}, 'rightLeg': {'r': (12, 0, 0)}, **lamp(-14)(15)}),
-        (0.60, {**lamp(-22)(0)}),
-    ])
-
-    def hello(tip, roll=0.0):
-        return {'leftArm': {'r': (-172, -tip, 0)}, 'spine': {'r': (-3, -4, 5)}, 'head': {'r': (-6, 7 + roll, 0)}, **lamp(-24, roll)(-3)}
-    s.clip('wave', [
-        (0.00, {**lamp(-22)(0)}), (0.22, hello(12)), (0.38, hello(44, 3)), (0.54, hello(10, -2)), (0.70, hello(46, 3)), (0.86, hello(10, -2)), (1.02, hello(42, 2)),
-        (1.35, {**lamp(-22)(0)}),
-    ])
-
-    # Down: knocked back, knees gone, face first onto the carpet. The game keeps the last picture until they get up.
-    s.clip('fall', [
-        (0.00, {**lamp(-22)(0)}),
-        (0.12, {'spine': {'r': (-20, 0, 8)}, 'head': {'r': (-24, 0, 0)}, 'leftArm': {'r': (-70, 46, 0)}, 'rightArm': {'r': (-64, -40, 0)}, 'lantern': {'r': (70, 40, 0)}, 'leftLeg': {'r': (-16, 0, 0)}}),
-        (0.38, {'root': {'r': (14, 0, 0)}, 'pelvis': {'l': (0, 0.06, -0.12)}, 'spine': {'r': (26, 6, 10)}, 'head': {'r': (24, 0, 0)}, 'leftArm': {'r': (-20, 14, 0)}, 'rightArm': {'r': (-30, -20, 0)}, 'lantern': {'r': (-20, 0, 0)}, 'leftLeg': {'r': (22, 0, 0)}, 'rightLeg': {'r': (30, 0, 0)}}),
-        (0.70, {'root': {'r': (80, 0, 6), 'l': (0, 0, 0.17)}, 'spine': {'r': (8, 0, 0)}, 'head': {'r': (-14, 16, 0)}, 'leftArm': {'r': (-128, -18, 0)}, 'rightArm': {'r': (-104, 30, 0)}, 'lantern': {'r': (10, 0, 0)}, 'leftLeg': {'r': (6, 7, 0)}, 'rightLeg': {'r': (-4, -5, 0)}}),
-        (0.80, {'root': {'r': (84, 0, 7), 'l': (0, 0, 0.21)}, 'spine': {'r': (-3, 0, 0)}, 'head': {'r': (-10, 30, 0)}, 'leftArm': {'r': (-138, -24, 0)}, 'rightArm': {'r': (-112, 36, 0)}, 'lantern': {'r': (12, 0, 0)}, 'leftLeg': {'r': (3, 9, 0)}, 'rightLeg': {'r': (-6, -8, 0)}}),
-        (1.00, {'root': {'r': (88, 0, 7), 'l': (0, 0, 0.18)}, 'spine': {'r': (2, 0, 0)}, 'head': {'r': (-4, 44, 0)}, 'leftArm': {'r': (-142, -26, 0)}, 'rightArm': {'r': (-116, 38, 0)}, 'lantern': {'r': (14, 0, 0)}, 'leftLeg': {'r': (0, 9, 0)}, 'rightLeg': {'r': (-2, -8, 0)}}),
-    ])
-
+    """Knees, elbows, a swinging coat and a lantern on a pendulum: all of that lives in explorer_gestures.py."""
+    from explorer_gestures import gestures
+    gestures(s)
 
 CREATURES = {
     'latchkey': (seek, 'biped'), 'figure': (figure, 'biped'), 'explorer': (explorer, 'biped'),

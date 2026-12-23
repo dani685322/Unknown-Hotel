@@ -9,9 +9,9 @@ import { GUESTS, createGuestDoor, guestName, isGuestName } from './guests.js';
 import { createApex } from './apex.js';
 import { normalizeBlueprint } from '../src/core/BlueprintGraph.js';
 import { readRules } from '../src/data/houseRules.js';
-import { readFloor, seedForFloor } from '../src/world/floors.js';
+import { BUILD, isOut, lastRoomOf, readFloor, seedForFloor } from '../src/world/floors.js';
 
-/** A party cannot start two runs within this time: everybody would lose what they packed in the Cloakroom. */
+/** A party cannot start two runs within this time: everybody would lose what they packed in the shop. */
 const START_MS = 2500;
 
 const host = process.env.SERVER_HOST ?? '0.0.0.0';
@@ -205,6 +205,7 @@ if (!owner) {
 database.prepare("UPDATE users SET role = 'owner' WHERE lower(username) = lower(?)").run(ownerUsername);
 
 const now = Date.now();
+const ABOUT = { description: 'One night, one hundred doors, and you are not the only guest.', scene: JSON.stringify({ template: 'unknown-hotel', doors: lastRoomOf(1), multiplayer: true }) };
 database.prepare(`
   INSERT OR IGNORE INTO games
     (slug, title, description, creator_username, status, scene_json, thumbnail, version, visits, created_at, updated_at)
@@ -212,24 +213,27 @@ database.prepare(`
 `).run(
   'unknown-halls',
   'Unknown Halls',
-  'One hundred doors. No two rooms alike. Explore the hotel with friends and keep moving.',
+  ABOUT.description,
   ownerUsername,
-  JSON.stringify({ template: 'unknown-hotel', doors: 100, multiplayer: true }),
+  ABOUT.scene,
   now,
   now,
 );
-database.prepare("UPDATE games SET version = '1.0.2.4', updated_at = ? WHERE slug = 'unknown-halls' AND lower(creator_username) = lower(?)").run(now, ownerUsername);
+database.prepare("UPDATE games SET version = '1.0.2.4', description = ?, scene_json = ?, updated_at = ? WHERE slug = 'unknown-halls' AND lower(creator_username) = lower(?)").run(ABOUT.description, ABOUT.scene, now, ownerUsername); // a database from before the hotel was rebuilt
+database.prepare("UPDATE game_versions SET description = ?, scene_json = ? WHERE version = '1.0.2.4' AND game_id = (SELECT id FROM games WHERE slug = 'unknown-halls')").run(ABOUT.description, ABOUT.scene);
 const seededGame = database.prepare('SELECT id, version, title, description, scene_json FROM games WHERE slug = ?').get('unknown-halls');
 database.prepare('INSERT OR IGNORE INTO game_versions (game_id, version, title, description, scene_json, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
   .run(seededGame.id, seededGame.version, seededGame.title, seededGame.description, seededGame.scene_json, ownerUsername, now);
 const cosmeticSeed = [
   ['brass-lantern', 'Brass Lantern', 'back', 120, 'A warm light for cold corridors.'],
   ['velvet-coat', 'Velvet Coat', 'skin', 240, 'An original hotelier-inspired outfit.'],
-  ['guiding-star', 'Guiding Star', 'badge', 500, 'A small sign that you found your way.'],
+  ['guiding-star', 'Lamplighter', 'badge', 500, 'For whoever keeps a light burning for the others.'],
   ['door-emote', 'Door Knock', 'emote', 80, 'A polite knock before you enter.'],
 ];
 const insertCosmetic = database.prepare('INSERT OR IGNORE INTO cosmetics (slug, name, kind, price, description) VALUES (?, ?, ?, ?, ?)');
 for (const item of cosmeticSeed) insertCosmetic.run(...item);
+const renameCosmetic = database.prepare('UPDATE cosmetics SET name = ?, description = ? WHERE slug = ?'); // some had another name once
+for (const [slug, name, , , description] of cosmeticSeed) renameCosmetic.run(name, description, slug);
 const seededWallet = database.prepare('INSERT OR IGNORE INTO wallets (username, coins, updated_at) VALUES (?, 500, ?)').run(ownerUsername, now);
 if (seededWallet.changes > 0) {
   database.prepare('INSERT INTO coin_ledger (username, amount, source, reference, created_at) VALUES (?, 500, ?, ?, ?)')
@@ -304,6 +308,7 @@ function publicPartyList() {
     leader: party.leader,
     members: partySockets(party.code).length + party.bots.length,
     difficulty: party.difficulty ?? 'Normal',
+    floor: readFloor(party.floor),
   }));
 }
 
@@ -347,7 +352,7 @@ function leavePartyFor(socket) {
 
 // Shared-run messages relayed between party members. The leader's game decides rooms and monsters,
 // so anything that changes the world for everyone is accepted from the leader only.
-const COOP_FROM_ANYONE = new Set(['state', 'doorOpened', 'bookCollected', 'puzzle', 'gesture', 'helpUp', 'chat', 'hello']);
+const COOP_FROM_ANYONE = new Set(['state', 'doorOpened', 'puzzle', 'gesture', 'helpUp', 'chat', 'hello']);
 const COOP_FROM_LEADER = new Set(['spawnEntity', 'welcome', 'warp']);
 // The same messages, accepted from a member whose account role allows the matching Admin command.
 const COOP_FROM_ROLE = { spawnEntity: 'spawn', warp: 'tp' };
@@ -1320,6 +1325,7 @@ websocketServer.on('connection', (socket, request) => {
         return;
       }
       socket.user = session.username;
+      socket.build = Number(message.build) || 0; // an open page may be older than the server
       socket.isGuest = session.role === 'guest';
       const requestedGame = normalizeSlug(message.gameSlug || 'unknown-halls');
       const publishedGame = database.prepare("SELECT slug, scene_json FROM games WHERE slug = ? AND status = 'published'").get(requestedGame);
@@ -1373,6 +1379,10 @@ websocketServer.on('connection', (socket, request) => {
         socket.send(JSON.stringify({ type: 'party_full', message: 'This party is full. Maximum 4 players.' }));
         return;
       }
+      if (socket.build !== BUILD) {
+        socket.send(JSON.stringify({ type: 'error', message: 'The hotel has been rebuilt. Reload the page, then you can join.' }));
+        return;
+      }
       socket.partyCode = code; // first, or a party of one would be dropped with the old connection
       socket.isOut = undefined;
       for (const old of stale) {
@@ -1396,14 +1406,14 @@ websocketServer.on('connection', (socket, request) => {
       if (!party?.started || !data || typeof data !== 'object' || Array.isArray(data)) return;
       if (raw.length > 4096 || !allowCoopMessage(socket)) return;
       if (!mayRelayCoop(party, socket.user, data)) return;
-      if (data.type === 'doorOpened' && !(Number.isInteger(data.newRoomNum) && data.newRoomNum >= 1 && data.newRoomNum <= 101)) return; // a number sent as text would lock the others in
+      if (data.type === 'doorOpened' && !(Number.isInteger(data.newRoomNum) && data.newRoomNum >= 1 && data.newRoomNum <= lastRoomOf(party.runSeed) + 1)) return; // a number sent as text would lock the others in
       if (data.type === 'doorOpened' && !commandsOf(socket.user).has('open')) {
         const door = Number(data.newRoomNum);
         const last = (party.doors ??= new Map()).get(socket.user); // counted for each player: a party can be in two places
         if (last && door !== last.door && Date.now() - last.at < DOOR_MS) return;
         party.doors.set(socket.user, { door, at: Date.now() });
       }
-      if (data.type === 'state') socket.isOut = Number(data.roomNum) > 100;
+      if (data.type === 'state') socket.isOut = isOut(data.roomNum, party.runSeed);
       if (data.type === 'admin' && data.command === 'speed' && message.to === undefined) { // for those who come later
         const value = Number(data.args[0]);
         if (data.args[0] !== undefined && Number.isFinite(value) && value >= 0 && value <= 4) party.speed = value === 1 ? null : { value, from: socket.user };
@@ -1480,6 +1490,12 @@ websocketServer.on('connection', (socket, request) => {
         socket.send(JSON.stringify({ type: 'error', message: 'At least 2 people or bots are required to start.' }));
         return;
       }
+      // A page from before the last update would build another floor from the same seed.
+      const behind = partySockets(party.code).filter((member) => member.build !== BUILD).map((member) => member.user);
+      if (behind.length) {
+        socket.send(JSON.stringify({ type: 'error', message: `${behind.join(', ')} still ${behind.length === 1 ? 'has' : 'have'} an older page open. The hotel has been rebuilt: reload the page, then the night can begin.` }));
+        return;
+      }
       if (Date.now() - (party.startedAt ?? 0) < START_MS) return; // a double click: the first one counts
       party.startedAt = Date.now();
       party.started = true;
@@ -1522,7 +1538,7 @@ websocketServer.on('connection', (socket, request) => {
         socket.send(JSON.stringify({ type: 'error', message: 'Room index must be an integer.' }));
         return;
       }
-      const roomIndex = Math.max(0, Math.min(100, requestedRoom));
+      const roomIndex = Math.max(0, Math.min(lastRoomOf(party.runSeed), requestedRoom));
       party.roomIndex = roomIndex;
       sendParty(party.code, {
         type: 'room_state',
@@ -1585,6 +1601,7 @@ websocketServer.on('connection', (socket, request) => {
       if (!party || party.leader !== socket.user) return;
       party.floor = readFloor(message.floor);
       broadcastParty(party.code);
+      broadcastPublicParties();
       return;
     }
 

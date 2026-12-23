@@ -176,24 +176,32 @@ def occlude(objs, reach, floor, off, power=1.1, rays=18, ground=None):
         paint(obj, shade)
 
 
-def settle(objs, reach=0.35, floor=0.34, off=0.006, dirt=True, hook=None, grain=5.0, tones=(0.82, 1.12), ground=None, crooked=0.0):
+def settle(objs, reach=0.35, floor=0.30, off=0.006, dirt=True, hook=None, grain=5.0, tones=(0.88, 1.10), ground=None, crooked=0.0):
     """Tints, grain, dirt and occlusion; then one mesh with at most three materials."""
     for obj in objs:
         base, _, tint, name = LOOK[obj.data.materials[0].name]
         metal, off_noise = base.name in ('brass', 'gold', 'steel'), Vector((random.random() * 9, random.random() * 9, 0))
         tone, warm = (random.uniform(0.92, 1.04), 1.0) if metal else (random.uniform(*tones), random.uniform(0.96, 1.04) if base.name != 'bone' else random.uniform(0.985, 1.015))
+        if dirt and not obj.get('aged'):   # large pieces: carved wood and handled brass
+            if name == 'brass':
+                brassy(obj)
+            elif name in TIMBER:
+                age(obj, TIMBER[name], obj.get('along', 2))
+        if obj.get('aged'):
+            tint, tone, warm = (1, 1, 1), (tone + 1) / 2, (warm + 1) / 2
+        depth = 0.10 if obj.get('aged') else 0.17
 
         def shade(p, n):
-            v = tone * (1 + 0.17 * noise.noise(Vector((p.x * grain, p.y * grain, p.z * grain * 0.32)) + off_noise))
+            v = tone * (1 + depth * noise.noise(Vector((p.x * grain, p.y * grain, p.z * grain * 0.32)) + off_noise))
             if dirt:
-                v *= (0.62 + 0.38 * min(1, max(0, p.z / 0.45))) * (1.10 if n.z > 0.6 and not metal else 1.0)
+                v *= (0.60 + 0.40 * min(1, max(0, p.z / 0.45))) * (1.10 if n.z > 0.6 and not metal else 1.0)
             c = hook((p.x, p.z, -p.y), n, name) if hook else 1.0
             c = c if isinstance(c, tuple) else (c, c, c)
             return (v * tint[0] * c[0], v * warm * tint[1] * c[1], v * (2 - warm) * tint[2] * c[2])
         paint(obj, shade)
         obj.data.materials.clear()
         obj.data.materials.append(base)
-    occlude(objs, reach, floor, off, ground=ground)
+    occlude(objs, reach, floor, off, power=1.2, ground=ground)
     obj = join(objs, 'part')
     for v in obj.data.vertices:
         if crooked:
@@ -226,15 +234,20 @@ def ease(t):
     return t * t * (3 - 2 * t)
 
 
-def planks(mat, width, y0, y1, count, rows=4):
+def planks(mat, width, y0, y1, count, rows=4, inner=3):
     """Tongue-and-groove boards facing the front, each its own tone. Returns them, to be turned into place."""
-    first, edge = len(parts), -width / 2
-    cuts = [random.uniform(0.85, 1.15) for _ in range(count)]
+    first, edge, kind = len(parts), -width / 2, TIMBER[LOOK[mat.name][3]]
+    cuts = [random.uniform(0.80, 1.20) for _ in range(count)]
     for c in cuts:
-        w, proud = width * c / sum(cuts), random.uniform(0, 0.003)
-        cols = [(edge, -0.007), (edge + 0.007, proud), (edge + w - 0.007, proud), (edge + w, -0.007)]
-        verts = [(u, y0 + (y1 - y0) * r / rows, d) for r in range(rows + 1) for u, d in cols]
-        mesh(verts, [(r * 4 + k, r * 4 + k + 1, r * 4 + k + 5, r * 4 + k + 4) for r in range(rows) for k in range(3)], mat, angle=25)
+        w, proud, tone, seed = width * c / sum(cuts), random.uniform(0, 0.003), random.uniform(-0.40, 0.35), random.random() * 50
+        across = strips_of(inner, edge + 0.007, edge + w - 0.007)
+        lines = lines_of(inner, -0.25)
+        cols = [(edge, -0.007, -1.0)] + [(u, proud, tone + t) for u, t in zip(across, lines)] + [(edge + w, -0.007, -1.0)]
+        n = len(cols)
+        verts = [(u, y0 + (y1 - y0) * r / rows, d) for r in range(rows + 1) for u, d, t in cols]
+        tints = [grainy(kind, t + 0.5 * noise.noise(Vector((k * 3.3 + seed, r * 1.7, seed)))) for r in range(rows + 1) for k, (u, d, t) in enumerate(cols)]
+        colour(mesh(verts, [(r * n + k, r * n + k + 1, r * n + k + n + 1, r * n + k + n) for r in range(rows) for k in range(n - 1)], mat, angle=None), tints)
+        sharpen(parts[-1], 25)
         edge += w
     return parts[first:]
 
@@ -259,7 +272,7 @@ def garment(mat, x, f, profile, seed, sides=16, folds=6, amp=0.016, hem=0.02, sl
         long, r = sleeve
         for s in (-1, 1):
             rod(mat, [(x + f * 0.004, top - 0.075, z0 + s * 0.165), (x + f * 0.006, top - 0.12, z0 + s * 0.225), (x + f * 0.012, top - 0.10 - long * 0.45, z0 + s * 0.258),
-                                    (x + f * 0.020, top - 0.10 - long * 0.75, z0 + s * 0.250), (x + f * 0.026, top - 0.10 - long, z0 + s * 0.238)], lambda t: r * (1.0 - 0.16 * t + 0.07 * math.sin(t * 19)), 6)
+                                    (x + f * 0.020, top - 0.10 - long * 0.75, z0 + s * 0.250), (x + f * 0.026, top - 0.10 - long, z0 + s * 0.238)], lambda t: r * (1.0 - 0.16 * t + 0.07 * math.sin(t * 19)), 5)
     # Hanger: wooden shoulders, wire hook over the rail.
     rod(brass, [(x, top - 0.01, z0), (x, RAIL[0] - 0.045, z0)] + [(x, RAIL[0] + 0.019 * math.sin(a), z0 + 0.019 * math.cos(a)) for a in (math.radians(d) for d in (-40, 50, 115, 180))], 0.0030, 3)
 
@@ -274,7 +287,7 @@ def clothes():
     coat = lambda w, d, long: [(0, 0.055, 0.030), (0.025, 0.10, d * 0.75), (0.07, 0.195, d * 0.95), (0.13, 0.225, d), (0.32, 0.205, d), (0.55, w * 0.86, d * 0.92), (0.80, w * 0.98, d), (long * 0.9, w * 1.08, d * 1.05), (long, w * 1.12, d * 1.05)]
     # Left: a long black-brown overcoat to the front, two old coats behind it.
     x, f = -0.646, 1
-    garment(coat_black, x, f, coat(0.205, 0.050, 1.22), 1.0, 16, 5, 0.020, 0.012, (0.62, 0.043))
+    garment(coat_black, x, f, coat(0.205, 0.050, 1.22), 1.0, 15, 5, 0.020, 0.012, (0.62, 0.043))
     first = len(parts)
     for s in (-1, 1):
         pts = [(s * 0.012, -0.34), (s * 0.105, -0.13), (s * 0.075, -0.105), (s * 0.115, -0.085), (s * 0.045, -0.012), (s * 0.030, -0.03)]
@@ -291,7 +304,7 @@ def clothes():
     # Right: a faded evening dress to the front, then a travelling cape and a plum dress.
     x, f = 0.650, -1
     dress = lambda flare: [(0, 0.10, 0.026), (0.02, 0.135, 0.036), (0.07, 0.165, 0.046), (0.17, 0.158, 0.052), (0.30, 0.125, 0.043), (0.40, 0.108, 0.038), (0.50, 0.145, 0.046), (0.75, flare * 0.85, 0.055), (1.05, flare, 0.058), (1.28, flare * 1.08, 0.062)]
-    garment(rose, x, f, dress(0.225), 0.4, 18, 6, 0.024, 0.010, damp=0.0)
+    garment(rose, x, f, dress(0.225), 0.4, 15, 5, 0.024, 0.010, damp=0.0)
     first = len(parts)
     for k in range(9):   # lace collar and a row of bows down the bodice
         a = math.pi * (1.08 + 0.84 * k / 8)
@@ -308,31 +321,97 @@ def clothes():
     garment(plum, 0.790, f, dress(0.20), 3.0, 8, 4, 0.010, 0.02)
 
 
+def slat(mat, cx, y, z, long=0.585, lean=-36, drop=0.0, tone=0.0):
+    """One louvre board. `drop` turns it about its left end: a snapped one hangs."""
+    b, c, kind, n = 0.040, 0.006, kind_of(mat), 3
+    at = strips_of(n, -long / 2, long / 2, 0.4)
+    tone, seed = tone + random.uniform(-0.35, 0.25), random.random() * 50
+    rub = [random.uniform(0.2, 1.0) for _ in at]
+    verts, tints, faces = [], [], []
+    for p, q, t in ((-1, 1, 0.55), (1, 1, -0.15), (1, -1, -0.2), (-1, -1, -0.6)):   # the lower lip is rubbed, the top lies in the shade of the next one
+        for k, u in enumerate(at):
+            verts.append((u, p * b, q * c))
+            tints.append(grainy(kind, tone + t * (rub[k] if t > 0.5 else 1) + 0.35 * noise.noise(Vector((u * 6, p * 3 + seed, q)))))
+    m = n + 1
+    for r in range(4):   # closed all round: the lower edge looks at whoever stands in front
+        for k in range(n):
+            faces.append((r * m + k, r * m + k + 1, ((r + 1) % 4) * m + k + 1, ((r + 1) % 4) * m + k))
+    if drop:   # the end that came out of its slot shows
+        faces.append((3 * m + n, 2 * m + n, m + n, n))
+    obj = colour(mesh(verts, faces, mat, angle=None), tints)
+    sharpen(obj, 40)
+    middle = B((cx, y, z))
+    turn = Matrix.Rotation(math.radians(lean + random.uniform(-4, 4)), 4, 'X')
+    hang = Matrix.Translation(Vector((-long / 2, 0, 0))) @ Matrix.Rotation(math.radians(drop), 4, 'Y') @ Matrix.Translation(Vector((long / 2, 0, 0)))
+    obj.data.transform(Matrix.Translation(middle) @ hang @ turn)
+    return obj
+
+
+def key(x, y, z, turn, lean, size=0.030):
+    """A bow-tie of new wood let into a crack to hold it shut."""
+    pts = [(-size, -size * 0.55), (0, -size * 0.18), (size, -size * 0.55), (size, size * 0.55), (0, size * 0.18), (-size, size * 0.55)]
+    a = math.radians(lean)
+    pts = [(p * math.cos(a) - q * math.sin(a), p * math.sin(a) + q * math.cos(a), 0) for p, q in pts]
+    colour(mesh(pts, [(0, 1, 4, 5), (1, 2, 3, 4)], wood, (x, y, z), turn, None), [grainy('raw', t) for t in (-0.1, 0.3, 0.1, 0.5, -0.2, 0.2)])
+
+
+def crack(points, z, wide=0.005):
+    """A split that runs with the grain: black, thin at both ends."""
+    verts = []
+    for k, (x, y) in enumerate(points):
+        w = wide * math.sin(math.pi * (k + 0.15) / (len(points) - 0.7)) / 2
+        verts += [(x - w, y, z), (x + w, y, z)]
+    colour(mesh(verts, [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(len(points) - 1)], wood, angle=None), [(0.006, 0.004, 0.003)] * len(verts))
+
+
+def scratches(x, y, z, lean, long, count=4, gap=0.021):
+    """Four lines side by side on the inside of a door."""
+    for k in range(count):
+        d = (k - (count - 1) / 2) * gap
+        sliver(wood, x + d + random.uniform(-0.003, 0.003), y + random.uniform(-0.03, 0.03) - abs(d) * 0.6, z, long * random.uniform(0.70, 1.1), lean + random.uniform(-4, 4), random.uniform(0.0045, 0.0075), 180, random.uniform(0.5, 1.0), 'raw')
+
+
 def door(sx):
     """Closed position, hinge at (sx * PIN). An outside like the still wardrobe, a plainer inside."""
     cx, z = sx * 0.3895, 0.520
     for ex in (-1, 1):
-        block(wood, 0.095, 2.556, 0.050, cx + ex * 0.339, 1.640, z, 0.006)
+        board(wood, 0.095, 2.556, 0.050, cx + ex * 0.339, 1.640, z, 'y', 0, 2, 5, 0.006, both=True, tone=0.05)
     for y, h in ((0.425, 0.126), (1.50, 0.11), (2.32, 0.10), (2.868, 0.10)):
-        block(wood, 0.588, h, 0.044, cx, y, z, 0)
-    block(darkwood, 0.60, 1.0, 0.014, cx, 0.96, z - 0.004, 0)
-    block(darkwood, 0.60, 0.48, 0.014, cx, 2.60, z - 0.004, 0)
-    panel(wood, 0.55, 0.93, cx, 0.966, z + 0.002, 0, 0.13, 1.15)
-    flower(wood, 0.085, cx, 0.98, z + 0.032, 0, 8, 0.026)
+        board(wood, 0.588, h, 0.044, cx, y, z, 'x', 0, 2, 3, 0.004, 'bt', both=True)
+    board(darkwood, 0.60, 1.0, 0.014, cx, 0.96, z - 0.004, 'y', 0, 2, 1, 0, '', both=True, tone=-0.35)
+    board(darkwood, 0.60, 0.48, 0.014, cx, 2.60, z - 0.004, 'y', 0, 5, 3, 0, '', both=True, tone=0.10)
+    panel(wood, 0.55, 0.93, cx, 0.966, z + 0.002, 0, 0.13, 1.15, rows=5)
+    flower(gilt, 0.085, cx, 0.98, z + 0.032, 0, 8, 0.026, 2)
     relief(darkwood, oval(0.29, 0.46, 14), [(0, 0), (0.0, 0.012), (0.014, 0.022), (0.03, 0.008)], cx, 0.98, z + 0.025)
     for k in range(9):
         y = 1.60 + k * 0.083
-        a, b, c = 0.2925, 0.040, 0.006
-        board = mesh([(cx + i * a, y + p * b, z + q * c) for i in (-1, 1) for p, q in ((-1, 1), (1, 1), (1, -1), (-1, -1))], [(n, n + 4, (n + 1) % 4 + 4, (n + 1) % 4) for n in range(4)], wood if k % 3 else darkwood)
-        middle = B((cx, y, z))
-        board.data.transform(Matrix.Translation(middle) @ Matrix.Rotation(math.radians(-36 + random.uniform(-4, 4)), 4, 'X') @ Matrix.Translation(-middle))
-    shell(wood, cx, 2.47, z, 0.24, 7, 0.024)
+        if sx > 0 and k == 5:   # snapped: one end has come out of its slot
+            slat(wood, cx - 0.02, y + 0.010, z - 0.004, 0.50, -30, 5.5, 0.1)
+        elif sx < 0 and k == 2:   # put in new, never stained to match
+            slat(rawwood, cx, y, z)
+        else:
+            slat(wood if k % 3 else darkwood, cx, y, z)
+    shell(gilt, cx, 2.47, z, 0.24, 7, 0.024)
     for f in (-1, 1):
-        scroll(wood, cx + f * 0.20, 2.45, z, 0.055, 0.016, -f, (0.13, 0.02), 1.2, 8)
-    # Inside: a flat panel, a brace, a worn plate with a knob to hold on to.
-    relief(darkwood, outline(0.54, 0.90), [(0, 0), (0.012, 0.010), (0.022, 0.010), (0.040, 0.004)], cx, 0.966, z - 0.011, 180)
-    relief(darkwood, outline(0.54, 0.40), [(0, 0), (0.012, 0.010), (0.022, 0.010), (0.040, 0.004)], cx, 2.595, z - 0.011, 180)
-    hx, back = sx * 0.051, z - 0.025
+        scroll(gilt, cx + f * 0.20, 2.45, z, 0.055, 0.016, -f, (0.13, 0.02), 1.2, 7)
+    # Inside: a flat panel, a worn plate with a knob to hold on to, and what somebody left there.
+    board(darkwood, 0.54, 0.90, 0.012, cx, 0.966, z - 0.013, 'y', 180, 4, 3, 0.010, tone=0.25)
+    board(darkwood, 0.54, 0.40, 0.012, cx, 2.595, z - 0.013, 'y', 180, 3, 2, 0.010, tone=0.15)
+    hx, back, inner = sx * 0.051, z - 0.025, z - 0.0203
+    if sx < 0:
+        scratches(cx + 0.10, 1.22, inner, 9, 0.26)
+        scratches(cx - 0.08, 1.05, inner, -14, 0.30)
+        scratches(cx + 0.02, 1.49, z - 0.0232, 22, 0.085, 4, 0.017)
+        for g in range(4):   # nights counted, low down, where somebody sat
+            for k in range(4 if g < 3 else 2):
+                sliver(wood, cx - 0.15 + g * 0.075 + k * 0.013, 0.72 + random.uniform(-0.004, 0.004), inner, random.uniform(0.048, 0.062), random.uniform(-5, 5), 0.004, 180, 0.8, 'raw')
+            if g < 3:
+                sliver(wood, cx - 0.13 + g * 0.075, 0.72, inner - 0.0006, 0.075, 58, 0.004, 180, 0.9, 'raw')
+    else:
+        scratches(cx - 0.09, 1.16, inner, -20, 0.34)
+        scratches(hx + 0.01, 1.20, z - 0.0262, 4, 0.20, 3, 0.016)
+        scratches(cx + 0.12, 0.86, inner, 12, 0.22)
+        scratches(cx, 2.50, inner, 6, 0.20)
     relief(brass, oval(0.055, 0.17, 10), [(0, 0), (0.005, 0.005), (0.012, 0.007)], hx, 1.40, back, 180)
     keep(lathe('part', brass, [(0.010, 0), (0.009, 0.018), (0.021, 0.027), (0.019, 0.040), (0.0, 0.046)], 8, B((hx, 1.42, back - 0.004)), (-90, 0, 0)))
     # Outside brass: plate, knob, drop ring, hinges with their leaves.
@@ -340,11 +419,35 @@ def door(sx):
     relief(brass, oval(0.075, 0.26, 12), [(0, 0), (0.006, 0.010), (0.016, 0.013)], hx, 1.36, front)
     turned(brass, [(0.012, 0), (0.012, 0.03), (0.026, 0.042), (0.024, 0.06), (0.0, 0.068)], hx, 1.41, front + 0.007, 8, (90, 0, 0))
     keep(torus('part', brass, 0.036, 0.007, B((hx, 1.355, front + 0.035)), (84, 0, 0), 9, 3))
-    for y in (0.62, 1.50, 2.64):
-        rod(brass, [(sx * PIN[0], y + d, PIN[1]) for d in (-0.058, 0.058)], 0.0105, 5)
-        block(brass, 0.036, 0.10, 0.004, sx * 0.752, y, front + 0.001, 0)
+    for k, y in enumerate((0.62, 1.50, 2.64)):
+        metal = iron if sx > 0 and k == 1 else brass   # one hinge was replaced with what was in the drawer
+        rod(metal, [(sx * PIN[0], y + d, PIN[1]) for d in (-0.058, 0.058)], 0.0105, 5)
+        block(metal, 0.036, 0.10 if metal is brass else 0.15, 0.004, sx * 0.752, y, front + 0.001, 0)
     if sx < 0:   # the bead that covers the slit between the doors
-        rod(darkwood, [(-0.015, y, front + 0.001) for y in (0.366, 1.64, 2.914)], 0.013, 6)
+        rod(darkwood, [(-0.015, y, front + 0.001) for y in (0.366, 1.0, 1.64, 2.3, 2.914)], 0.013, 6)
+        # A split in the lower panel, held shut with two keys of new wood.
+        zz = z + 0.002 + 0.026 * 1.15 + 0.0008
+        crack([(cx - 0.176, 0.60), (cx - 0.170, 0.72), (cx - 0.178, 0.86), (cx - 0.171, 1.02), (cx - 0.176, 1.16)], zz)
+        key(cx - 0.173, 0.72, zz + 0.0008, 0, 4)
+        key(cx - 0.175, 1.03, zz + 0.0008, 0, -5)
+
+
+def glove_in(x, y, z, mat):
+    """A pale glove that hangs out of a cuff as if there were a hand in it."""
+    bead(mat, (x, y - 0.030, z), (0.017, 0.045, 0.034), 8, 4)
+    for k, (dz, long) in enumerate(((-0.022, 0.052), (-0.007, 0.066), (0.008, 0.070), (0.022, 0.060))):
+        rod(mat, [(x, y - 0.055, z + dz), (x + 0.007, y - 0.075 - long * 0.5, z + dz * 1.15), (x - 0.004, y - 0.070 - long, z + dz * 1.1)], lambda t: 0.0092 - 0.0028 * t, 4)
+    rod(mat, [(x + 0.010, y - 0.030, z + 0.024), (x + 0.028, y - 0.058, z + 0.034), (x + 0.026, y - 0.088, z + 0.030)], lambda t: 0.0095 - 0.003 * t, 4)
+
+
+def boot(x, z, yaw, lean):
+    """An old lace-up boot standing on the floor of the wardrobe."""
+    first = len(parts)
+    ring = lambda y, w, a, b, sag=0.0: [((w * math.cos(t)) + sag, y, (a + b) / 2 + (b - a) / 2 * math.sin(t)) for t in (math.tau * k / 7 for k in range(7))]
+    loft(boot_black, [ring(0.0, 0.042, -0.055, 0.165), ring(0.020, 0.046, -0.058, 0.172), ring(0.055, 0.044, -0.056, 0.150), ring(0.085, 0.038, -0.052, 0.075), ring(0.13, 0.036, -0.050, 0.040), ring(0.21, 0.043, -0.054, 0.042, lean), ring(0.265, 0.046, -0.056, 0.044, lean * 2.2), ring(0.235, 0.036, -0.046, 0.034, lean * 2)], (False, True), 60)
+    for y in (0.105, 0.135, 0.165, 0.195):
+        rod(shirt, [(-0.018 + lean * y * 3, y, 0.040), (0.0 + lean * y * 3, y + 0.006, 0.046), (0.018 + lean * y * 3, y + 0.012, 0.040)], 0.0025, 3)
+    move(parts[first:], (x, 0.376, z), yaw)
 
 
 def wardrobe_shade(p, n, name):
@@ -357,45 +460,63 @@ def wardrobe_shade(p, n, name):
         if name == 'floorwood':
             v *= 1 + 0.75 * math.exp(-(x / 0.33) ** 2 - ((z - 0.12) / 0.34) ** 2)
         return v * (0.75 if y > 2.6 else 1.0)
-    return (0.62 if y > 2.6 else 0.62 + 0.38 * ease((z + 0.45) / 0.6)) if name not in ('brass',) else 0.8
+    return (0.62 if y > 2.6 else 0.62 + 0.38 * ease((z + 0.45) / 0.6)) if name != 'brass' else 0.8
 
 
 def wardrobe():
+    TIMBER.update(wood='walnut', darkwood='walnut_dark')
     for sx in (-1, 1):
         for sz in (-1, 1):
-            turned(darkwood, [(0.0, 0), (0.055, 0.0), (0.095, 0.05), (0.085, 0.10), (0.05, 0.13), (0.075, 0.16), (0.075, 0.19)], sx * 0.84, 0, sz * 0.48, 8 if sz > 0 else 5)
-        block(wood, 0.054, 2.62, 1.105, sx * 0.873, 1.63, -0.0725, 0)
-        for y, h in ((0.98, 1.05), (2.28, 1.15)):
-            panel(darkwood, 0.86, h, sx * 0.90, y, -0.07, 90 * sx)
+            if sx > 0 and sz > 0:   # this foot was lost: a block of firewood and a slip of card carry the corner
+                board(rawwood, 0.15, 0.165, 0.15, sx * 0.835, 0.098, sz * 0.475, 'x', 9, 2, 2, 0.007, 'lrbt', tone=-0.35)
+                board(rawwood, 0.17, 0.014, 0.17, sx * 0.835, 0.007, sz * 0.475, 'x', -6, 1, 1, 0.003, 'lrbt', tone=0.4)
+                continue
+            turned(darkwood, [(0.0, 0), (0.055, 0.0), (0.095, 0.05), (0.085, 0.10), (0.05, 0.13), (0.075, 0.16), (0.075, 0.19)], sx * 0.84, 0, sz * 0.48, 9 if sz > 0 else 5)
+        block(darkwood, 0.054, 2.62, 1.105, sx * 0.873, 1.63, -0.0725, 0)
+        # The side is a frame of its own round two panels.
+        for zz, w in ((0.395, 0.125), (-0.535, 0.125)):
+            board(wood, w, 2.62, 0.02, sx * 0.900, 1.63, zz, 'y', 90 * sx, 2, 5, 0.004, 'lr')
+        for y, h in ((0.405, 0.125), (1.585, 0.12), (2.888, 0.105)):
+            board(wood, 0.80, h, 0.02, sx * 0.898, y, -0.07, 'x', 90 * sx, 2, 3, 0.004, 'bt')
+        for y, h in ((0.995, 1.05), (2.24, 1.18)):
+            panel(darkwood, 0.80, h, sx * 0.898, y, -0.07, 90 * sx, strips=6, rows=4, knot=(0.08, -0.15) if y < 1 else (-0.12, 0.2), tone=0.15)
         # Fluted corner posts with a carved cap and foot; the doors hang on them.
-        block(wood, 0.13, 2.62, 0.10, sx * 0.845, 1.63, 0.480, 0.010)
+        board(wood, 0.13, 2.62, 0.10, sx * 0.845, 1.63, 0.480, 'y', 0, 1, 5, 0.008, 'lr')
         for k in (-1, 0, 1):
-            rod(darkwood, [(sx * 0.845 + k * 0.033, y, 0.529) for y in (0.62, 2.62)], 0.012, 5)
+            rod(darkwood, [(sx * 0.845 + k * 0.033, y, 0.529) for y in (0.62, 1.6, 2.62)], 0.012, 4)
         block(darkwood, 0.13, 0.20, 0.05, sx * 0.850, 0.44, 0.518, 0.010)
         block(darkwood, 0.13, 0.17, 0.05, sx * 0.850, 2.80, 0.518, 0.010)
-        flower(wood, 0.050, sx * 0.850, 2.80, 0.541, 0, 6, 0.024)
+        flower(gilt, 0.050, sx * 0.850, 2.80, 0.541, 0, 6, 0.024, 2)
     block(darkwood, 1.76, 2.62, 0.02, 0, 1.63, -0.628, 0)
     block(darkwood, 1.74, 0.05, 1.09, 0, 0.345, -0.065, 0)
     block(wood, 1.82, 0.05, 1.16, 0, 2.95, -0.04, 0)
-    mould(wood, [(0.0, 0.17), (0.06, 0.17), (0.07, 0.19), (0.07, 0.27), (0.05, 0.30), (0.02, 0.32), (0.0, 0.345), (-0.06, 0.345)], 1.80, 0.545, -0.62)
-    block(wood, 1.80, 0.17, 1.16, 0, 3.03, -0.04, 0)
+    mould(wood, [(0.0, 0.17), (0.06, 0.17), (0.07, 0.19), (0.07, 0.27), (0.05, 0.30), (0.02, 0.32), (0.0, 0.345), (-0.06, 0.345)], 1.80, 0.545, -0.62, step=0.50)
+    block(wood, 1.80, 0.17, 1.15, 0, 3.03, -0.045, 0)
+    board(wood, 1.80, 0.17, 0.02, 0, 3.03, 0.530, 'x', 0, 2, 5, 0, '')
     for sx in (-1, 1):
-        scroll(darkwood, sx * 0.20, 3.035, 0.545, 0.058, 0.018, sx, (0.42, 0.03), 1.25, 9)
-        scroll(darkwood, sx * 0.74, 3.035, 0.545, 0.050, 0.016, -sx, (0.24, 0.03), 1.25, 9, -1)
-    flower(darkwood, 0.075, 0, 3.035, 0.541, 0, 8)
-    for k in range(17):   # dentils: front, sides and underside
+        scroll(gilt, sx * 0.20, 3.035, 0.545, 0.058, 0.018, sx, (0.42, 0.03), 1.25, 8)
+        scroll(gilt, sx * 0.74, 3.035, 0.545, 0.050, 0.016, -sx, (0.24, 0.03), 1.25, 8, -1)
+    flower(gilt, 0.075, 0, 3.035, 0.541, 0, 8, 0.035, 2)
+    for k in range(17):   # dentils: front, sides and underside; two have fallen off
+        if k in (4, 13):
+            continue
         x, a, b = -0.84 + k * 0.105, 0.025, 0.022
-        mesh([(x + i * a, 3.135 + j * b, z) for z in (0.575, 0.535) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3), (1, 5, 6, 2), (4, 0, 3, 7), (4, 5, 1, 0)], darkwood)
-    mould(wood, [(0.0, 3.11), (0.015, 3.155), (0.05, 3.165), (0.055, 3.185), (0.07, 3.215), (0.105, 3.235), (0.11, 3.27), (0.09, 3.285), (-0.5, 3.29)], 1.78, 0.54, -0.65)
-    shell(wood, 0, 3.275, 0.50, 0.155, 7, 0.021)
+        verts = [(x + i * a, 3.135 + j * b, z) for z in (0.575, 0.535) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        t = random.uniform(-0.2, 0.3)
+        colour(mesh(verts, [(0, 1, 2, 3), (1, 5, 6, 2), (4, 0, 3, 7), (4, 5, 1, 0)], darkwood, angle=None), [grainy('walnut_dark', t + e) for e in (0.5, 0.2, 0.9, 0.7, -0.6, -0.6, -0.6, -0.6)])
+        sharpen(parts[-1], 38)
+    mould(wood, [(0.0, 3.11), (0.015, 3.155), (0.05, 3.165), (0.055, 3.185), (0.07, 3.215), (0.105, 3.235), (0.11, 3.27), (0.09, 3.285), (-0.5, 3.29)], 1.78, 0.54, -0.65, step=0.50)
+    shell(gilt, 0, 3.275, 0.50, 0.155, 7, 0.021)
     for sx in (-1, 1):
         rod(wood, [(sx * (0.86 - 0.70 * t), 3.295 + 0.10 * t * t * (3 - 2 * t), 0.50) for t in (k / 6 for k in range(7))], lambda t: 0.018 + 0.016 * t, 5)
-        scroll(wood, sx * 0.20, 3.37, 0.505, 0.05, 0.016, sx, (0.02, 0.0), 1.2, 10, -1)
+        scroll(wood, sx * 0.20, 3.37, 0.505, 0.05, 0.016, sx, (0.02, 0.0), 1.2, 8, -1)
         turned(darkwood, [(0.035, 0), (0.035, 0.02), (0.015, 0.035), (0.035, 0.07), (0.022, 0.105), (0.0, 0.135)], sx * 0.88, 3.28, 0.50, 8)
-    # Inside: boards, floor, shelf with a hat box and a blanket, rail, clothes.
-    move(planks(oldwood, 1.68, 0.37, 2.925, 8, 3), (0, 0, -0.606))
+    # Inside: boards, floor, shelf with a hat box and a blanket, rail, clothes, a pair of boots.
+    move(planks(oldwood, 1.68, 0.37, 2.925, 8, 3, 2), (0, 0, -0.606))
     for sx in (-1, 1):
-        move(planks(oldwood, 1.04, 0.37, 2.925, 5, 2), (sx * 0.838, 0, -0.085), -90 * sx)
+        move(planks(oldwood, 1.04, 0.37, 2.925, 5, 2, 1), (sx * 0.838, 0, -0.085), -90 * sx)
+    boot(-0.765, 0.13, 3, 0.0)
+    boot(-0.660, 0.19, 12, 0.012)
     move(planks(floorwood, 1.68, -0.485, 0.600, 8, 5), (0, 0.372, 0), 0, 90)
     block(oldwood, 1.676, 0.024, 0.50, 0, 2.745, -0.353, 0)
     for sx in (-1, 1):
@@ -408,6 +529,7 @@ def wardrobe():
     for k, (w, m) in enumerate(((0.44, coat_grey), (0.42, plum), (0.40, shirt))):
         block(m, w, 0.042, 0.30, 0.40 + 0.01 * k, 2.780 + 0.043 * k, -0.33 + 0.01 * k, 0)
     clothes()
+    glove_in(-0.646 + 0.026, RAIL[0] - 0.10 - 0.72, RAIL[1] + 0.238, lace)
     body = settle(take(), hook=wardrobe_shade)
     top = max(v.co.z for v in body.data.vertices)
     for v in body.data.vertices:   # the crest ends at exactly 3.45
@@ -443,8 +565,12 @@ def lining(cx, y, w, z0, z1, strips):
                 mesh([c + Vector(o) for o in ((0, 0, 0.026), (0.013, 0, 0), (0, 0, -0.026), (-0.013, 0, 0))], [(0, 1, 2, 3)], paper_light, angle=None)
 
 
-def drawer(name, cx, w, y, h, pulls, lock, strips, root):
-    drawer_front(w, h, cx, y, 0.415, pulls, lock)
+def drawer(name, cx, w, y, h, pulls, lock, strips, root, broken=None, crooked=0.0):
+    drawer_front(w, h, cx, y, 0.415, pulls, lock, broken)
+    if crooked:   # this one no longer runs true
+        turn = Matrix.Translation(B((cx, y, 0))) @ Matrix.Rotation(math.radians(crooked), 4, 'Y') @ Matrix.Translation(-B((cx, y, 0)))
+        for obj in parts:
+            obj.data.transform(turn)
     low, half, tall = y - h / 2, w / 2 - 0.012, h - 0.075
     for s in (-1, 1):
         block(boxwood, 0.018, tall, 0.785, cx + s * (half - 0.009), low + 0.006 + tall / 2, 0.0, 0.003)
@@ -455,12 +581,15 @@ def drawer(name, cx, w, y, h, pulls, lock, strips, root):
 
     def shade(p, n, look_name):
         if not look_name.startswith('paper'):
+            if look_name in ('wood', 'darkwood') and p[2] > 0.42:   # polished by a hundred years of fingers, dirty right round the plate
+                near = min((((p[0] - cx - q) / 0.17) ** 2 + ((p[1] - y) / 0.10) ** 2 for q in pulls), default=9)
+                return 1 + 0.45 * math.exp(-near)
             return 1.0
         u, v = min(1, (half - 0.02 - abs(p[0] - cx)) / 0.10), min(1, (0.38 - abs(p[2] - 0.01)) / 0.10)
         stain = noise.noise(Vector((p[0] * 4.0, p[2] * 4.0, y * 7))) + 0.5 * noise.noise(Vector((p[0] * 11, p[2] * 11, y * 7)))
         t = (0.66 + 0.34 * ease(max(0, min(u, v)))) * (1.0 + 0.26 * stain)
         return (t, t * (0.97 + 0.05 * stain), t * (0.90 + 0.12 * stain))
-    node = pivot(name, (0, 0, 0), [settle(take(), 0.30, 0.42, hook=shade)], root)
+    node = pivot(name, (0, 0, 0), [settle(take(), 0.30, 0.34, hook=shade)], root)
     pivot(name + '_place', B((cx, floor + 0.0012, 0.0)), None, node)
 
 
@@ -472,31 +601,39 @@ def dresser_shade(p, n, name):
 
 
 def dresser():
+    TIMBER.update(wood='mahogany', darkwood='mahogany_dark')
     for sx in (-1, 1):
-        block(wood, 0.05, 0.98, 0.90, sx * 0.985, 0.68, -0.03, 0)
-        panel(darkwood, 0.72, 0.80, sx * 1.01, 0.68, -0.04, 90 * sx, 0, 0.7)
-        turned(wood, [(0.050, 0.20), (0.062, 0.23), (0.062, 0.28), (0.038, 0.31), (0.052, 0.36), (0.046, 0.52), (0.058, 0.62), (0.036, 0.66), (0.060, 0.70), (0.036, 0.74), (0.050, 0.82), (0.042, 1.00), (0.034, 1.08), (0.060, 1.11), (0.060, 1.16)], sx * 0.985, 0, 0.425, 16)
-        block(wood, 0.052, 0.94, 0.045, sx * 0.943, 0.685, 0.385, 0)   # face frame: the drawers run inside it
+        board(wood, 0.90, 0.98, 0.05, sx * 0.985, 0.68, -0.03, 'y', 90 * sx, 4, 2, 0, 'lr')
+        block(darkwood, 0.012, 0.98, 0.88, sx * 0.962, 0.68, -0.03, 0)
+        panel(darkwood, 0.72, 0.80, sx * 1.01, 0.68, -0.04, 90 * sx, 0, 0.7, strips=5, rows=3, knot=(0.06, 0.05), tone=0.15)
+        turned(wood, [(0.050, 0.20), (0.062, 0.23), (0.062, 0.28), (0.038, 0.31), (0.052, 0.36), (0.046, 0.52), (0.058, 0.62), (0.036, 0.66), (0.060, 0.70), (0.036, 0.74), (0.050, 0.82), (0.042, 1.00), (0.034, 1.08), (0.060, 1.11), (0.060, 1.16), (0.0, 1.162)], sx * 0.985, 0, 0.425, 12)
+        board(wood, 0.052, 0.94, 0.045, sx * 0.943, 0.685, 0.385, 'y', 0, 1, 3, 0, 'lr')   # face frame: the drawers run inside it
         for sz in (-1, 1):
             zf = 0.42 * sz
             rod(darkwood, [(sx * 0.95, 0.24, zf - 0.02 * sz), (sx * 1.0, 0.17, zf + 0.02 * sz), (sx * 0.985, 0.09, zf + 0.01 * sz), (sx * 1.0, 0.035, zf + 0.03 * sz)], lambda t: 0.075 - 0.05 * math.sin(math.pi * min(1, t * 1.15) * 0.62) + 0.022 * t, 8)
             for k in (-1, 0, 1):
                 bead(darkwood, (sx * 1.0 + k * 0.03, 0.027, zf + (0.062 - 0.012 * abs(k)) * sz), (0.021, 0.027, 0.034), 6, 3)
+    # A splint with two screws holds the front left leg, which has been broken once.
+    board(rawwood, 0.034, 0.17, 0.012, -1.0, 0.140, 0.452, 'y', 0, 1, 2, 0.003, 'lrbt', tone=-0.2, tilt=5)
+    for y in (0.095, 0.185):
+        dome(gilt, -1.0 - (y - 0.14) * 0.09, y, 0.458, 0.007, 6, True, 0.5)
     block(darkwood, 1.94, 0.98, 0.03, 0, 0.68, -0.465, 0)
     block(darkwood, 1.94, 0.03, 0.88, 0, 0.21, -0.03, 0)
     for y in (0.515, 0.845):
-        block(wood, 1.92, 0.035, 0.875, 0, y, -0.0125, 0.005)
+        block(darkwood, 1.92, 0.035, 0.830, 0, y, -0.035, 0)
+        board(wood, 1.82, 0.035, 0.045, 0, y, 0.4025, 'x', 0, 1, 5, 0.004, 'bt')
     block(wood, 1.94, 0.03, 0.89, 0, 1.165, -0.02, 0)
-    block(wood, 1.94, 0.045, 0.06, 0, 0.215, 0.40, 0.006)
-    block(wood, 0.050, 0.300, 0.865, 0, 0.68, -0.0135, 0.005)
-    shell(darkwood, 0, 0.115, 0.42, 0.115, 7, 0.018)
+    board(wood, 1.94, 0.045, 0.06, 0, 0.215, 0.40, 'x', 0, 1, 5, 0.006, 'bt')
+    board(wood, 0.050, 0.300, 0.865, 0, 0.68, -0.0135, 'y', 0, 1, 2, 0.005, 'lr')
+    shell(gilt, 0, 0.115, 0.42, 0.115, 7, 0.018)
     for sx in (-1, 1):
         scroll(darkwood, sx * 0.17, 0.165, 0.425, 0.045, 0.015, sx, (0.55, 0.035), 1.3, 12, -1)
         scroll(darkwood, sx * 0.83, 0.17, 0.425, 0.035, 0.012, -sx, (0.20, 0.02), 1.2, 10, -1)
     mould(wood, [(-0.06, 1.155), (0.02, 1.16), (0.03, 1.178), (0.055, 1.185), (0.075, 1.20), (0.075, 1.222), (0.062, 1.235)], 2.05, 0.45, -0.525)
-    nx, nz = 6, 3   # the top in a few boards, so that wear and stains can show
-    verts = [(-1.087 + 2.174 * i / nx, 1.235, 0.512 - 1.037 * j / nz) for j in range(nz + 1) for i in range(nx + 1)]
-    mesh(verts, [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(nz) for i in range(nx)], wood, angle=None)
+    table_top(wood, 2.174, 1.235, 0.512, -0.525, 4, 2, 7)
+    stain(wood, 0.24, 1.2362, 0.20, 0.043)
+    stain(wood, 0.31, 1.2364, 0.25, 0.043, -0.6)
+    stain(wood, -0.30, 1.2362, 0.33, 0.036, 0.9)
     low = min(v.co.z for o in parts for v in o.data.vertices)
     for o in parts:
         for v in o.data.vertices:
@@ -505,8 +642,8 @@ def dresser():
     root = pivot('dresser', (0, 0, 0), [settle(take(), hook=dresser_shade)])
     drawer('drawerTop', 0, 1.82, 1.005, 0.275, (-0.52, 0.52), True, 13, root)
     drawer('drawerLeft', -0.4725, 0.875, 0.680, 0.283, (0.0,), False, 7, root)
-    drawer('drawerRight', 0.4725, 0.875, 0.680, 0.283, (0.0,), False, 7, root)
-    drawer('drawerBottom', 0, 1.82, 0.3675, 0.247, (-0.52, 0.52), True, 13, root)
+    drawer('drawerRight', 0.4725, 0.875, 0.680, 0.280, (0.0,), False, 7, root, None, 0.45)
+    drawer('drawerBottom', 0, 1.82, 0.3675, 0.247, (-0.52, 0.52), True, 13, root, 0.52)
 
 
 # ---------------------------------------------------------------- things to find
@@ -1028,7 +1165,7 @@ def read_glb():
 def check():
     size, doc, array = read_glb()
     nodes, info, problems = doc['nodes'], {}, []
-    want = {'wardrobe': (9000, ['doorLeft', 'doorRight']), 'dresser': (7000, DRAWERS), 'arm': (3000, ['handOpen', 'handGrip']), **{n: (900, []) for n in FINDS}, **{n: (400, []) for n in JUNK}}
+    want = {'wardrobe': (10800, ['doorLeft', 'doorRight']), 'dresser': (7000, DRAWERS), 'arm': (3000, ['handOpen', 'handGrip']), **{n: (900, []) for n in FINDS}, **{n: (400, []) for n in JUNK}}
     top = [nodes[i]['name'] for i in doc['scenes'][0]['nodes']]
     print(f'CHECK {size / 1e6:.3f} MB; {len(top)} top-level nodes; animations {len(doc.get("animations", []))}, textures {len(doc.get("textures", []))}, lights {"KHR_lights_punctual" in doc.get("extensionsUsed", [])}, cameras {len(doc.get("cameras", []))}')
     print('  missing', sorted(set(want) - set(top)), 'extra', sorted(set(top) - set(want)))
@@ -1246,10 +1383,14 @@ def pictures(wanted):
         s.lamp((-1.2, 2.4, 3.6), 130)
         s.lamp((1.6, 1.5, 2.6), 45, '#ffb878')
         doors(102)
-        a = s.shoot((0.75, 1.65, 4.3), (0, 1.66, 0), 27, (900, 1000))
+        a = s.shoot((0.75, 1.65, 4.3), (0, 1.66, 0), 27, (600, 680))
         doors(0)
-        b = s.shoot((-1.5, 1.7, 4.2), (0, 1.66, 0), 27, (900, 1000))
-        s.save('wardrobe', [[a, b]])
+        b = s.shoot((-1.5, 1.7, 4.2), (0, 1.66, 0), 27, (600, 680))
+        c = s.shoot((-0.55, 1.6, 2.2), (-0.15, 1.35, 0.5), 27, (600, 680))
+        doors(95)
+        d = s.shoot((0.15, 1.45, 1.9), (-0.80, 1.35, 0.75), 24, (600, 680), 0.08)
+        doors(0)
+        s.save('wardrobe', [[a, b], [c, d]])
         s.clear()
     if everything or 'inside' in wanted:
         s.only('wardrobe', 'dresser')
@@ -1259,10 +1400,10 @@ def pictures(wanted):
         s.lamp((-0.6, 2.7, 2.6), 90)
         doors(math.degrees(math.acos(1 - 0.03 / PIN[0])))   # a gap of 6 cm
         s.lamp((0.25, 2.2, -0.3), 2.2, '#8fa4ff')
-        a = s.shoot((0, 1.6, -0.18), (0, 1.52, 1.0), 20, (900, 800), 0.012)
+        a = s.shoot((0, 1.6, -0.18), (0, 1.52, 1.0), 20, (600, 540), 0.012)
         doors(100)
-        b = s.shoot((0, 1.6, 0.62), (-0.42, 1.62, -0.6), 18, (900, 800), 0.03)
-        c = s.shoot((0, 1.6, 0.62), (0.42, 1.55, -0.6), 18, (900, 800), 0.03)
+        b = s.shoot((0, 1.6, 0.62), (-0.42, 1.62, -0.6), 18, (600, 540), 0.03)
+        c = s.shoot((0, 1.6, 0.62), (0.42, 1.55, -0.6), 18, (600, 540), 0.03)
         s.save('inside', [[a, b, c]])
         o['dresser'].location, o['dresser'].rotation_euler.z = (0, 0, 0), 0
         s.clear()
@@ -1280,12 +1421,12 @@ def pictures(wanted):
         for name in DRAWERS:
             o[name].location.y = -0.42
             x = o[name + '_place'].location.x
-            tiles.append(s.shoot((x * 0.8, 1.62, 1.28 if name == 'drawerTop' else 1.55), (x, o[name + '_place'].location.z, 0.36), 26, (900, 640), 0.06))
+            tiles.append(s.shoot((x * 0.8, 1.62, 1.28 if name == 'drawerTop' else 1.55), (x, o[name + '_place'].location.z, 0.36), 26, (560, 400), 0.06))
             o[name].location.y = 0
         s.save('drawers', [tiles[:2], tiles[2:]])
         for name, d in zip(DRAWERS, (0.30, 0, 0.42, 0.16)):
             o[name].location.y = -d
-        s.save('dresser', [[s.shoot((1.35, 1.65, 3.0), (0, 0.62, 0.1), 32, (1200, 760), 0.06)]])
+        s.save('dresser', [[s.shoot((1.35, 1.65, 3.0), (0, 0.62, 0.1), 32, (960, 610), 0.06)]])
         for name in DRAWERS:
             o[name].location.y = 0
         for c in laid:
@@ -1299,7 +1440,7 @@ def pictures(wanted):
             s.lamp((0.8, 0.7, 0.9), 5, '#ffc890')
             for k, n in enumerate(names):
                 o[n].location = B(((k % cols - (cols - 1) / 2) * 0.265 + (0.13 if names is FINDS and k >= cols else 0), 0, (k // cols - 0.5) * 0.29))
-            s.save(sheet_name, [[s.shoot((0, 0.98, 0.80), (0, 0, 0.015), 34, (1800, 960), 0.10)]])
+            s.save(sheet_name, [[s.shoot((0, 0.98, 0.80), (0, 0, 0.015), 34, (1200, 640), 0.10)]])
             for n in names:
                 o[n].location = (0, 0, 0)
             s.clear()
@@ -1318,16 +1459,18 @@ def pictures(wanted):
                 c.hide_render = True
             for c in o[shown].children:
                 c.hide_render = False
-            tiles.append(s.shoot((0, 0, 0), (0, -0.12, -0.6), 26, (900, 700), 0.10))
+            tiles.append(s.shoot((0, 0, 0), (0, -0.12, -0.6), 26, (560, 440), 0.10))
         for shown, hidden in (('handOpen', 'handGrip'), ('handGrip', 'handOpen')):
             for c in o[hidden].children:
                 c.hide_render = True
             for c in o[shown].children:
                 c.hide_render = False
-            tiles.append(s.shoot((0.22, 0.02, -0.42), (-0.12, -0.22, -0.60), 34, (900, 700), 0.10))
+            tiles.append(s.shoot((0.22, 0.02, -0.42), (-0.12, -0.22, -0.60), 34, (560, 440), 0.10))
         s.save('arm', [tiles[:2], tiles[2:]])
         o['arm'].location, o['arm'].rotation_euler = (0, 0, 0), (0, 0, 0)
         s.clear()
+    if wanted:
+        return
     # The scene to walk round in: pieces side by side, doors and drawers half open.
     o['wardrobe'].location.x, o['dresser'].location.x, o['arm'].location = -1.8, 0.9, (2.6, 0, 1.2)
     doors(52)
@@ -1341,15 +1484,19 @@ def pictures(wanted):
     s.lamp((2.5, 2.6, 2.6), 130)
     s.only(*[r.name for r in o if r.parent is None and r.type == 'EMPTY'])
     o['handGrip'].location.x += 0.22   # beside the open hand
-    s.save('all', [[s.shoot((0.9, 2.1, 6.8), (0.7, 1.45, 0), 30, (1500, 800), 0.06)]])
+    s.save('all', [[s.shoot((0.9, 2.1, 6.8), (0.7, 1.45, 0), 30, (1100, 590), 0.06)]])
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'scenes', 'furniture-live.blend'), compress=True)
 
 
 # ---------------------------------------------------------------- build
 start(47)
-wood = real('wood', '#86532f', 0.62)
-brass = real('brass', '#d9a548', 0.38, 0.75)
+wood_real = real('wood', '#ffffff', 0.60)   # white: the whole colour lies in the corners, see wood_tools.py
+brass_real = real('brass', '#ffffff', 0.38, 0.75)
+wood, brass = look('wood', '#86532f', wood_real), look('brass', '#d9a548', brass_real)
+TIMBER.update(oldwood='old', floorwood='old', boxwood='raw', rawwood='raw', gilt='gilt')
+rawwood, gilt = look('rawwood', '#a98459', wood_real), look('gilt', '#a98a4c', wood_real)
+iron = look('iron', '#5d554e', brass_real)
 gold = real('gold', '#ffc64a', 0.32, 0.65)
 steel = real('steel', '#c4c6cb', 0.36, 0.70)
 cloth = real('cloth', '#ffffff', 0.94)
@@ -1359,12 +1506,13 @@ gloss = real('gloss', '#ffffff', 0.28)      # glass, wax, horn, paint
 ivory = real('bone', '#ffffff', 0.58)
 glow = real('glow-crucifix', '#d9a24e', 0.5, 0.0, '#c98a35')
 
-darkwood, oldwood, floorwood = look('darkwood', '#512f1f', wood), look('oldwood', '#6b4529', wood), look('floorwood', '#6a4a30', wood)
-boxwood, raw_wood = look('boxwood', '#96693f', wood), look('raw_wood', '#b98d58', wood)
-ebony = look('ebony', '#3a2016', wood)
+darkwood, oldwood, floorwood = look('darkwood', '#512f1f', wood_real), look('oldwood', '#6b4529', wood_real), look('floorwood', '#6a4a30', wood_real)
+boxwood, raw_wood = look('boxwood', '#96693f', wood_real), look('raw_wood', '#b98d58', wood_real)
+ebony = look('ebony', '#3a2016', wood_real)
+boot_black = look('boot_black', '#35291f', cloth)
 coat_black, coat_lapel = look('coat_black', '#4a3d36', cloth), look('coat_lapel', '#63524a', cloth)
 coat_green, coat_grey, cape = look('coat_green', '#3d4a38', cloth), look('coat_grey', '#5b5650', cloth), look('cape', '#5c3226', cloth)
-rose, lace, sash, plum = look('rose', '#a5686a', cloth), look('lace', '#d3c3a4', cloth), look('sash', '#5e2430', cloth), look('plum', '#4c2f45', cloth)
+rose, lace, sash, plum = look('rose', '#7d5052', cloth), look('lace', '#d3c3a4', cloth), look('sash', '#5e2430', cloth), look('plum', '#4c2f45', cloth)
 shirt, hatbox = look('shirt', '#cbbd9f', cloth), look('hatbox', '#8a7a5a', cloth)
 coat_dark, coat_cuff, coat_deep = look('coat_dark', '#3f3631', cloth), look('coat_cuff', '#574639', cloth), look('coat_deep', '#120e0c', cloth)
 paper_light, paper_sage, paper_red = look('paper_light', '#cdb88c', paper), look('paper_sage', '#8d9276', paper), look('paper_red', '#93402f', paper)
@@ -1372,15 +1520,15 @@ paper_cream, paper_blue_pale, paper_blue = look('paper_cream', '#dccaa2', paper)
 paper_green, paper_amber, paper_grey = look('paper_green', '#3d5a40', paper), look('paper_amber', '#f0b04a', paper), look('paper_grey', '#8b8a84', paper)
 enamel, ink = look('enamel', '#efe6cf', paper), look('ink', '#231c19', paper)
 sepia, sepia_dark = look('sepia', '#8c6f4c', paper), look('sepia_dark', '#3c2b1e', paper)
-gold_paint, gold_light = look('gold_paint', '#d9a548', brass), look('gold_light', '#ffe08a', gold)
-pencil_paint = look('pencil_paint', '#a8671f', wood)
+gold_paint, gold_light = look('gold_paint', '#d9a548', brass_real), look('gold_light', '#ffe08a', gold)
+pencil_paint = look('pencil_paint', '#a8671f', wood_real)
 silk, gauze, ribbon = look('silk', '#cfcdc6', cloth), look('gauze', '#e2d7bd', cloth), look('ribbon', '#8c2b34', cloth)
 selvedge = look('selvedge', '#4c6c8c', cloth)
 thread_red, thread_pale, gold_cord = look('thread_red', '#a32a2c', cloth), look('thread_pale', '#d8c49a', leather_real), look('gold_cord', '#c89a48', leather_real)
 leather, leather_light, leather_dark = look('leather_brown', '#7a4a2a', leather_real), look('leather_light', '#96623a', leather_real), look('leather_dark', '#4b3429', leather_real)
 purse, purse_dark = look('purse', '#74302c', leather_real), look('purse_dark', '#1c0c0a', leather_real)
 glass, wax, horn, black, pill = look('glass', '#6e3512', gloss), look('wax', '#a01f1f', gloss), look('horn', '#a8642a', gloss), look('black', '#1d1c1f', gloss), look('pill', '#eadfc6', paper)
-red_wire, match_red, tin_red, silver = look('red_wire', '#8c2a22', gloss), look('match_red', '#b03020', paper), look('tin_red', '#a83a22', steel), look('silver', '#d8b56a', brass)
+red_wire, match_red, tin_red, silver = look('red_wire', '#8c2a22', gloss), look('match_red', '#b03020', paper), look('tin_red', '#a83a22', steel), look('silver', '#d8b56a', brass_real)
 bone, bone_nail = look('bone_pale', '#d9c4a0', ivory), look('bone_nail', '#ead9ba', ivory)
 
 for build in (wardrobe, dresser, coins_small, coins_large, roomkey, lockpicks, vitamins, bandage, battery, crucifix, lighterfuel,
@@ -1395,6 +1543,7 @@ os.makedirs(os.path.dirname(GLB), exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=GLB, export_format='GLB', export_yup=True, export_apply=True, export_animations=False, export_vertex_color='ACTIVE',
                           export_normals=True, export_texcoords=False, export_tangents=False, export_skins=False, export_morph=False,
                           export_extras=False, export_cameras=False, export_lights=False)
+pack(GLB)
 check()
 words = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if 'quick' not in words:

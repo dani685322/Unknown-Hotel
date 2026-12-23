@@ -38,13 +38,3 @@ export function restartChoice({ inParty, leads, company, escaped, soloSave }) {
   return soloSave ? 'resume' : 'new';
 }
 
-/**
- * Where Screech hangs: `offset` from the player, but always inside the room, and never right on top of the camera.
- */
-export function screechSpot(player, offset, { origin, width = 10, length }) {
-  const side = width / 2 - 0.6;
-  const x = Math.max(-side, Math.min(side, player.x + offset.x));
-  const z = Math.max(origin.z - length + 0.6, Math.min(origin.z - 0.6, player.z + offset.z));
-  if (Math.hypot(x - player.x, z - player.z) >= 1.2) return { x, z };
-  return { x: player.x + (player.x > 0 ? -1.5 : 1.5), z };
-}

@@ -1,27 +1,32 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { LAST_ROOM, keepInside, layOutHotel, roomAt, throughDoor } from '../src/world/hotelLayout.js';
+import { keepInside, layOutHotel, roomAt, throughDoor } from '../src/world/hotelLayout.js';
 import { createRoomPlan } from '../src/world/legacyRoomGeneration.js';
-import { createWalkGrid, findPath, lineClear } from '../src/entities/pathing.js';
+import { createWalkGrid, findPath } from '../src/entities/pathing.js';
+import { FLOORS, placeOf, seedForFloor } from '../src/world/floors.js';
 
+const ORDINARY = ['standard', 'dark', 'locked', 'dupe'];
 const library = JSON.parse(fs.readFileSync(new URL('../src/assets/rooms/library-layout.json', import.meta.url), 'utf8'));
 const pieceNames = (file) => {
   const bytes = fs.readFileSync(new URL(`../src/assets/rooms/${file}`, import.meta.url));
   return JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()).nodes.map((node) => node.name);
 };
 
-test('the whole hotel stands end to end, with every door where the next room expects it', () => {
-  for (let seed = 1; seed <= 300; seed++) {
-    const hotel = layOutHotel(seed);
-    assert.equal(hotel.length, LAST_ROOM + 1);
+for (const [floor, rooms] of [[1, 101], [2, 101], [3, 37]]) test(`the whole of floor ${floor} stands end to end, with every door where the next room expects it`, () => {
+  for (let n = 1; n <= 300; n++) {
+    const hotel = layOutHotel(seedForFloor(n, floor));
+    assert.equal(hotel.length, rooms);
+    assert.equal(hotel.length, FLOORS[floor].rooms + 1);
     hotel.slice(1).forEach((room, i) => {
       assert.equal(room.originZ, hotel[i].endZ);
       assert.equal(room.entranceX, hotel[i].exitX);
       assert.equal(Math.abs(hotel[i].exitX), hotel[i].roomType === 'dupe' ? 2.4 : 0);
     });
-    assert.ok(hotel[LAST_ROOM].endZ > -3000, 'positions sent between players are limited to 3000 m');
-    [50, 90, 100].forEach((roomNum) => assert.equal(hotel[roomNum].entranceX, 0, `room ${roomNum} is modelled with its entrance in the middle`));
+    assert.ok(hotel.at(-1).endZ > -3000, 'positions sent between players are limited to 3000 m');
+    hotel.filter(({ roomType }) => !ORDINARY.includes(roomType)).forEach(({ roomNum, roomType, entranceX }) => assert.equal(entranceX, 0, `room ${roomNum} (${roomType}) is modelled with its entrance in the middle`));
+    // What begins in these rooms ends in them: the door shuts behind you.
+    assert.deepEqual(hotel.filter(({ sealed }) => sealed).map(({ roomNum }) => roomNum), { 1: [37, 71, 100], 2: [100], 3: [36] }[floor]);
   }
 });
 
@@ -41,7 +46,7 @@ test('players walk through open doors both ways, but never through a wall', () =
 });
 
 test('the library plan fits its room and everything in it can be reached', () => {
-  const plan = createRoomPlan(50, 1);
+  const plan = createRoomPlan(placeOf('library', 1), 1);
   assert.deepEqual({ width: plan.width, length: plan.length, height: plan.height }, library.size);
   const names = new Set(pieceNames('library.glb'));
   library.placements.forEach(({ piece }) => assert.ok(names.has(piece), `${piece} is missing from library.glb`));
@@ -54,9 +59,10 @@ test('the library plan fits its room and everything in it can be reached', () =>
   const player = createWalkGrid({ origin: { x: 0, z: 0 }, ...library.size, colliders }, 0.4);
   const reaches = (to, slack, what) => { const end = findPath(player, { x: 0, z: -2.5 }, to).at(-1); assert.ok(Math.hypot(end.x - to.x, end.z - to.z) <= slack, `${what} at ${to.x}, ${to.z}`); };
   library.bookSpots.forEach((spot) => reaches({ x: spot.faceX, z: spot.faceZ }, 0.8, 'a book'));
+  assert.equal(library.gapSpots.length, 10);
+  library.gapSpots.forEach((spot) => reaches({ x: spot.faceX, z: spot.faceZ }, 0.8, 'a gap'));
   library.wardrobes.forEach(({ x, z, rotY }) => reaches({ x: x + Math.sin(rotY) * 1.4, z: z + Math.cos(rotY) * 1.4 }, 0.9, 'a wardrobe'));
   reaches({ x: 0, z: -44.8 }, 0.6, 'the exit');
-  library.patrol.forEach((point, i) => assert.ok(lineClear(colliders, point, library.patrol[(i + 1) % library.patrol.length], 0.55), `the Figure's round is blocked after point ${i}`));
 });
 
 test('every modelled piece of furniture is in its file', () => {

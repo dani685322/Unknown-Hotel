@@ -1,6 +1,6 @@
 // The small sounds of the rooms: drips, a clock, a crackling range, and in the hallways now and then something that makes you stop.
 // Each room has a few of them, and each comes at its own uneven pace from its own side. Added to the game's SoundEngine.
-import { puff, tone } from './hotelSounds.js';
+import { puff, thunder, tone } from './hotelSounds.js';
 
 const between = (low, high) => low + Math.random() * (high - low);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -68,6 +68,16 @@ const humming = (ctx, out, at, level) => {
   }
 };
 
+/**
+ * What a guest's room sounds like down the line of the night switchboard (core/switchboard.js names them): [sound, loudness, how often, seconds between].
+ * The quiet ones are lifted, and a short one comes several times, so that nobody misses it.
+ */
+export const CALL_SOUNDS = {
+  musicBox: [musicBox, 2.2, 1, 0], stepsAbove: [stepsAbove, 1.5, 2, 0.27], kettle: [kettle, 8, 1, 0], clink: [clink, 2, 4, 0.55], thump: [thump, 2.4, 4, 0.62], flap: [flap, 1.5, 3, 0.75],
+  gurgle: [gurgle, 1.7, 2, 1.2], drip: [drip, 1.6, 4, 0.62], humming: [humming, 2, 1, 0], creak: [creak, 1.7, 2, 1.1], page: [page, 5, 3, 0.8], tick: [tick, 1.2, 3, 1],
+  gust: [gust, 1.6, 1, 0], thunder: [thunder, 0.4, 1, 0], pebbles: [pebbles, 2, 4, 0.6], steam: [steam, 3.4, 2, 1.25],
+};
+
 /** For every room: [sound, shortest and longest pause in seconds, loudness]. */
 const HALL = [[farDoor, 24, 70, 0.5], [stepsAbove, 28, 80, 0.8], [pipes, 20, 60, 0.8], [creak, 14, 40, 0.8], [musicBox, 90, 200, 0.4]];
 export const ROOM_SOUNDS = {
@@ -75,11 +85,17 @@ export const ROOM_SOUNDS = {
   dark: [[scratch, 12, 34, 0.9], [creak, 10, 26, 1], [drip, 5, 14, 0.8], [stepsAbove, 26, 60, 1]],
   // two shapes of hallways that are places of their own
   service: [[drip, 1.8, 5, 0.9], [pipes, 7, 20, 1], [steam, 9, 24, 0.9], [servantBell, 24, 60, 0.7], [farDoor, 30, 80, 0.5]],
+  scullery: [[drip, 1.2, 3.6, 1], [clink, 9, 24, 0.7], [steam, 8, 22, 1], [servantBell, 26, 60, 0.6]],
+  linenway: [[flap, 6, 15, 0.8], [thump, 1.5, 1.5, 0.3], [steam, 10, 26, 0.7], [servantBell, 24, 56, 0.7]],
+  landing: [[stepsAbove, 12, 30, 1.1], [creak, 8, 22, 1], [servantBell, 20, 50, 0.7], [farDoor, 22, 60, 0.7]],
+  backhall: [[tick, 1, 1, 0.8], [servantBell, 10, 24, 0.8], [stepsAbove, 18, 44, 0.9]],
+  timeoffice: [[tick, 1, 1, 0.35], [bird, 5, 14, 0.4], [creak, 16, 40, 0.5]],
   salon: [[crackle, 0.7, 2, 0.75], [tick, 1, 1, 0.4], [creak, 14, 34, 0.7], [musicBox, 50, 110, 0.45]],
   // the Cellars: every depth, and its big rooms
   vaults: [[drip, 2, 6, 0.8], [creak, 14, 36, 0.8], [clink, 16, 44, 0.6], [farDoor, 24, 70, 0.6], [stepsAbove, 30, 80, 0.9]],
   works: [[pipes, 5, 16, 1], [steam, 6, 18, 1], [drip, 1.4, 4, 0.9], [thump, 1.9, 1.9, 0.35], [creak, 18, 40, 0.8]],
   mine: [[pebbles, 5, 16, 1], [creak, 7, 20, 1.1], [drip, 3, 9, 0.7], [chain, 14, 40, 0.8], [farDoor, 40, 100, 0.4]],
+  luggage: [[chain, 11, 32, 0.7], [creak, 7, 20, 1], [stepsAbove, 16, 44, 0.9], [farDoor, 22, 60, 0.6], [servantBell, 40, 90, 0.4]],
   drowned: [[drip, 0.7, 2.4, 0.9], [gurgle, 6, 16, 1], [creak, 16, 40, 0.8], [clink, 20, 50, 0.5]],
   deep: [[pebbles, 6, 18, 1], [drip, 2.4, 7, 0.8], [gust, 9, 22, 0.9], [knock, 22, 60, 0.9], [creak, 10, 28, 1]],
   engine: [[thump, 1.2, 1.2, 0.7], [steam, 4, 12, 1.1], [pipes, 8, 22, 1], [chain, 12, 34, 0.8], [zap, 14, 40, 0.5]],
@@ -105,7 +121,8 @@ export const ROOM_SOUNDS = {
   library: [[page, 11, 30, 0.9], [creak, 12, 30, 0.9], [tick, 1, 1, 0.3]],
   courtyard: [[gust, 7, 15, 1.2], [creak, 16, 40, 0.8]],
   seek: [],
-  finale: [[zap, 3, 9, 0.8], [pipes, 9, 24, 1], [drip, 3, 9, 0.7]],
+  finale: [[zap, 3, 9, 0.8], [pipes, 9, 24, 1], [drip, 3, 9, 0.7]], // the power house, as before the switchboard came (and as it is again)
+  checkout: [[farDoor, 26, 70, 0.4], [pipes, 18, 50, 0.4]], // the lobby in the morning, if the switchboard comes back: nothing that could be taken for a call at it
 };
 
 /** What is heard in a hallway: the name of its sounds. The dark rooms keep their own. */

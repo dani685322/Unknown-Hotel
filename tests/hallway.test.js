@@ -38,7 +38,7 @@ test('bays fill a wall exactly, and end walls leave their doors free', () => {
 
 test('every hallway can be crossed, and its wardrobes and dressers can be used', () => {
   let looked = 0;
-  for (const { input, hall } of hallways(12)) {
+  for (const { input, hall } of hallways(15)) { // about 65 of them stand in a hotel with 100 doors
     const { width, length, roomNum, roomType, entranceX } = input;
     const boxes = [...hall.colliders, ...hall.wardrobes.map(({ x, z }) => ({ minX: x - 0.72, maxX: x + 0.72, minZ: z - 1.02, maxZ: z + 1.02 })), ...hall.dressers.map(({ x, z }) => ({ minX: x - 0.6, maxX: x + 0.6, minZ: z - 1.16, maxZ: z + 1.16 }))];
     const grid = createWalkGrid({ origin: { x: 0, z: 0 }, width, length, colliders: boxes }, 0.4);
@@ -49,7 +49,7 @@ test('every hallway can be crossed, and its wardrobes and dressers can be used',
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => assert.ok(!(a.maxX - 0.02 > b.minX && a.minX + 0.02 < b.maxX && a.maxZ - 0.02 > b.minZ && a.minZ + 0.02 < b.maxZ), `things overlap in room ${roomNum} (${roomType}, seed ${input.seed})`)));
     looked++;
   }
-  assert.ok(looked > 900);
+  assert.ok(looked > 900, `only ${looked}`);
 });
 
 test('hallways are the same for everyone, use only modelled pieces and differ from each other', () => {

@@ -38,7 +38,6 @@ for d in (.12 + .16, 63.88 - .16):
     block('lintel', (3.0, .32, .5), (0, d, 3.5), (.10, .035, .015))
 block('entrance', (2.4, .1, 3.5), (0, .1, 0), (.07, .02, .012)); block('exit', (2.4, .1, 3.5), (0, 63.9, 0), (.35, .65, 1.0), 1.4)
 for s in layout['lights']: light(s['x'], -s['z'], s['y'], s['color'], s['intensity'] * 620, s['distance'])
-for s in layout['chandeliers']: block('miners lamp', (.3, .3, .8), (s['x'], -s['z'], s['y'] - .9), (1, .25, .2), 1.5); light(s['x'], -s['z'], s['y'] - 1, '#ff2e3b', 1.2 * 620, 13)
 if os.environ.get('SEEK'):  # how big it is on the way
     q = layout['route'][int(os.environ['SEEK'])]; block('seek', (1.4, .8, 2.6), (q['x'], -q['z'], 0), (.005, .005, .006))
 world = bpy.data.worlds.new('world'); world.use_nodes = True; scene.world = world; back = world.node_tree.nodes['Background']; back.inputs[0].default_value = (.23, .25, .32, 1)

@@ -1,6 +1,7 @@
 // Playing together: lying on the floor until a teammate helps you up, and gestures. The rules are in core/teamwork.js.
 // Added to the game's class.
 import * as THREE from 'three';
+import { RACE, holdBack } from './core/raceClock.js';
 import { GESTURES, HEALTH_AFTER_HELP, HELP_SECONDS, MERCY_SECONDS, canWaitForHelp, downSeconds, stepDown, stepHelp } from './core/teamwork.js';
 import { createFeel } from './core/cameraFeel.js';
 import { fallen } from './core/smoothing.js';
@@ -20,7 +21,7 @@ export const teamMethods = {
     this.timesFallen = (this.timesFallen ?? 0) + 1;
     this.down = { left: downSeconds(this.timesFallen), end, time: 0 };
     this.forgetCloset();
-    this.closeLockView();
+    this.dropErrand(); // what you carried lies beside you
     this.helping = null; // whoever is struck down helps nobody
     byId('help-bar').classList.add('hidden');
     byId('down-panel').classList.remove('hidden');
@@ -75,8 +76,8 @@ export const teamMethods = {
     this.pitch = Math.min(1.4, this.pitch + 0.2 * sunk); // still looking where you looked from the floor
     // What caught you must not stand on you when you get up.
     if (this.rushEntity) { this.disposeEntityMesh(this.rushEntity.mesh); this.rushEntity = null; }
+    if (this.race) { holdBack(this.race, this.playerPos.z + RACE.room); this.tellRace(true, this.playerPos.z + RACE.room); }
     this.keepClearOfMonsters();
-    if (this.seekEntity) this.seekEntity.delay = Math.max(this.seekEntity.delay ?? 0, MERCY_SECONDS);
     this.sound.playPickupChime();
     this.showBanner(`✨ ${name} helped you up. Stay together!`);
     this.updateHUD();

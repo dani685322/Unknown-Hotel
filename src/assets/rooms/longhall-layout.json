@@ -738,7 +738,7 @@
    "x": -3.3,
    "y": 2.64,
    "z": -9.519,
-   "color": "#7fb4ae",
+   "color": "#8fae72",
    "intensity": 0.9,
    "distance": 10,
    "spark": true
@@ -747,7 +747,7 @@
    "x": 3.3,
    "y": 2.64,
    "z": -15.865,
-   "color": "#6da3aa",
+   "color": "#c9b27a",
    "intensity": 0.95,
    "distance": 11,
    "spark": true
@@ -756,7 +756,7 @@
    "x": -3.239,
    "y": 2.534,
    "z": -28.177,
-   "color": "#5487a6",
+   "color": "#8fae72",
    "intensity": 0.65,
    "distance": 10,
    "spark": true
@@ -765,7 +765,7 @@
    "x": 3.177,
    "y": 2.429,
    "z": -46.073,
-   "color": "#5a93a8",
+   "color": "#c9b27a",
    "intensity": 0.8,
    "distance": 10,
    "spark": true
@@ -774,7 +774,7 @@
    "x": -3.177,
    "y": 2.429,
    "z": -51.912,
-   "color": "#6aa0a8",
+   "color": "#8fae72",
    "intensity": 0.7,
    "distance": 10,
    "spark": true
@@ -791,7 +791,7 @@
    "x": -3.76,
    "y": 1.0,
    "z": -59.401,
-   "color": "#3f74c4",
+   "color": "#8fae72",
    "intensity": 0.45,
    "distance": 8
   }

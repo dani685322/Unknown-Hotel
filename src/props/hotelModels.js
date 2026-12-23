@@ -1,4 +1,4 @@
-// Furniture and whole rooms modelled in Blender (see blender/furniture_*.py, library.py, courtyard.py and exit_room.py).
+// Furniture and whole rooms modelled in Blender (see blender/furniture_*.py, library.py, courtyard.py and so on).
 // Everything is loaded once on the title screen. Every copy shares geometry and materials with the original.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -10,11 +10,13 @@ const FILES = {
   wood: new URL('../assets/rooms/furniture-wood.glb', import.meta.url).href,
   decor: new URL('../assets/rooms/furniture-decor.glb', import.meta.url).href,
   live: new URL('../assets/rooms/furniture-live.glb', import.meta.url).href, // opens and holds things, and replaces its older namesakes
-  arrival: new URL('../assets/rooms/arrival.glb', import.meta.url).href, // the lift you come in
+  arrival: new URL('../assets/rooms/arrival.glb', import.meta.url).href, // the lift of the house, which stands shut
   items: new URL('../assets/rooms/items.glb', import.meta.url).href, // hands, and the pieces of the puzzles
+  fusebox: new URL('../assets/rooms/fusebox.glb', import.meta.url).href, // the fuse box of the last rooms and its fuses (both floors)
+  errands: new URL('../assets/rooms/errands.glb', import.meta.url).href, // what you carry, and the night switchboard
   library: new URL('../assets/rooms/library.glb', import.meta.url).href,
   courtyard: new URL('../assets/rooms/courtyard.glb', import.meta.url).href,
-  exit: new URL('../assets/rooms/exit.glb', import.meta.url).href,
+  exit: new URL('../assets/rooms/exit.glb', import.meta.url).href, // Door 100, the Power House
   seek: new URL('../assets/rooms/seek.glb', import.meta.url).href,
   hall: new URL('../assets/rooms/hall.glb', import.meta.url).href,
   lobby: new URL('../assets/rooms/lobby.glb', import.meta.url).href,
@@ -37,7 +39,7 @@ const FILES = {
 const CELLAR_FILES = {
   vault: new URL('../assets/rooms/vault.glb', import.meta.url).href,
   works: new URL('../assets/rooms/works.glb', import.meta.url).href,
-  mine: new URL('../assets/rooms/mine.glb', import.meta.url).href,
+  luggage: new URL('../assets/rooms/luggage.glb', import.meta.url).href,
   lowerlobby: new URL('../assets/rooms/lowerlobby.glb', import.meta.url).href,
   winehall: new URL('../assets/rooms/winehall.glb', import.meta.url).href,
   cistern: new URL('../assets/rooms/cistern.glb', import.meta.url).href,
@@ -49,7 +51,18 @@ const CELLAR_FILES = {
   boilerhouse: new URL('../assets/rooms/boilerhouse.glb', import.meta.url).href,
   winder: new URL('../assets/rooms/winder.glb', import.meta.url).href,
 };
-const SETS = [...Object.keys(CELLAR_FILES), 'library', 'courtyard', 'exit', 'seek', 'hall', 'lobby', 'bath', 'ballroom', 'theatre', 'dining', 'kitchen', 'lostproperty', 'dawn', 'hats', 'longhall', 'bedrooms', 'laundry', 'glasshouse', 'parts', 'service']; // these keep their own names apart, as "exit:lift"
+/** The Back Stairs: both ends, the clocks, the time on the doors, and what stands about in the passages. */
+const STAIR_FILES = {
+  backhall: new URL('../assets/rooms/backhall.glb', import.meta.url).href,
+  timeoffice: new URL('../assets/rooms/timeoffice.glb', import.meta.url).href,
+  winding: new URL('../assets/rooms/winding.glb', import.meta.url).href,
+  doorclock: new URL('../assets/rooms/doorclock.glb', import.meta.url).href,
+  backstairs: new URL('../assets/rooms/backstairs.glb', import.meta.url).href,
+};
+const BY_FLOOR = { 1: FILES, 2: CELLAR_FILES, 3: STAIR_FILES };
+const SETS = [...Object.keys(CELLAR_FILES), ...Object.keys(STAIR_FILES), 'errands', 'library', 'courtyard', 'exit', 'seek', 'hall', 'lobby', 'bath', 'ballroom', 'theatre', 'dining', 'kitchen', 'lostproperty', 'dawn', 'hats', 'longhall', 'bedrooms', 'laundry', 'glasshouse', 'parts', 'service']; // these keep their own names apart, as "lobby:desk"
+/** The furniture file still holds the older versions of these; the ones in items.glb are ours. */
+const FROM_ITEMS = new Set(['crucifix', 'vitamins', 'lockpicks']);
 const pieces = new Map();
 const loading = new Map(); // floor → promise
 const arrived = new Set(); // files
@@ -59,7 +72,7 @@ const arrived = new Set(); // files
  * Tells whether everything has arrived; if not, the next call asks again for what is missing.
  */
 export function loadHotelModels(level = 1) {
-  const files = Object.entries(level === 2 ? CELLAR_FILES : FILES);
+  const files = Object.entries(BY_FLOOR[level] ?? {});
   if (!loading.has(level)) loading.set(level, Promise.all(files.filter(([file]) => !arrived.has(file)).map(async ([file, url]) => {
     try {
       const { scene } = await patiently(() => new GLTFLoader().loadAsync(url));
@@ -72,6 +85,8 @@ export function loadHotelModels(level = 1) {
         part.geometry.userData.shared = true;
         part.material.userData.shared = true;
         if (glows) part.material.emissiveIntensity = 2.2;
+        if (part.material.name === 'glow-guide') { part.material.color.setRGB(1, 0.46, 0.1); part.material.emissive.setRGB(1, 0.46, 0.1); } // lamps that show the way burn oil
+        if (/^glow-(chill|petrol)/.test(part.material.name)) for (const light of [part.material.color, part.material.emissive]) light.setRGB(light.b * 0.75, light.g, light.r); // the Long Corridor burns green gas now, not blue
         if (/^glow-(moon|sky|night)/.test(part.material.name)) addSky(part.material);
         if (hasGrain(part.material)) {
           findGrain(part.geometry, part.matrixWorld.getMaxScaleOnAxis());
@@ -79,6 +94,7 @@ export function loadHotelModels(level = 1) {
         }
       });
       [...scene.children].forEach((piece) => {
+        if (file === 'live' && FROM_ITEMS.has(piece.name)) return;
         const name = SETS.includes(file) ? `${file}:${piece.name}` : piece.name;
         if (file === 'live' || !pieces.get(name)?.userData.opens) pieces.set(name, piece);
         if (file === 'live') piece.userData.opens = true;

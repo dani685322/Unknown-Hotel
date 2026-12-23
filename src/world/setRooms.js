@@ -1,5 +1,5 @@
-// The rooms built as one scene in Blender: Seek's hall, the library, the courtyard, the exit, and the big rooms of specialRooms.js.
-// Their pieces and floor plans come from blender/seek_hall.py, library.py, courtyard.py and exit_room.py.
+// The rooms built as one scene in Blender: both lobbies, the hall of the chase, the library, the courtyard, and the big rooms of specialRooms.js.
+// Their pieces and floor plans come from blender/lobby_room.py, seek_hall.py, library.py, courtyard.py and so on.
 import * as THREE from 'three';
 import library from '../assets/rooms/library-layout.json';
 import courtyard from '../assets/rooms/courtyard-layout.json';
@@ -27,15 +27,44 @@ import lake from '../assets/rooms/lake-layout.json';
 import railway from '../assets/rooms/railway-layout.json';
 import boilerhouse from '../assets/rooms/boilerhouse-layout.json';
 import winder from '../assets/rooms/winder-layout.json';
+import backhall from '../assets/rooms/backhall-layout.json';
+import timeoffice from '../assets/rooms/timeoffice-layout.json';
 import { createWater } from '../graphics/water.js';
 import { copyPiece, hasSetPieces, placeSetPieces } from '../props/hotelModels.js';
 import { createHalo } from '../graphics/Glow.js';
 import { RoomLight } from '../graphics/LightPool.js';
 import { sparking } from '../graphics/flashes.js';
+import { inTheWay } from '../core/errandRooms.js';
 
-const SETS = { library: { file: 'library', plan: library }, courtyard: { file: 'courtyard', plan: courtyard }, finale: { file: 'exit', plan: exit }, seek: { file: 'seek', plan: seek },
-  lobby: { file: 'lobby', plan: lobby }, // Door 0, with the lift you come in
-  dining: { file: 'dining', plan: dining },
+/**
+ * The revolving door of the lobby is turned by the game (arrivalMethods.js, checkoutMethods.js), so it is no longer among the things that move by themselves:
+ * `door` says where it stands. In the layout all the luggage blocks the way to it. That is gone, because somebody has to come in and go out there.
+ */
+function withDoor(plan) {
+  const door = plan.moving.find(({ piece }) => piece === 'entrance');
+  const before = (x) => Math.abs(x - door.x) > 3.1 && Math.abs(x - door.x) < 4.2;
+  return {
+    ...plan, door, moving: plan.moving.filter((piece) => piece !== door),
+    colliders: plan.colliders.filter(({ minX, maxX, minZ, maxZ }) => !(before(minX) && before(maxX) && minZ < door.z && maxZ > door.z)),
+  };
+}
+
+/** The same room, entered from its other end. */
+function turned(plan) {
+  const { length } = plan.size;
+  const spin = (at) => ({ ...at, x: -at.x, z: -length - at.z, ...(at.rotY === undefined ? {} : { rotY: at.rotY + Math.PI }) });
+  return {
+    ...plan, door: spin(plan.door), eyes: spin(plan.eyes),
+    ...Object.fromEntries(['placements', 'moving', 'wardrobes', 'dressers', 'lights'].map((what) => [what, (plan[what] ?? []).map(spin)])),
+    colliders: plan.colliders.map(({ minX, maxX, minZ, maxZ }) => ({ minX: -maxX, maxX: -minX, minZ: -length - maxZ, maxZ: -length - minZ })),
+  };
+}
+
+const SETS = { library: { file: 'library', plan: library }, courtyard: { file: 'courtyard', plan: courtyard }, seek: { file: 'seek', plan: seek },
+  finale: { file: 'exit', plan: exit }, // Door 100: the Power House, with the fuse box beside the lift (blender/exit_room.py)
+  checkout: { file: 'lobby', plan: turned(withDoor(lobby)) }, // the lobby again, from the other side, with the night switchboard: not used at the moment (checkoutMethods.js)
+  lobby: { file: 'lobby', plan: withDoor(lobby) }, // Door 0, with the revolving door you come in by
+  dining: { file: 'dining', plan: { ...dining, wardrobes: [], placements: dining.placements.filter((spot) => !inTheWay(spot)) } }, // here chairs keep you safe, and the dishes need the sideboard
   kitchen: { file: 'kitchen', plan: kitchen },
   bath: { file: 'bath', plan: bath },
   ballroom: { file: 'ballroom', plan: ballroom },
@@ -55,19 +84,16 @@ const SETS = { library: { file: 'library', plan: library }, courtyard: { file: '
   cavern: { file: 'cavern', plan: cavern },
   workshop: { file: 'workshop', plan: workshop },
   lake: { file: 'lake', plan: lake },
-  railway: { file: 'railway', plan: railway },
+  railway: { file: 'railway', plan: { ...railway, placements: railway.placements.filter(({ piece }) => !/^eyes_/.test(piece)), hands: [], chandeliers: [], lights: railway.lights.map((light) => ({ ...light, color: '#ffb45a' })) } }, // oil lamps, as everywhere
   boilerhouse: { file: 'boilerhouse', plan: boilerhouse },
   winder: { file: 'winder', plan: winder },
+  // the Back Stairs
+  backhall: { file: 'backhall', plan: backhall },
+  timeoffice: { file: 'timeoffice', plan: timeoffice },
 };
 
 /** The floor plan of a room type built in Blender, or null for the ordinary rooms. */
 export const setPlan = (roomType) => SETS[roomType]?.plan ?? null;
-
-/** Five different places for the code books. Every player in a run gets the same ones from the same `rng`. */
-export function chooseBookSpots(rng, { bookSpots } = library, count = 5) {
-  const free = [...(bookSpots ?? library.bookSpots)];
-  return Array.from({ length: count }, () => free.splice(Math.floor(rng() * free.length), 1)[0]);
-}
 
 /** Something in a room that moves by itself. The game calls `userData.tick` with the time in every frame it is in sight. */
 function mover(tick) {
@@ -102,7 +128,7 @@ function createRain({ width, length }) {
  * Fills a room with its pieces and lights its lamps.
  * Returns the lamps for the room's list, everything that moves, and the lift with its gate if there is one.
  */
-export function furnishSetRoom(group, roomType, createChandelier) {
+export function furnishSetRoom(group, roomType) {
   const { file, plan } = SETS[roomType];
   const tickers = [];
   const modelled = hasSetPieces(file);
@@ -164,17 +190,6 @@ export function furnishSetRoom(group, roomType, createChandelier) {
       }));
     }
     return entry;
-  });
-  // Hung by the game, because Seek can tear them down.
-  plan.chandeliers?.forEach(({ x, y, z }) => {
-    const chandelier = createChandelier(true);
-    chandelier.position.set(x, y, z);
-    const light = new RoomLight(0xff2e3b, 1.2, 13, 1.7);
-    light.position.set(x, y - 1, z);
-    const halo = createHalo(0xff4a55, 2.2, 0.45);
-    halo.position.set(x, y - 0.9, z);
-    group.add(chandelier, light, halo);
-    lamps.push({ light, baseIntensity: light.intensity, group: chandelier, halo, hangsAt: { x, y } });
   });
   return { lamps, tickers, lift };
 }

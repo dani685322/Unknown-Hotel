@@ -1,17 +1,20 @@
 // Admin commands for the first-person hotel. Access control lives in Admin.js; which role gets which command
 // is decided by Secret Folder/UsernameAdmin.js, and the server checks it again before anything reaches another player.
-import { LAST_ROOM, ROOM_KEYWORDS, resolveRoomTarget } from './core/roomTarget.js';
+import { ROOM_KEYWORDS, ROOM_WORDS, resolveRoomTarget, roomWord } from './core/roomTarget.js';
+import { RACE, coatsText } from './core/raceClock.js';
 import { splitPlayers } from './core/adminTargets.js';
 import { roomKey, MOST_OF_A_KIND, isStacked } from './core/runRules.js';
 import { SPECIAL_ROOMS } from './world/specialRooms.js';
-import { FLOORS, doorName, floorOfRun, seedForFloor } from './world/floors.js';
+import { FLOORS, doorName, floorOfRun, isOut, lastRoomOf, seedForFloor } from './world/floors.js';
 import { loadHouseRules, saveHouseRules } from './data/houseRules.js';
 import { HALL_SHAPES } from './world/hallShapes.js';
 import { ASSIGNABLE_ROLES, ROLE_COMMANDS, findRole } from '../Secret Folder/UsernameAdmin.js';
 
 /** The number on the door, which counts on in the Cellars. */
 const pad = (room) => doorName(room, globalThis.doorsGame?.sessionSeed);
-const roomIds = () => Array.from({ length: LAST_ROOM + 1 }, (_, room) => pad(room));
+const lastRoom = () => lastRoomOf(globalThis.doorsGame?.sessionSeed);
+const gone = (room) => isOut(room, globalThis.doorsGame?.sessionSeed);
+const roomIds = () => Array.from({ length: lastRoom() + 1 }, (_, room) => pad(room));
 
 const ENTITIES = {
   rush: { slot: 'rushEntity', spawn: (game) => game.spawnRushOrAmbush(false) },
@@ -22,27 +25,32 @@ const ENTITIES = {
   porter: { slot: 'porterEntity', spawn: (game) => game.spawnGuest('porter') },
   linen: { slot: 'linenEntity', spawn: (game) => game.spawnGuest('linen') },
   sitter: { slot: 'sitterEntity', spawn: (game) => game.spawnGuest('sitter') },
-  concierge: { slot: 'conciergeEntity', spawn: (game) => { if (game.currentRoomData.roomType === 'longhall') game.meetConcierge(game.currentRoomData); } },
+  concierge: { slot: 'conciergeEntity', spawn: (game) => game.sendConcierge(game.currentRoomData) }, // only in his corridor
   figure: {
     slot: 'figureEntity',
     spawn: (game) => {
-      game.spawnFigure(game.currentRoomData.origin, game.currentRoomData.length);
-      // The library places its own Figure in every player's game, so only this one has to be announced.
+      game.spawnFigure(); // the Butler works only in the dining hall, the Stoker only in the Boiler House
+      game.spawnHunter?.(); // and each of them hunts in the last room of his floor
+      if (!game.figureEntity) return;
       game.multiplayer.broadcast({ type: 'spawnEntity', entityType: 'figure', room: game.currentRoomNum });
     },
   },
-  seek: { slot: 'seekEntity', spawn: (game) => game.spawnSeekChase(game.currentRoomData) },
+  seek: { slot: 'seekEntity', spawn: (game) => game.takeMasterKey() }, // only in its own hall
 };
 ENTITIES.chaser = ENTITIES.seek;
 // The Cellars give these parts to others.
 ENTITIES.clatter = ENTITIES.rush;
 ENTITIES.stoker = ENTITIES.figure;
+/** What an administrator types and reads, and the key it stands for. */
+const GUESTS = { rosace: 'rush', girandole: 'ambush', latchling: 'screech', gazelier: 'eyes', gloam: 'gloam', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', butler: 'figure', latchkey: 'seek', clatter: 'clatter', stoker: 'stoker' };
+const guestName = (key, entity) => ({ rush: entity?.kind === 'clatter' ? 'clatter' : 'rosace', figure: entity?.kind === 'stoker' ? 'stoker' : 'butler' }[key] ?? Object.keys(GUESTS).find((name) => GUESTS[name] === key) ?? key);
 const OTHER_NAMES = new Set(['chaser', 'clatter', 'stoker']);
 
+/** What `give` understands: name, picture, uses, and the key the game knows it by where that is another word. */
 const ITEMS = {
-  lighter: ['Lighter', '🔥', 100], flashlight: ['Flashlight', '🔦', 100],
-  vitamins: ['Vitamins', '💊', 3], lockpick: ['Lockpick', '🗝️', 3], crucifix: ['Crucifix', '✝️', 1],
-  key: ['Room Key', '🔑', 1],
+  lighter: ['Lighter', '🔥', 100], torch: ['Torch', '🔦', 100, 'flashlight'],
+  coffee: ['Night coffee', '☕', 3, 'vitamins'], passkey: ['Pass key', '🗝️', 3, 'lockpick'], sign: ['Do Not Disturb sign', '🔕', 1, 'crucifix'],
+  key: ['Room key', '🔑', 1],
 };
 
 export function activeEntities(game) {
@@ -51,7 +59,7 @@ export function activeEntities(game) {
     const entity = game[slot];
     if (!entity || OTHER_NAMES.has(type)) continue;
     if (slot === 'rushEntity' && entity.isAmbush !== (type === 'ambush')) continue;
-    found.push({ type, entity });
+    found.push({ type: guestName(type, entity), entity });
   }
   return found;
 }
@@ -82,7 +90,7 @@ export function registerHotelCommands(admin) {
   });
   const describe = (room) => {
     const plan = game.legacyRoomPlan(room);
-    return `${pad(room)}  ${(plan.roomType === 'standard' ? plan.variation : plan.roomType).padEnd(10)} ${plan.subtitle}`;
+    return `${pad(room)}  ${roomWord(plan.roomType === 'standard' ? plan.variation : plan.roomType).padEnd(10)} ${plan.subtitle}`;
   };
   // The world keeps moving behind the terminal, so get it out of the way when something may be coming.
   const done = (message) => {
@@ -99,7 +107,7 @@ export function registerHotelCommands(admin) {
   };
   const inRun = (run) => (args) => {
     if (!game.currentRoomData) return 'Start a run first.';
-    if (!game.isAlive) return game.currentRoomNum > LAST_ROOM ? 'This run is finished. Use restart for a new one.' : 'You are down. Use revive first.';
+    if (!game.isAlive) return gone(game.currentRoomNum) ? 'This run is finished. Use restart for a new one.' : 'You are down. Use revive first.';
     return run(args);
   };
   const add = (group, name, help, run, complete, options = {}) => admin.register(name, help, run, { group, complete, ...options });
@@ -149,19 +157,19 @@ export function registerHotelCommands(admin) {
   const goTo = (player) => {
     const avatar = game.multiplayer.remotePlayers.get(player);
     if (!avatar) return `${player} has not entered the hotel yet.`;
-    if (avatar.roomNum > LAST_ROOM) return `${player} has already escaped.`;
+    if (gone(avatar.roomNum)) return `${player} has already escaped.`;
     if (avatar.roomNum !== game.currentRoomNum) warp(avatar.roomNum, false, player === leader());
     else { game.assisted = true; game.placePlayer(avatar.targetPos.x, avatar.targetPos.z + 1); }
     return done(`Teleported to ${player}.`);
   };
-  add('Travel', 'tp', 'tp <room> [player|all]  012, +5, -3, next, prev, back, lobby, seek, library, courtyard, finale, dark, locked, dupe, kitchen, dining, laundry…\n    tp 48  just you     tp 48 all  everyone     tp 48 Claude  only Claude\n    tp Claude  go to Claude     tp all  bring everyone to you', inRun((args) => {
+  add('Travel', 'tp', 'tp <room> [player|all]  012, +5, -3, next, prev, back, lobby, library, dinner, concierge, chase, courtyard, finale, dark, locked, kitchen, laundry…\n    tp 48  just you     tp 48 all  everyone     tp 48 Claude  only Claude\n    tp Claude  go to Claude     tp all  bring everyone to you', inRun((args) => {
     const { players, rest, unknown, named } = splitPlayers(args, { me: me(), others: others() });
     if (unknown) return `${unknown} is not in your party.`;
     const away = players.filter((player) => player !== me());
     // "tp Claude me" brings Claude here, as "tp all" does for everyone.
     if (named && !rest.length) return players.includes(me()) ? bring(away) : goTo(away[0]);
     const room = targetRoom(rest);
-    if (room < 0) return `No room or player matches "${rest.join(' ')}". Try a number from ${pad(0)} to ${pad(LAST_ROOM)}, next, back or library.`;
+    if (room < 0) return `No room or player matches "${rest.join(' ')}". Try a number from ${pad(0)} to ${pad(lastRoom())}, next, back or library.`;
     const place = describe(room).replace(/ {2,}/g, ' ');
     // The others go first, so they are already there when this game announces a monster.
     const sent = send(away, room, { coming: players.includes(me()) });
@@ -187,22 +195,23 @@ export function registerHotelCommands(admin) {
     if (game.noclip && game.isAlive && game.currentRoomNum !== from) game.placePlayer(0, game.currentRoomData.origin.z - 2.2);
     return `Opened Door ${next}.`;
   }));
-  add('Travel', 'rooms', 'rooms [all|dark|locked|dupe|...]  list this run\'s rooms', (args) => {
+  add('Travel', 'rooms', 'rooms [all|dark|locked|miscount|...]  list this run\'s rooms', (args) => {
     if (!game.currentRoomData) return 'Start a run first.';
-    const filter = String(args[0] ?? '').toLowerCase();
-    const all = Array.from({ length: LAST_ROOM + 1 }, (_, room) => ({ room, plan: game.legacyRoomPlan(room) }));
+    const asked = String(args[0] ?? '').toLowerCase();
+    const filter = Object.hasOwn(ROOM_WORDS, asked) ? ROOM_WORDS[asked] : asked;
+    const all = Array.from({ length: lastRoom() + 1 }, (_, room) => ({ room, plan: game.legacyRoomPlan(room) }));
     let shown = all;
     if (filter && filter !== 'all') shown = all.filter(({ plan }) => plan.roomType === filter || plan.variation === filter);
     else if (!filter) shown = all.filter(({ room }) => room >= game.currentRoomNum - 2 && room <= game.currentRoomNum + 12);
-    if (!shown.length) return `No ${filter} rooms in this run.`;
+    if (!shown.length) return `No ${asked} rooms in this run.`;
     const lines = shown.map(({ room }) => `${room === game.currentRoomNum ? '>' : ' '} ${describe(room)}`);
     if (!filter) lines.push('  Showing nearby rooms. Use "rooms all" or "rooms dark" for more.');
     return lines.join('\n');
-  }, () => ['all', 'standard', 'dark', 'locked', 'dupe', ...Object.keys(HALL_SHAPES), ...Object.keys(SPECIAL_ROOMS)]);
+  }, () => ['all', 'standard', 'dark', 'locked', 'miscount', ...Object.keys(HALL_SHAPES), ...Object.keys(SPECIAL_ROOMS)]);
   add('Travel', 'where', 'where  show the room and player coordinates', () => {
     if (!game.currentRoomData) return 'Start a run first.';
     const p = game.playerPos;
-    return `${describe(Math.min(LAST_ROOM, game.currentRoomNum))}\n     x ${p.x.toFixed(2)}  y ${p.y.toFixed(2)}  z ${p.z.toFixed(2)}`;
+    return `${describe(Math.min(lastRoom(), game.currentRoomNum))}\n     x ${p.x.toFixed(2)}  y ${p.y.toFixed(2)}  z ${p.z.toFixed(2)}`;
   });
 
   // ---- Player ----
@@ -237,8 +246,8 @@ export function registerHotelCommands(admin) {
   addAimed('Player', 'revive', 'revive [player|all]  bring a player back and clear the death screen', () => {
     if (game.isAlive) return 'Already alive. Use heal instead.';
     if (!game.currentRoomData) return 'Start a run first.';
-    if (game.currentRoomNum > LAST_ROOM) return 'This run is finished. Use restart for a new one.';
-    // Admin revives are free: they do not spend the run's own Guiding Light revive.
+    if (gone(game.currentRoomNum)) return 'This run is finished. Use restart for a new one.';
+    // Admin revives are free: they do not spend the oil of the run's own Night Lamp.
     game.revivesLeft += 1;
     game.revivePlayer();
     document.getElementById('death-modal')?.classList.add('hidden');
@@ -249,18 +258,18 @@ export function registerHotelCommands(admin) {
   addAimed('Items', 'give', `give <${Object.keys(ITEMS).join('|')}> [how many] [player|all]  add an item`, inRun((args) => {
     const id = String(args[0] ?? '').toLowerCase();
     if (!Object.hasOwn(ITEMS, id)) return `Usage: give <${Object.keys(ITEMS).join('|')}> [how many] [player|all]`;
-    const [name, icon, usual] = ITEMS[id];
+    const [name, icon, usual, key = id] = ITEMS[id];
     const many = args[1] === undefined ? null : Number(args[1]);
-    if (many !== null && !(isStacked(id) && Number.isInteger(many) && many >= 1 && many <= MOST_OF_A_KIND)) return isStacked(id) ? `Give 1 to ${MOST_OF_A_KIND} of them.` : `You can only carry one ${name}.`;
+    if (many !== null && !(isStacked(key) && Number.isInteger(many) && many >= 1 && many <= MOST_OF_A_KIND)) return isStacked(key) ? `Give 1 to ${MOST_OF_A_KIND} of them.` : `You can only carry one ${name}.`;
     const charges = many ?? usual;
     const door = game.currentRoomNum + 1; // a key fits one door: the next one
-    const held = game.inventory.find((item) => item.id === id && (id !== 'key' || item.door === door));
-    if (held && held.charges >= (isStacked(id) ? MOST_OF_A_KIND : held.maxCharges)) return `Already carrying a full ${name}.`;
+    const held = game.inventory.find((item) => item.id === key && (id !== 'key' || item.door === door));
+    if (held && held.charges >= (isStacked(key) ? MOST_OF_A_KIND : held.maxCharges)) return `Already carrying a full ${name}.`;
     if (!held && game.inventory.length >= 6) return 'The inventory is full.';
-    game.addItem(id === 'key' ? roomKey(door, game.sessionSeed) : { id, name, icon, charges, maxCharges: charges });
-    return isStacked(id) ? `Added ${charges} × ${name}.` : `Added ${name}.`;
+    game.addItem(id === 'key' ? roomKey(door, game.sessionSeed) : { id: key, name, icon, charges, maxCharges: charges });
+    return isStacked(key) ? `Added ${charges} × ${name}.` : `Added ${name}.`;
   }), (index) => (index === 0 ? Object.keys(ITEMS) : []));
-  addAimed('Items', 'fuel', 'fuel [player|all]  recharge every lighter and flashlight', inRun(() => {
+  addAimed('Items', 'fuel', 'fuel [player|all]  recharge every lighter and torch', inRun(() => {
     const lights = game.inventory.filter((item) => ['lighter', 'flashlight'].includes(item.id));
     lights.forEach((item) => { item.charges = item.maxCharges; });
     return lights.length ? `Recharged ${lights.map((item) => item.name).join(' and ')}.` : 'No light source in the inventory.';
@@ -279,10 +288,11 @@ export function registerHotelCommands(admin) {
     ? game.inventory.map((item, index) => `${index + 1}. ${item.name} (${Math.ceil(item.charges ?? 0)}/${item.maxCharges ?? 1})`).join('\n')
     : 'Inventory is empty.'));
 
-  // ---- Entities ----
-  add('Entities', 'spawn', `spawn <${Object.keys(ENTITIES).join('|')}> [room]`, inRun((args) => {
-    const type = String(args[0] ?? '').toLowerCase();
-    if (!Object.hasOwn(ENTITIES, type)) return `Usage: spawn <${Object.keys(ENTITIES).join('|')}> [room]`;
+  // ---- Guests ----
+  add('Guests', 'spawn', `spawn <${Object.keys(GUESTS).join('|')}> [room]`, inRun((args) => {
+    const called = String(args[0] ?? '').toLowerCase();
+    if (!Object.hasOwn(GUESTS, called)) return `Usage: spawn <${Object.keys(GUESTS).join('|')}> [room]`;
+    const type = GUESTS[called];
     if (args[1]) {
       const room = targetRoom(args.slice(1));
       if (room < 0) return `No room matches "${args.slice(1).join(' ')}".`;
@@ -292,7 +302,7 @@ export function registerHotelCommands(admin) {
         send(companions, room, { coming: true, quiet: true });
         warp(room, true, companions.includes(leader()));
       }
-      if (['figure', 'stoker'].includes(type) && game.figureEntity) return done(`Spawned ${type} in ${describe(room).replace(/ {2,}/g, ' ')}`);
+      if (['figure', 'stoker'].includes(type) && game.figureEntity) return done(`Called the ${called} to ${describe(room).replace(/ {2,}/g, ' ')}`);
     }
     const { slot, spawn } = ENTITIES[type];
     if (game[slot]) {
@@ -301,28 +311,33 @@ export function registerHotelCommands(admin) {
     }
     game.assisted = true;
     spawn(game);
-    return game[slot] ? done(`Spawned ${type} (${game[slot].id}).`) : `${type} cannot appear in this room.`;
-  }), (index) => (index === 0 ? Object.keys(ENTITIES) : roomArgs()));
-  const kill = (args) => { game.assisted = true; return game.removeLegacyEntity(args[0]); };
-  add('Entities', 'kill', 'kill <type|id|all>  remove an entity, for the whole party', (args) => {
-    if (!args[0]) return 'Usage: kill <type|id|all>';
+    return game[slot] ? done(`Here comes the ${called} (${game[slot].id}).`) : `The ${called} cannot come into this room.`;
+  }), (index) => (index === 0 ? Object.keys(GUESTS) : roomArgs()));
+  const kill = (args) => {
+    game.assisted = true;
+    const word = String(args[0] ?? '').toLowerCase();
+    const key = Object.hasOwn(GUESTS, word) ? GUESTS[word] : word; // an administrator types the name, the game looks for the key
+    return game.removeLegacyEntity(key).replace(key, word);
+  };
+  add('Guests', 'kill', 'kill <name|id|all>  send a guest away, for the whole party', (args) => {
+    if (!args[0]) return 'Usage: kill <name|id|all>';
     // Entity ids are counted separately in each game, so the others are told the type instead.
     const wanted = args[0].toLowerCase();
     const match = activeEntities(game).find(({ type, entity }) => type === wanted || entity.id.toLowerCase() === wanted);
     const type = match?.type ?? wanted;
-    const known = type === 'all' || Object.hasOwn(ENTITIES, type);
+    const known = type === 'all' || Object.hasOwn(GUESTS, type);
     const result = kill(args);
     if (known) everywhere('kill', [type]);
     return result;
   }, () => ['all', ...activeEntities(game).map(({ type }) => type)], {
-    remote: (args) => { const result = kill(args); return result.startsWith('No active') ? '' : result; },
+    remote: (args) => { const result = kill(args); return result.startsWith('Nobody') ? '' : result; },
   });
-  add('Entities', 'entities', 'entities  list active entities', () => {
+  add('Guests', 'guests', 'guests  list the residents who are about', () => {
     const active = activeEntities(game);
     return active.length ? active.map(({ type, entity }) => {
       const distance = entity.mesh?.position.distanceTo(game.playerPos);
       return `${type.padEnd(9)} ${entity.id}${Number.isFinite(distance) ? `  ${distance.toFixed(1)} m away` : ''}`;
-    }).join('\n') : 'No active entities.';
+    }).join('\n') : 'Nobody is about.';
   });
 
   // ---- Roles ----
@@ -370,11 +385,12 @@ export function registerHotelCommands(admin) {
     game.startNewRun(seedForFloor(seed, floorOfRun(game.sessionSeed)));
     return `New run started on seed ${seed}.`;
   });
-  add('System', 'floor', 'floor [1|2]  1 is the hotel, 2 are the Cellars under it: starts a new run there', (args) => {
+  add('System', 'floor', `floor [${Object.keys(FLOORS).join('|')}]  ${Object.entries(FLOORS).map(([number, { name }]) => `${number} ${name}`).join(', ')}: starts a new run there`, (args) => {
     const now = floorOfRun(game.sessionSeed);
     if (args[0] === undefined) return `You are on floor ${now}: ${FLOORS[now].name}, ${FLOORS[now].doors}.`;
-    const next = { 1: 1, 2: 2, hotel: 1, up: 1, cellars: 2, cellar: 2, down: 2 }[String(args[0]).toLowerCase()];
-    if (!next) return 'Usage: floor 1 (the hotel) or floor 2 (the Cellars)';
+    const asked = args.join(' ').toLowerCase();
+    const next = Number(Object.entries(FLOORS).find(([number, { name, short }]) => [number, name.toLowerCase(), short.toLowerCase()].includes(asked))?.[0]) || { up: 1, cellar: 2, down: 2, stairs: 3, race: 3 }[asked];
+    if (!next) return `Usage: floor ${Object.entries(FLOORS).map(([number, { name }]) => `${number} (${name})`).join(', ')}`;
     if (game.multiplayer.party) {
       if (game.multiplayer.mode !== 'host') return 'Only the party leader can restart a shared run.';
       game.accountMenu.ws?.setFloor(next);
@@ -386,7 +402,18 @@ export function registerHotelCommands(admin) {
     game.showGameScreen();
     game.startNewRun();
     return `${FLOORS[next].name}, ${FLOORS[next].doors}.`;
-  }, () => ['1', '2', 'hotel', 'cellars'], { needs: 'seed' });
+  }, () => [...Object.keys(FLOORS), 'hotel', 'cellars', 'stairs'], { needs: 'seed' });
+  add('World', 'coats', 'coats <0-5>  how many pairs of the Livery follow you on the Back Stairs', inRun((args) => {
+    if (!game.race) return 'Only the Back Stairs have the Livery: floor 3';
+    if (args[0] === undefined) return `${coatsText(game.race.pairs)} behind you.`;
+    const pairs = Number(args[0]);
+    if (!Number.isInteger(pairs) || pairs < 0 || pairs > RACE.most) return 'Usage: coats <0-5>';
+    if (game.multiplayer.mode === 'client') return 'Only the party leader can change this.';
+    game.assisted = true;
+    game.race.pairs = pairs;
+    game.tellRace();
+    return `${coatsText(pairs)} behind you.`;
+  }), () => ['0', '1', '3', '5'], { needs: 'speed' });
   add('System', 'restart', 'restart  start a new run from Reception', () => {
     if (game.multiplayer.party) return newSharedRun();
     previousRoom = null;

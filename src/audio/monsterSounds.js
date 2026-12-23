@@ -17,16 +17,21 @@ export function heartOf(distance) {
  * Which voices are to be heard now, how loud (0 to 1) and how strained (0 calm, 1 furious).
  * Takes the game only to look at its monsters, so it can be tested with plain objects.
  */
-export function voicesOf({ playerPos: me, rushEntity: rush, seekEntity: seek, eyesEntity: eyes, gloamEntity: gloam, screechEntity: screech }) {
+export function voicesOf({ playerPos: me, rushEntity: rush, seekEntity: seek, eyesEntity: eyes, gloamEntity: gloam, screechEntity: screech, liveryEntity: livery }) {
   const voices = [];
   if (rush) {
     const waiting = rush.delayTimer > 0;
-    const level = waiting ? 0.12 : 0.16 + near(flat(rush.mesh.position, me), 52) ** 1.7 * 0.84;
+    // While it waits: the Girandole rings in the mirror it is in, the others are only just to be heard.
+    const level = waiting ? (rush.isAmbush ? 0.08 + near(flat(rush.mesh.position, me), 24) * 0.3 : 0.12) : 0.16 + near(flat(rush.mesh.position, me), 52) ** 1.7 * 0.84;
     voices.push({ kind: rush.isAmbush ? 'ambush' : rush.kind === 'clatter' ? 'clatter' : 'rush', level, strain: waiting ? 0 : near(flat(rush.mesh.position, me), 30) });
   }
-  if (seek) voices.push({ kind: 'seek', level: 0.3 + near(flat(seek.mesh.position, me), 24) * 0.7, strain: near(flat(seek.mesh.position, me), 12) });
+  if (seek) { // you hear it roll through the whole hall, and try its keys at a bolted door
+    const away = flat(seek.mesh.position, me);
+    voices.push({ kind: seek.mode === 'rattles' ? 'tries' : 'seek', level: seek.mode === 'gathers' ? 0.08 : 0.22 + near(away, 34) ** 1.3 * 0.78, strain: near(away, 20) });
+  }
   if (eyes) voices.push({ kind: 'eyes', level: near(flat(eyes.mesh.position, me), 17), strain: 0.3 });
   if (gloam) voices.push({ kind: 'gloam', level: near(Math.abs((gloam.front ?? me.z) - me.z), 22, 0.12), strain: 0 });
+  if (livery) voices.push({ kind: 'livery', level: 0.14 + near(Math.abs(livery.mesh.position.z - me.z), 45) ** 1.5 * 0.86, strain: near(Math.abs(livery.mesh.position.z - me.z), 14) });
   if (screech) voices.push({ kind: 'screech', level: 0.4, strain: 0.5 });
   return voices.filter(({ level }) => level > 0.01);
 }
@@ -69,17 +74,19 @@ function workshop(ctx) {
 
 /** Each voice: builds its parts into `out` and returns what changes with the strain. */
 const VOICES = {
-  // Wind pushed through a hallway by something heavy, chugging like a train.
+  // A millstone of plaster that turns along the ceiling: it grinds, it knocks against the beams, and what it breaks off rains down.
   rush(w, out) {
-    const wind = w.filter('bandpass', 260, 0.6);
-    const chug = w.gain(0.75);
-    w.wobble(chug.gain, 10.5, 0.28);
-    w.hiss().connect(wind).connect(w.gain(1.5)).connect(chug).connect(out);
-    const roar = w.osc('sawtooth', 49);
-    const low = w.filter('lowpass', 210, 1.4);
-    roar.connect(w.grit(3)).connect(low).connect(w.gain(0.5)).connect(chug);
-    w.osc('sine', 33).connect(w.gain(0.5)).connect(out);
-    return (strain, set) => { set(wind.frequency, 240 + strain * 760); set(roar.frequency, 47 + strain * 26); set(low.frequency, 200 + strain * 520); };
+    const stone = w.filter('lowpass', 420, 1.2);
+    const turn = w.gain(0.7);
+    const pace = w.wobble(turn.gain, 6.2, 0.3, 'triangle');
+    w.hiss().connect(stone).connect(w.gain(1.9)).connect(turn).connect(out);
+    const knock = w.gain(0.2);
+    const beams = w.wobble(knock.gain, 8.7, 0.2, 'square');
+    w.hiss().connect(w.filter('bandpass', 780, 2.2)).connect(w.gain(1.5)).connect(knock).connect(out);
+    const crumbs = w.filter('highpass', 3600, 0.7);
+    w.hiss().connect(crumbs).connect(w.gain(0.16)).connect(out);
+    w.osc('triangle', 37).connect(w.gain(0.55)).connect(out);
+    return (strain, set) => { set(stone.frequency, 380 + strain * 900); set(pace.frequency, 5.6 + strain * 3); set(beams.frequency, 8 + strain * 5); set(crumbs.frequency, 3900 - strain * 1300); };
   },
   // Iron on iron: wheels that jump the rails, a rattle of keys, and the ground that shakes.
   clatter(w, out) {
@@ -115,33 +122,51 @@ const VOICES = {
     w.osc('sine', 2093).connect(w.gain(0.035)).connect(shiver);
     return (strain, set) => { set(wind.frequency, 1000 + strain * 1700); set(a.frequency, 134 + strain * 70); set(b.frequency, 141 + strain * 86); };
   },
-  // Something thick that boils along the floor, with a thin alarm above it.
+  // A brass hoop on floorboards: a rumble that swells once in every turn, the boards that knock under it, and forty keys swinging along.
   seek(w, out) {
-    const mud = w.filter('lowpass', 170, 5);
-    w.wobble(mud.frequency, 3.7, 90);
-    w.hiss().connect(mud).connect(w.gain(2)).connect(out);
-    const beat = w.gain(0.5);
-    const pulse = w.wobble(beat.gain, 4.4, 0.45, 'square');
-    const drone = w.osc('sawtooth', 73.400);
-    drone.connect(w.filter('lowpass', 340, 1)).connect(w.gain(0.4)).connect(beat).connect(out);
-    const thin = w.gain(0.03);
-    w.osc('sine', 932).connect(thin).connect(beat);
-    w.osc('sine', 988).connect(thin);
-    return (strain, set) => { set(pulse.frequency, 4.2 + strain * 3.4); set(drone.frequency, 72 + strain * 20); set(thin.gain, 0.02 + strain * 0.06); };
+    const boards = w.filter('lowpass', 230, 1.3);
+    const turn = w.gain(0.62);
+    const pace = w.wobble(turn.gain, 1.9, 0.34);
+    w.hiss().connect(boards).connect(w.gain(2.3)).connect(turn).connect(out);
+    const hoop = w.osc('triangle', 61);
+    hoop.connect(w.gain(0.42)).connect(turn);
+    const knock = w.gain(0.13);
+    const planks = w.wobble(knock.gain, 8, 0.13, 'square');
+    w.hiss().connect(w.filter('bandpass', 560, 3.4)).connect(w.gain(1.9)).connect(knock).connect(out);
+    const keys = w.gain(0.02);
+    const swing = w.wobble(keys.gain, 5.7, 0.02, 'triangle');
+    [1873, 2411, 3307, 4139].forEach((pitch) => w.osc('triangle', pitch).connect(keys)); // forty keys never agree on a note
+    keys.connect(out);
+    return (strain, set) => { set(pace.frequency, 1.9 + strain * 1.1); set(boards.frequency, 210 + strain * 430); set(hoop.frequency, 58 + strain * 20); set(planks.frequency, 7 + strain * 7); set(swing.frequency, 5 + strain * 5); };
   },
-  // Many mouths whispering, none of them near.
+  // The same ring in front of a bolted door: it tries one key after the other, and leans on the wood.
+  tries(w, out) {
+    const keys = w.gain(0.035);
+    const hand = w.wobble(keys.gain, 6.3, 0.035, 'square');
+    w.wobble(keys.gain, 2.1, 0.02);
+    [1721, 2273, 2963, 3719].forEach((pitch) => w.osc('triangle', pitch).connect(keys));
+    keys.connect(out);
+    const lock = w.gain(0.2);
+    w.wobble(lock.gain, 4.7, 0.2, 'square');
+    w.hiss().connect(w.filter('bandpass', 2500, 4)).connect(w.gain(1.5)).connect(lock).connect(out);
+    const wood = w.gain(0.3);
+    w.wobble(wood.gain, 1.7, 0.3);
+    w.hiss().connect(w.filter('lowpass', 170, 2)).connect(w.gain(2.1)).connect(wood).connect(out);
+    return (strain, set) => { set(hand.frequency, 5.4 + strain * 2.6); };
+  },
+  // Gas that burns in nine globes: a steady breath, small flames that flutter, and brass that creaks as it turns.
   eyes(w, out) {
-    [[1500, 5.3], [2300, 7.1], [3100, 6.2]].forEach(([pitch, rate]) => {
-      const mouth = w.filter('bandpass', pitch, 5);
-      const lips = w.gain(0.3);
-      w.wobble(lips.gain, rate, 0.3, 'triangle');
-      w.wobble(lips.gain, rate * 0.23, 0.22);
-      w.hiss().connect(mouth).connect(lips).connect(w.gain(0.75)).connect(out);
-    });
-    const choir = w.gain(0.035);
-    w.wobble(choir.gain, 0.6, 0.025);
-    [440, 466.200, 554.400].forEach((pitch) => w.osc('sine', pitch).connect(choir));
-    choir.connect(out);
+    w.hiss().connect(w.filter('bandpass', 2100, 0.9)).connect(w.gain(0.34)).connect(out);
+    const flames = w.gain(0.3);
+    w.wobble(flames.gain, 9.3, 0.13, 'triangle');
+    w.wobble(flames.gain, 2.7, 0.1);
+    w.hiss().connect(w.filter('lowpass', 340, 1.1)).connect(w.gain(1.7)).connect(flames).connect(out);
+    const brass = w.gain(0.02);
+    w.wobble(brass.gain, 0.7, 0.02);
+    const creak = w.osc('sawtooth', 171);
+    w.wobble(creak.frequency, 1.3, 14);
+    creak.connect(w.filter('bandpass', 860, 6)).connect(w.gain(4)).connect(brass).connect(out);
+    w.osc('sine', 98).connect(w.gain(0.07)).connect(out);
     return () => {};
   },
   // A long cold sigh.
@@ -154,36 +179,50 @@ const VOICES = {
     w.osc('sine', 58.300).connect(w.gain(0.4)).connect(sigh);
     return () => {};
   },
-  // Tiny claws and a giggle that is not there when you listen.
+  // Ten pairs of boots that are not there, and a jingle of small bells after every step.
+  livery(w, out) {
+    const step = w.gain(0.3);
+    const beat = w.wobble(step.gain, 2.5, 0.3, 'square');
+    w.hiss().connect(w.filter('lowpass', 190, 1.6)).connect(w.gain(2.6)).connect(step).connect(out);
+    const cloth = w.filter('bandpass', 760, 0.9);
+    w.hiss().connect(cloth).connect(w.gain(0.35)).connect(step);
+    const bells = w.gain(0.03);
+    const shake = w.wobble(bells.gain, 5, 0.03, 'square');
+    [1397, 1720, 2093, 2489, 3136].forEach((pitch) => w.osc('triangle', pitch).connect(bells));
+    bells.connect(out);
+    w.osc('sine', 41).connect(w.gain(0.35)).connect(out);
+    return (strain, set) => { set(beat.frequency, 2.5 + strain * 0.8); set(shake.frequency, 5 + strain * 1.6); set(cloth.frequency, 760 + strain * 500); };
+  },
+  // Seven keys that swing, although you do not move, and porcelain that knocks against them.
   screech(w, out) {
-    const claws = w.gain(0.2);
-    w.wobble(claws.gain, 13, 0.2, 'square');
-    w.hiss().connect(w.filter('highpass', 4200, 1)).connect(claws).connect(w.gain(0.5)).connect(out);
-    const giggle = w.gain(0.03);
-    w.wobble(giggle.gain, 8, 0.03);
-    const throat = w.osc('triangle', 640);
-    w.wobble(throat.frequency, 8, 60);
-    throat.connect(giggle).connect(out);
+    const keys = w.gain(0.03);
+    w.wobble(keys.gain, 1.25, 0.022);
+    w.wobble(keys.gain, 5.3, 0.012, 'triangle');
+    [2093, 2637, 3322, 4435].forEach((pitch) => w.osc('triangle', pitch).connect(keys));
+    keys.connect(out);
+    const china = w.gain(0.05);
+    w.wobble(china.gain, 2.5, 0.05, 'square');
+    w.hiss().connect(w.filter('bandpass', 2900, 7)).connect(w.gain(1.4)).connect(china).connect(out);
     return () => {};
   },
 };
 /** Balanced by measuring each one at full strength: Rush about -15 dB, the others 5 to 12 dB below. */
-const LOUDNESS = { clatter: 0.48, rush: 0.62, ambush: 1.4, seek: 0.9, eyes: 1.2, gloam: 0.3, screech: 0.7 };
+const LOUDNESS = { clatter: 0.48, rush: 0.44, ambush: 1.4, seek: 0.62, tries: 1.1, eyes: 0.9, gloam: 0.3, screech: 0.7, livery: 0.9 };
 
 /** The blow when one of them has got you: a burst of noise, a chord that bends, and what makes it theirs. */
 const SCARES = {
-  rush: { noise: [1400, 120], chord: [92, 138, 185, 277], bend: 1.9, type: 'sawtooth', length: 0.9 },
-  ambush: { noise: [5200, 900], chord: [740, 784, 1109, 1480], bend: 0.55, type: 'sawtooth', length: 0.75 },
+  rush: { noise: [2600, 110], chord: [55, 73, 98], bend: 0.5, type: 'triangle', length: 1.0, crash: true }, // half a ceiling on your shoulders
+  ambush: { noise: [6200, 2100], chord: [1568, 1661, 2349, 3136], bend: 0.93, type: 'triangle', length: 0.95 }, // a tray of glasses
   screech: { noise: [6500, 2400], chord: [1244, 1318, 1865], bend: 1.35, type: 'square', length: 0.5 },
   figure: { noise: [700, 90], chord: [65, 98, 139, 208], bend: 0.62, type: 'sawtooth', length: 1.2 },
   clatter: { noise: [3600, 260], chord: [148, 211, 337, 1187], bend: 1.5, type: 'square', length: 1.0, crash: true },
   stoker: { noise: [1100, 80], chord: [55, 82, 117, 196], bend: 0.7, type: 'sawtooth', length: 1.2 },
-  seek: { noise: [900, 60], chord: [110, 117, 165, 233], bend: 0.5, type: 'sawtooth', length: 1.0 },
+  seek: { noise: [3300, 220], chord: [147, 523, 831, 1397], bend: 0.72, type: 'triangle', length: 1.0, crash: true },
   porter: { noise: [2600, 300], chord: [1568, 1661], bend: 1, type: 'triangle', length: 1.1, crash: true },
   linen: { noise: [3800, 500], chord: [311, 330, 466], bend: 1.7, type: 'triangle', length: 0.8 },
   sitter: { noise: [3000, 1500], chord: [554, 587, 831, 880, 1175], bend: 1.04, type: 'sawtooth', length: 1.0 },
   concierge: { noise: [4200, 700], chord: [784, 831, 1568, 1661], bend: 0.7, type: 'triangle', length: 1.1, crash: true },
-  dupe: { noise: [2200, 200], chord: [156, 220, 311], bend: 1.6, type: 'square', length: 0.6 },
+  livery: { noise: [1800, 140], chord: [98, 1397, 1720, 2093], bend: 0.8, type: 'triangle', length: 1.2, crash: true },
   other: { noise: [2000, 300], chord: [185, 280, 425, 620], bend: 1.4, type: 'sawtooth', length: 0.65 },
 };
 

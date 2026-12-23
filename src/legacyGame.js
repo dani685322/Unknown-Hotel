@@ -21,7 +21,10 @@ import { installMotion } from './motionMethods.js';
 import { installTeamwork } from './teamMethods.js';
 import { installRegister, killerPortrait } from './registerMethods.js';
 import { installShop } from './shopMethods.js';
-import { LIFT_DOOR, installArrival } from './arrivalMethods.js';
+import { installNight } from './nightMethods.js';
+import { lostState } from './core/lostThings.js';
+import { installArrival } from './arrivalMethods.js';
+import { installCheckout } from './checkoutMethods.js';
 import { installDawn } from './dawnMethods.js';
 import { GuestRegister } from './ui/GuestRegister.js';
 import { OutfitShop } from './ui/OutfitShop.js';
@@ -30,7 +33,9 @@ import { dress } from './entities/outfit.js';
 import { HouseRules } from './ui/HouseRules.js';
 import { goldFactor, lampsOut, loadHouseRules, rulesInWords, saveHouseRules, withRules } from './data/houseRules.js';
 import { GESTURES, gestureFromChat } from './core/teamwork.js';
-import { POWER_PATROL, RIDE_SECONDS } from './core/puzzles.js';
+import { RIDE_SECONDS } from './core/puzzles.js';
+import { errandIn, installErrands } from './errandMethods.js';
+import { errandSamples } from './props/errandPieces.js';
 import { chooseTarget } from './core/closeUp.js';
 import { createCreature, creatureSamples, loadMonsterModels } from './entities/monsterModels.js';
 import { findRole } from '../Secret Folder/UsernameAdmin.js';
@@ -39,19 +44,39 @@ import { createDoorNumbers } from './props/doorNumbers.js';
 import { HeldItems } from './props/heldItems.js';
 import { NICHE, planHallway } from './world/hallway.js';
 import { SCENE_AIR, SPECIAL_ROOMS } from './world/specialRooms.js';
-import { chooseBookSpots, furnishSetRoom, setPlan } from './world/setRooms.js';
+import { furnishSetRoom, setPlan } from './world/setRooms.js';
 import { createWindowRain, updateWeather } from './graphics/weather.js';
 import { CARPET_METRES, FLOOR_METRES, PAPER_METRES, RUNNER, carpetOf, floorOfKind, groundOf, patternedPlane, plasterOf, runnerOf, wallpaperOf } from './graphics/wallpaper.js';
 import { DEPTHS, WINGS, newWing, styleOf, wingOf } from './world/wings.js';
 import { createWater } from './graphics/water.js';
-import { FLOORS, doorName, floorOfRun, readFloor, sceneOf, seedForFloor } from './world/floors.js';
+import { BUILD, FLOORS, doorName, floorIsKnown, floorOfRun, floorRecord, lastRoomOf, placeOf, readFloor, sceneOf, seedForFloor } from './world/floors.js';
+import { HALL_SHAPES } from './world/hallShapes.js';
+import { clockText, raceState } from './core/raceClock.js';
+import { installRace } from './raceMethods.js';
+import { itemName } from './data/itemNames.js';
+import { hudHour } from './core/nightHours.js';
+
+/** The colour of every small light that shows the way: a warm oil flame. */
+const NIGHT_LAMP = 0xffb45a;
+/** Night coffee: seconds without losing breath, and seconds with shaking hands afterwards. */
+const COFFEE = { awake: 8, shaky: 15 };
+/** The door sign: seconds you can hold it up, and seconds until you can lift it again. */
+const SIGN = { up: 3, rest: 5 };
+import { BUILDING, carryOldRun } from './data/rebuilt.js';
 import { floorOf, installHotelSounds } from './audio/hotelSounds.js';
 import { installMonsterSounds, voicesOf } from './audio/monsterSounds.js';
+import { installCoverSounds } from './audio/coverSounds.js';
+import { installSmallSounds } from './audio/smallSounds.js';
+import { installLobbySounds } from './audio/lobbySounds.js';
+import { COVER_WORDS } from './entities/coverRules.js';
+import { coverSamples } from './entities/coverDrawing.js';
 import { installRoomSounds, soundsOf } from './audio/roomSounds.js';
 import { CHASE_STAMINA } from './entities/chase.js';
-import { HIDE, hideClock } from './entities/smallOnes.js';
-import { CONCIERGE } from './entities/conciergeRules.js';
-import { LAST_ROOM, keepInside, layOutHotel, roomAt, throughDoor, whereTheyStand, withinReach } from './world/hotelLayout.js';
+import { CALL_WORDS } from './entities/callRules.js';
+import { callSamples } from './entities/callLamps.js';
+import { FLOWER_WORDS } from './entities/flowerRules.js';
+import { petalSamples } from './entities/flowerPetals.js';
+import { keepInside, layOutHotel, roomAt, throughDoor, whereTheyStand, withinReach } from './world/hotelLayout.js';
 import { PostFX } from './graphics/PostFX.js';
 import { createDustField, updateDustField } from './graphics/DustField.js';
 import { createHalo, createLightShaft } from './graphics/Glow.js';
@@ -125,7 +150,7 @@ import './ui/admin-terminal.css';
                 const moods = {
                     dark: [35, 0.052], seek: [51, 0.03], library: [40, 0.028],
                     courtyard: [54, 0.022], finale: [48, 0.034], dawn: [66, 0.004], standard: [44, 0.035],
-                    vaults: [41, 0.036], works: [62, 0.036], mine: [34, 0.04], drowned: [38, 0.038], deep: [30, 0.045], engine: [56, 0.045],
+                    vaults: [41, 0.036], works: [62, 0.036], mine: [34, 0.04], luggage: [46, 0.036], drowned: [38, 0.038], deep: [30, 0.045], engine: [56, 0.045],
                 };
                 const [frequency, volume] = moods[roomType] ?? SPECIAL_ROOMS[roomType]?.hum ?? moods.standard;
                 const now = this.ctx.currentTime;
@@ -133,7 +158,7 @@ import './ui/admin-terminal.css';
                 this.ambientGain.gain.cancelScheduledValues(now);
                 this.ambientOsc.frequency.setTargetAtTime(frequency, now, 0.8);
                 this.ambientGain.gain.setTargetAtTime(volume, now, 0.8);
-                this.setAir(...({ courtyard: [2400, 0.055], finale: [210, 0.11], dawn: [3200, 0.009], vaults: [380, 0.012], works: [300, 0.05], mine: [220, 0.03], drowned: [800, 0.028], deep: [180, 0.045], engine: [240, 0.08] }[roomType] ?? SPECIAL_ROOMS[roomType]?.air ?? [1500, 0.011])); // elsewhere the storm is only a whisper behind the windows
+                this.setAir(...({ courtyard: [2400, 0.055], dawn: [3200, 0.009], vaults: [380, 0.012], works: [300, 0.05], mine: [220, 0.03], luggage: [420, 0.02], drowned: [800, 0.028], deep: [180, 0.045], engine: [240, 0.08] }[roomType] ?? SPECIAL_ROOMS[roomType]?.air ?? [1500, 0.011])); // elsewhere the storm is only a whisper behind the windows
             }
 
             /** A steady hiss behind everything, dulled to `pitch` hertz: rain when it is high, big machines when it is low. */
@@ -253,28 +278,7 @@ import './ui/admin-terminal.css';
                 });
             }
 
-            playScreechPsst() {
-                if (!this.ctx) return;
-                const now = this.ctx.currentTime;
-                const bufferSize = this.ctx.sampleRate * 0.22;
-                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-                const data = buffer.getChannelData(0);
-                for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1);
-                const noise = this.ctx.createBufferSource();
-                noise.buffer = buffer;
-                const filter = this.ctx.createBiquadFilter();
-                filter.type = 'highpass';
-                filter.frequency.value = 3200;
-                const gain = this.ctx.createGain();
-                gain.gain.setValueAtTime(0.35, now);
-                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
-                noise.connect(filter);
-                filter.connect(gain);
-                gain.connect(this.masterGain);
-                noise.start(now);
-            }
-
-            playCrucifixBanish() {
+            playDoorSign() {
                 if (!this.ctx) return;
                 const now = this.ctx.currentTime;
                 [261.63, 329.63, 392.00, 523.25, 659.25].forEach((f, i) => {
@@ -491,7 +495,7 @@ import './ui/admin-terminal.css';
                     for (let i = 1; i <= 5; i++) {
                         ctx.strokeRect(i * 20, i * 15, 256 - i * 40, 192 - i * 30);
                     }
-                    ctx.fillStyle = '#4fd1ff';
+                    ctx.fillStyle = '#ffb45a';
                     ctx.globalAlpha = 0.25;
                     ctx.fillRect(114, 82, 28, 42);
                     ctx.globalAlpha = 1;
@@ -536,6 +540,9 @@ import './ui/admin-terminal.css';
          * 4. PEERJS WEBRTC MULTIPLAYER & 3D AVATAR CONTROLLER
          * Allows Hosting/Joining via 4-letter Room Codes + Optional AI Co-Op Bot
          ***********************************************************************/
+        /** What a game tells by itself, by its clock or because somebody asked. The other messages about puzzles mean that a hand has touched something. */
+        const CLOCKWORK = new Set(['race', 'ring', 'errands', 'round', 'board', 'mirrors', 'beams', 'train', 'ask', 'state', 'lamp']);
+
         class MultiplayerManager {
             constructor(game) {
                 this.game = game;
@@ -625,7 +632,7 @@ import './ui/admin-terminal.css';
                 this.myName = (playerName || 'Host').trim().slice(0, 14);
                 this.roomCode = this.generateCode();
                 this.mode = 'host';
-                const peerId = `doors3d-hotel-${this.roomCode}`;
+                const peerId = `unknown-hotel-${BUILD}-${this.roomCode}`; // with the number of the building, so that an older page does not join another hotel
                 this.setStatus(`Connecting Room ${this.roomCode}...`);
 
                 try {
@@ -688,7 +695,7 @@ import './ui/admin-terminal.css';
 
                 this.peer.on('open', (id) => {
                     this.myId = id;
-                    const hostPeerId = `doors3d-hotel-${cleanCode}`;
+                    const hostPeerId = `unknown-hotel-${BUILD}-${cleanCode}`;
                     const conn = this.peer.connect(hostPeerId, { reliable: true });
                     this.setupConnection(conn);
                 });
@@ -712,11 +719,9 @@ import './ui/admin-terminal.css';
                             sessionSeed: this.game.sessionSeed,
                             currentRoomNum: this.game.currentRoomNum,
                             originZ: this.game.currentRoomData ? this.game.currentRoomData.origin.z : 0,
-                            books: [...this.game.booksTaken],
-                            paper: this.game.paperFound === true,
                             puzzles: this.game.puzzleState()
                         });
-                        this.addChatMessage('System', 'A new explorer entered the elevator!', '#34d399');
+                        this.addChatMessage('System', 'A new guest has arrived.', '#34d399');
                     } else {
                         this.setStatus(`🟢 Connected to Co-Op Room ${this.roomCode}!`);
                         document.getElementById('title-modal').classList.add('hidden');
@@ -761,10 +766,10 @@ import './ui/admin-terminal.css';
                     const room = this.game.currentRoomNum;
                     // Everyone says hello again after a restart; only announce people who are new.
                     if (!this.remotePlayers.has(senderPeerId)) this.addChatMessage('Hotel', `${senderPeerId} joined the party.`, '#34d399');
-                    if (this.mode === 'host' && room > 0 && room <= 100 && this.game.currentRoomData) {
+                    if (this.mode === 'host' && room > 0 && room <= this.game.lastRoom && this.game.currentRoomData) {
                         this.party?.send({
                             type: 'welcome', sessionSeed: this.game.sessionSeed, currentRoomNum: room,
-                            originZ: this.game.currentRoomData.origin.z, books: [...this.game.booksTaken], paper: this.game.paperFound === true, puzzles: this.game.puzzleState(), lastEntityRoom: this.game.lastEntityRoom,
+                            originZ: this.game.currentRoomData.origin.z, puzzles: this.game.puzzleState(), lastEntityRoom: this.game.lastEntityRoom, race: this.game.race ? raceState(this.game.race) : null,
                         }, senderPeerId);
                     }
                     return;
@@ -787,13 +792,13 @@ import './ui/admin-terminal.css';
                 }
 
                 if (msg.type === 'welcome') {
-                    if (!Number.isFinite(Number(msg.sessionSeed)) || !Number.isInteger(msg.currentRoomNum) || msg.currentRoomNum < 0 || msg.currentRoomNum > LAST_ROOM) return;
+                    if (!Number.isFinite(Number(msg.sessionSeed)) || !Number.isInteger(msg.currentRoomNum) || msg.currentRoomNum < 0 || !floorIsKnown(msg.sessionSeed) || msg.currentRoomNum > lastRoomOf(msg.sessionSeed)) return;
                     if (this.party && msg.sessionSeed !== this.party.seed) return;
-                    if (this.game.waitsForCellars(msg.sessionSeed, () => this.handleMessage(senderPeerId, msg))) return; // with everything it says
+                    if (this.game.waitsForFloor(msg.sessionSeed, () => this.handleMessage(senderPeerId, msg))) return; // with everything it says
                     this.game.joinRunAt(msg.sessionSeed, msg.currentRoomNum, Number(msg.originZ) || 0);
                     if (Number.isInteger(msg.lastEntityRoom)) this.game.lastEntityRoom = Math.min(msg.lastEntityRoom, this.game.currentRoomNum);
-                    this.game.restoreBooks(msg.books, msg.paper === true);
-                    this.game.restorePuzzles(msg.puzzles);
+                    this.game.restorePuzzles(msg.puzzles, senderPeerId);
+                    this.game.takeRace(msg.race, senderPeerId, true);
                     this.game.showBanner(`👥 Synced into Co-Op Room ${this.roomCode} (Door ${doorName(msg.currentRoomNum, msg.sessionSeed)})!`);
                 } else if (msg.type === 'state') {
                     const pid = msg.id || senderPeerId;
@@ -818,11 +823,11 @@ import './ui/admin-terminal.css';
                     avatar.crouching = Boolean(msg.crouching);
                     avatar.lightOn = Boolean(msg.lightOn);
                     this.dressAvatar(avatar, readOutfit(msg));
-                    avatar.roomNum = THREE.MathUtils.clamp(Math.trunc(state[5]), 0, 101);
+                    avatar.roomNum = THREE.MathUtils.clamp(Math.trunc(state[5]), 0, this.game.lastRoom + 1);
                     avatar.lastSeen = performance.now();
                     this.updateCoopHUD();
                 } else if (msg.type === 'doorOpened') {
-                    if (!Number.isInteger(msg.newRoomNum) || msg.newRoomNum < 1 || msg.newRoomNum > LAST_ROOM + 1) return;
+                    if (!Number.isInteger(msg.newRoomNum) || msg.newRoomNum < 1 || msg.newRoomNum > this.game.lastRoom + 1) return;
                     // In a party, only players standing in the same room go through a door together.
                     this.act(senderPeerId, 'use');
                     const ahead = msg.newRoomNum - this.game.currentRoomNum;
@@ -833,29 +838,24 @@ import './ui/admin-terminal.css';
                         this.game.syncDoorAdvance(msg.newRoomNum, msg.nextOriginZ);
                     }
                 } else if (msg.type === 'spawnEntity') {
-                    // Eyes, Gloam, Figure and Seek live in one room; ignore one that arrives after we have moved on.
+                    // Eyes, Gloam and Figure live in one room; ignore one that arrives after we have moved on.
                     if (msg.room !== undefined && msg.room !== this.game.currentRoomNum) return;
                     // Whoever takes over the lead keeps the usual gap between monsters.
                     if (['rush', 'ambush', 'eyes', 'gloam', 'porter', 'linen', 'sitter'].includes(msg.entityType)) this.game.lastEntityRoom = this.game.currentRoomNum;
-                    if (msg.entityType === 'figure' && this.game.currentRoomData && !this.game.figureEntity) this.game.spawnFigure(this.game.currentRoomData.origin, this.game.currentRoomData.length);
+                    if (msg.entityType === 'figure') { this.game.spawnFigure(); this.game.spawnHunter(); } // in a carrying room, or in the last one
                     if (msg.entityType === 'rush') this.game.spawnRushOrAmbush(false, true);
                     if (msg.entityType === 'ambush') this.game.spawnRushOrAmbush(true, true);
                     if (msg.entityType === 'eyes' && this.game.currentRoomData) this.game.spawnEyes(this.game.currentRoomData, true);
                     if (msg.entityType === 'screech') this.game.spawnScreech(true);
                     if (['porter', 'linen', 'sitter'].includes(msg.entityType)) this.game.spawnGuest(msg.entityType, true);
                     if (msg.entityType === 'gloam' && this.game.currentRoomData) this.game.spawnGloam(this.game.currentRoomData, true);
-                    if (msg.entityType === 'seek' && this.game.currentRoomData) this.game.spawnSeekChase(this.game.currentRoomData, true);
-                } else if (msg.type === 'bookCollected') {
-                    if (this.party && this.game.currentRoomData?.roomType !== 'library') return;
-                    this.act(senderPeerId, 'use');
-                    if (this.game.takeBook(msg.bookIndex)) this.game.showBanner(`📚 A teammate found a book: ${this.game.booksFound} of 5.`);
                 } else if (msg.type === 'gesture') {
                     this.act(senderPeerId, String(msg.clip));
                 } else if (msg.type === 'helpUp') {
                     this.act(senderPeerId, 'use');
                     if (msg.target === this.myId) this.game.getUp(String(msg.name || senderPeerId).slice(0, 24));
                 } else if (msg.type === 'puzzle') {
-                    this.act(senderPeerId, 'use');
+                    if (!(CLOCKWORK.has(msg.what) || msg.news?.what === 'staff') || msg.used === true || msg.turns === true) this.act(senderPeerId, 'use');
                     this.game.receivePuzzle(msg, senderPeerId);
                 } else if (msg.type === 'chat') {
                     if (isGreeting(msg.text)) this.act(senderPeerId, 'wave');
@@ -987,7 +987,7 @@ import './ui/admin-terminal.css';
                 if (this.botActive) {
                     this.dressAvatar(this.createRemoteAvatar(this.botId, 'Hotel Buddy (AI)'), { hat: 'bellhop', coat: 'claret' });
                     this.addChatMessage('Hotel Buddy (AI)', 'Ready to explore The Hotel together!', '#34d399');
-                    this.game.showBanner('🤖 AI Co-Op Teammate joined your elevator!');
+                    this.game.showBanner('🤖 A hotel buddy has joined you.');
                 } else {
                     this.removeRemoteAvatar(this.botId);
                     this.game.showBanner('🤖 AI Co-Op Teammate left.');
@@ -1090,11 +1090,11 @@ import './ui/admin-terminal.css';
                         z: this.game.playerPos.z,
                         rz: this.game.playerPos.z - (this.game.currentRoomData?.origin.z ?? 0), // rooms start at different places for each player
                         yaw: this.game.yaw,
-                        crouching: this.game.isCrouching,
+                        crouching: this.game.isCrouching || Boolean(this.game.seat), // whoever sits is lower as well
                         hiding: this.game.isHiding,
                         hp: this.game.hp,
                         downed: Math.max(0, Math.ceil(this.game.down?.left ?? 0)),
-                        lightOn: this.game.itemLightOn,
+                        lightOn: this.game.carriesLight(), // the flowers of the winter garden feel it
                         hat: this.outfit.hat,
                         coat: this.outfit.coat,
                         roomNum: this.game.currentRoomNum
@@ -1110,7 +1110,7 @@ import './ui/admin-terminal.css';
                     const bot = this.remotePlayers.get(this.botId);
                     const rushDanger = Boolean(this.game.rushEntity);
                     bot.hiding = rushDanger;
-                    bot.crouching = this.game.isCrouching || (this.game.currentRoomData?.roomType === 'library');
+                    bot.crouching = this.game.isCrouching;
                     const desired = this.game.playerPos.clone().add(new THREE.Vector3(1.5, 0, 1.4));
                     if (this.game.currentRoomData) {
                         const hw = this.game.currentRoomData.width / 2 - 1.1;
@@ -1153,7 +1153,7 @@ import './ui/admin-terminal.css';
                     } else {
                         av.action = stepAction(av.action, av.speed, dt);
                         if (av.action?.started) av.creature.play(av.action.clip, { next: '' });
-                        else av.creature.play(avatarLoop({ speed: av.speed, crouching: av.crouching, scared: Boolean(this.game.rushEntity), was: av.creature.current?.getClip().name }), { fade: av.down ? 0 : 0.18 });
+                        else av.creature.play(avatarLoop({ speed: av.speed, crouching: av.crouching, scared: Boolean(this.game.rushEntity || this.game.liveryEntity), was: av.creature.current?.getClip().name }), { fade: av.down ? 0 : 0.18 });
                     }
                     av.down = down;
                     av.creature.update(dt, av.speed);
@@ -1183,6 +1183,9 @@ import './ui/admin-terminal.css';
                 this.settings = loadSettings(this.device);
                 installHotelSounds(SoundEngine);
                 installMonsterSounds(SoundEngine);
+                installCoverSounds(SoundEngine);
+                installSmallSounds(SoundEngine);
+                installLobbySounds(SoundEngine);
                 installRoomSounds(SoundEngine);
                 this.sound = new SoundEngine();
                 this.sound.setVolume(this.settings.volume);
@@ -1296,22 +1299,23 @@ import './ui/admin-terminal.css';
                             return;
                         }
                         if (this.multiplayer.party?.code === party.code && this.multiplayer.party.seed === party.runSeed) { begin(party); return; } // the run that is going on
-                        const below = floorOfRun(party.runSeed) === 2;
-                        if (this.modelsLoaded && (!below || this.cellarsAreReady())) { begin(party); return; }
+                        if (!floorIsKnown(party.runSeed)) { this.accountMenu.setLobbyStatus('This party is on a floor that your page does not know yet. Please reload the page.', 'error'); return; }
+                        const floor = floorOfRun(party.runSeed);
+                        if (this.modelsLoaded && this.floorIsReady(floor)) { begin(party); return; }
                         // Rooms and teammates built before the models are there would stay bare for the whole run, and
                         // whoever asks the leader where everybody is before that gets an answer they cannot use yet.
                         this.accountMenu.setPreparing(party.code);
-                        (below ? this.loadCellars() : this.modelsReady).then(() => { this.accountMenu.setPreparing(null); const now = this.accountMenu.party; if (now?.started && now.code === party.code) begin(now); });
+                        this.loadFloor(floor).then(() => { this.accountMenu.setPreparing(null); const now = this.accountMenu.party; if (now?.started && now.code === party.code) begin(now); });
                     },
                     onPartyLeft: () => { this.callOffStart(); this.multiplayer.endParty(); },
                     onStart: () => this.startParty(),
                     onRegister: () => this.openGuestRegister(),
                     onParty: (party) => {
-                        const below = readFloor(party.floor) === 2;
-                        if (below && !this.isAlive) this.loadCellars(); // while everybody still stands at the desk
+                        const floor = readFloor(party.floor);
+                        if (floor > 1 && !this.isAlive) this.loadFloor(floor); // while everybody still stands at the desk
                         if (!this.startTicket) return;
-                        if (below) this.startTicket.below = true; // the choice has come back from the server
-                        else if (this.startTicket.below && this.modelsLoaded) this.callOffStart(); // the leader wants to stay upstairs after all
+                        if (this.startTicket.asked === floor) this.startTicket.seen = true; // the choice has come back from the server
+                        else if (this.startTicket.seen && this.modelsLoaded) this.callOffStart(); // the leader wants to go somewhere else after all
                     },
                     onRules: (party, onChange) => this.openPartyRules(party, onChange),
                     onCoop: (from, data) => { if (this.multiplayer.party) this.multiplayer.handleMessage(from, data); },
@@ -1323,7 +1327,6 @@ import './ui/admin-terminal.css';
                 this.darkWoodTex = TextureFactory.createWoodTexture('#29150c', '#120804');
                 this.ceilingTex = TextureFactory.createCeilingTexture();
                 this.stoneTex = TextureFactory.createStoneTexture();
-                this.seekEyeTex = window.EntityTextures.createSeekEyeTexture();
                 this.paintingTexes = [0, 1, 2].map(v => TextureFactory.createPaintingTexture(v));
 
                 this.brassMat = new THREE.MeshStandardMaterial({ color: 0xd9b24c, metalness: 0.82, roughness: 0.26 });
@@ -1339,6 +1342,7 @@ import './ui/admin-terminal.css';
                 this.hp = 100;
                 this.gold = 0;
                 this.currentRoomNum = 0;
+                this.oldNews = carryOldRun(); // the hotel has been rebuilt since: an older run goes on behind the same door
                 this.savedRun = loadSavedRun();
                 this.autosaveElapsed = 0;
                 this.isAlive = false;
@@ -1346,7 +1350,6 @@ import './ui/admin-terminal.css';
                 this.isCrouching = false;
                 this.isSprinting = false;
                 this.isHiding = false;
-                this.hideTimer = 0;
                 this.speedBoostTimer = 0;
                 this.starterChoice = 'lighter';
                 this.screenShake = 0;
@@ -1414,8 +1417,6 @@ import './ui/admin-terminal.css';
                 this.lastEntityRoom = -10;
                 this.nextLegacyEntityId = 1;
 
-                this.booksFound = 0;
-                this.booksTaken = new Set();
                 this.runIsShared = false;
                 this.difficulty = difficultyTier();
 
@@ -1592,7 +1593,7 @@ import './ui/admin-terminal.css';
                         return;
                     }
                     if (this.arrival && !this.arrival.over) { if (!e.repeat) this.skipArrival(); return; }
-                    // A held key goes on turning a wheel, but neither closes the view nor fills several wheels.
+                    // At the lever board the keys are its own: the feet stay where they are, and a held key does nothing more.
                     if (this.lockView && ((e.repeat && !/^(Arrow|Key[WASD]$)/.test(code)) || this.lockKey(code))) { e.preventDefault(); return; }
                     if (code === 'KeyW' || code === 'ArrowUp') this.moveState.forward = true;
                     if (code === 'KeyS' || code === 'ArrowDown') this.moveState.backward = true;
@@ -1631,7 +1632,7 @@ import './ui/admin-terminal.css';
                 });
 
                 // Touch Buttons
-                document.getElementById('interact-prompt').addEventListener('click', (e) => { e.stopPropagation(); this.sound.init(); this.triggerInteraction(); });
+                document.getElementById('interact-prompt').addEventListener('click', (e) => { e.stopPropagation(); this.sound.init(); if (!this.payLodger()) this.triggerInteraction(); });
 
                 document.getElementById('btn-fullscreen').addEventListener('click', () => {
                     if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
@@ -1760,16 +1761,16 @@ import './ui/admin-terminal.css';
             startParty({ seed, floor = readFloor(this.accountMenu.party?.floor) } = {}) {
                 const { ws, party } = this.accountMenu;
                 if (!party || ws?.socket?.readyState !== WebSocket.OPEN) return false;
-                if (this.modelsLoaded && (floor === 1 || this.cellarsAreReady())) { this.callOffStart(); return ws.startParty(seed); }
+                if (this.modelsLoaded && this.floorIsReady(floor)) { this.callOffStart(); return ws.startParty(seed); }
                 if (this.startTicket) return true; // it is on its way
                 // A leader whose own building came later than the guests' would stand in Reception alone.
-                const ticket = this.startTicket = { below: readFloor(party.floor) === 2 };
+                const ticket = this.startTicket = { asked: floor, seen: readFloor(party.floor) === floor };
                 this.accountMenu.setPreparing(party.code);
-                (floor === 2 ? this.loadCellars() : this.modelsReady).then(() => {
+                this.loadFloor(floor).then(() => {
                     if (this.startTicket !== ticket) return; // called off
                     this.callOffStart();
                     const now = this.accountMenu.party;
-                    if (now?.code === party.code && now.leader === this.accountMenu.me) this.startParty({ seed });
+                    if (now?.code === party.code && now.leader === this.accountMenu.me) this.startParty({ seed, floor });
                 });
                 return true;
             }
@@ -1789,10 +1790,10 @@ import './ui/admin-terminal.css';
                     this.modelsReady.then(() => { if (this.multiplayer.party?.seed === seed) this.enterSharedRun(seed); });
                     return;
                 }
-                if (this.waitsForCellars(seed, () => { if (this.multiplayer.party?.seed === seed) this.enterSharedRun(seed); })) return;
+                if (this.waitsForFloor(seed, () => { if (this.multiplayer.party?.seed === seed) this.enterSharedRun(seed); })) return;
                 this.showGameScreen();
                 this.startNewRun(seed);
-                this.showBanner('👥 Your party is in. Stay close, and hide when the lights flicker!', 5000);
+                this.showBanner('👥 Your party is in. Stay close to each other!', 5000);
             }
 
             /** A chat line that starts with "/" is an Admin command. It is never sent to the other players. */
@@ -1842,7 +1843,7 @@ import './ui/admin-terminal.css';
 
             /** Drops into a run already in progress, keeping whatever this player is carrying. */
             joinRunAt(seed, room, originZ) {
-                if (this.waitsForCellars(seed, () => { if (!this.multiplayer.party || this.multiplayer.party.seed === seed) this.joinRunAt(seed, room, originZ); })) return;
+                if (this.waitsForFloor(seed, () => { if (!this.multiplayer.party || this.multiplayer.party.seed === seed) this.joinRunAt(seed, room, originZ); })) return;
                 const kept = this.isAlive ? {
                     inventory: this.inventory.filter((item) => !isSpentKey(item, room)),
                     gold: this.gold, goldBanked: this.goldBanked, bankedSpent: this.bankedSpent, revivesLeft: this.revivesLeft, hp: this.hp, unhurtDoors: this.unhurtDoors,
@@ -1861,18 +1862,15 @@ import './ui/admin-terminal.css';
 
             /** After a death in a shared run: come back where the party is instead of starting another hotel. */
             rejoinParty() {
-                const books = [...this.booksTaken]; // building the room again empties the set
-                const paper = this.paperFound;
-                const puzzles = this.puzzleState();
-                this.joinRunAt(this.sessionSeed, Math.min(100, this.currentRoomNum), this.currentRoomData.origin.z);
-                this.restoreBooks(books, paper);
+                const puzzles = this.puzzleState(); // building the room again forgets it
+                this.joinRunAt(this.sessionSeed, Math.min(this.lastRoom, this.currentRoomNum), this.currentRoomData.origin.z);
                 this.restorePuzzles(puzzles);
                 this.showBanner('👥 You are back with your party.');
             }
 
             startNewRun(overrideSeed = null, startRoom = 0, startOriginZ = 0, resume = false) {
                 const nextSeed = overrideSeed || seedForFloor(Math.floor(Math.random() * 999999) + 1, loadHouseRules().floor);
-                if (this.waitsForCellars(nextSeed, () => this.startNewRun(nextSeed, startRoom, startOriginZ, resume))) return;
+                if (this.waitsForFloor(nextSeed, () => this.startNewRun(nextSeed, startRoom, startOriginZ, resume))) return;
                 const saved = resume && this.savedRun?.mode === 'legacy' ? this.savedRun : null;
                 this.waitingStart = null;
                 this.leaveDawn();
@@ -1882,6 +1880,7 @@ import './ui/admin-terminal.css';
                 if (!sameHotel || !this.taken) this.taken = new Map();
                 this.runId = typeof saved?.runId === 'string' ? saved.runId : sameHotel && this.runId ? this.runId : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
                 this.sessionSeed = nextSeed;
+                this.openNight(saved, sameHotel, startRoom);
                 this.lastEntityRoom = saved && Number.isFinite(saved.lastEntityRoom) ? saved.lastEntityRoom : -10;
                 this.runIsShared = this.multiplayer.mode !== 'solo';
                 if (!this.multiplayer.party) { const { difficulty, rules } = saved ?? loadHouseRules(); this.difficulty = withRules(difficultyTier(difficulty), rules); }
@@ -1892,6 +1891,7 @@ import './ui/admin-terminal.css';
                 this.isPaused = false;
                 this.forgetCloset();
                 this.dropCarried();
+                this.openRace(sameHotel);
                 this.resetPuzzles();
                 this.clearDown();
                 this.openRegister(saved ?? this.keptRegister);
@@ -1900,6 +1900,7 @@ import './ui/admin-terminal.css';
                 this.mercy = 0;
                 this.slowTimer = 0;
                 this.speedBoostTimer = 0;
+                Object.assign(this, { coffee: 0, shaky: 0, signUp: 0, signRest: 0 });
                 this.isCrouching = false;
                 this.screenShake = 0;
                 this.inventory = [];
@@ -1919,11 +1920,11 @@ import './ui/admin-terminal.css';
                 if (this.starterChoice === 'lighter') {
                     this.addItem({ id: 'lighter', name: 'Lighter', icon: '🔥', charges: 100, maxCharges: 100 });
                 } else if (this.starterChoice === 'flashlight') {
-                    this.addItem({ id: 'flashlight', name: 'Flashlight', icon: '🔦', charges: 100, maxCharges: 100 });
+                    this.addItem({ id: 'flashlight', name: 'Torch', icon: '🔦', charges: 100, maxCharges: 100 });
                 } else if (this.starterChoice === 'vitamins') {
-                    this.addItem({ id: 'vitamins', name: 'Vitamins', icon: '💊', charges: 2, maxCharges: 2 });
+                    this.addItem({ id: 'vitamins', name: 'Night coffee', icon: '☕', charges: 3, maxCharges: 3 });
                 } else if (this.starterChoice === 'lockpick') {
-                    this.addItem({ id: 'lockpick', name: 'Lockpicks', icon: '🗝️', charges: 2, maxCharges: 2 });
+                    this.addItem({ id: 'lockpick', name: 'Pass key', icon: '🗝️', charges: 2, maxCharges: 2 });
                 }
                 if (!saved) this.applyShopLoadout();
 
@@ -1947,7 +1948,7 @@ import './ui/admin-terminal.css';
                     this.gold = Math.max(0, Math.floor(Number(saved.gold) || 0));
                     this.inventory = Array.isArray(saved.inventory) ? saved.inventory.slice(0, 6).map((item) => ({
                         id: String(item?.id ?? '').slice(0, 32),
-                        name: String(item?.name ?? 'Item').slice(0, 32),
+                        name: item?.id === 'key' ? String(item?.name ?? 'Room key').slice(0, 32) : itemName(item?.id), // names from an older save must not come back
                         icon: String(item?.icon ?? '•').slice(0, 4),
                         charges: Math.max(0, Number(item?.charges) || 0),
                         maxCharges: Math.max(1, Number(item?.maxCharges) || 1),
@@ -1955,12 +1956,14 @@ import './ui/admin-terminal.css';
                     })).filter((item) => item.id && !isSpentKey(item, startRoom) && (item.charges > 0 || ['lighter', 'flashlight'].includes(item.id))) : this.inventory;
                     this.selectedSlot = Math.max(0, Math.min(Math.max(0, this.inventory.length - 1), Number(saved.selectedSlot) || 0));
                     this.itemLightOn = saved.itemLightOn !== false;
-                    this.playerPos.set(Number(saved.playerPos?.x) || 0, 1.7, Number.isFinite(Number(saved.playerPos?.z)) ? originZ + Number(saved.playerPos.z) - (Number(saved.originZ) || 0) : originZ - 2.5);
+                    if (saved.playerPos) this.playerPos.set(Number(saved.playerPos.x) || 0, 1.7, Number.isFinite(Number(saved.playerPos.z)) ? originZ + Number(saved.playerPos.z) - (Number(saved.originZ) || 0) : originZ - 2.5); // a run from an older building has none: you stand at the entrance
                     // The hotel may have been rebuilt since: nobody wakes up inside a billiard table.
-                    { const { x, z } = this.playerPos; const { width, length, colliders } = this.currentRoomData; if (Math.abs(x) > width / 2 - 0.5 || z < originZ - length + 0.5 || colliders.some((c) => x > c.minX - 0.3 && x < c.maxX + 0.3 && z > c.minZ - 0.3 && z < c.maxZ + 0.3)) this.playerPos.set(entranceX, 1.7, originZ - 1.2); }
+                    { const { x, z } = this.playerPos; const { width, length, colliders } = this.currentRoomData; if (Math.abs(x) > width / 2 - 0.5 || z < originZ - length + 0.5 || z > originZ - 0.5 || colliders.some((c) => x > c.minX - 0.3 && x < c.maxX + 0.3 && z > c.minZ - 0.3 && z < c.maxZ + 0.3)) this.playerPos.set(entranceX, 1.7, originZ - 1.2); }
                     this.yaw = Number.isFinite(Number(saved.yaw)) ? Number(saved.yaw) : 0;
                     this.pitch = Number.isFinite(Number(saved.pitch)) ? Math.max(-1.35, Math.min(1.35, Number(saved.pitch))) : 0;
-                    this.restoreBooks(saved.books, saved.paper === true);
+                    this.restoreErrands(saved.errands, { saved: true });
+                    this.restoreEnds(saved);
+                    this.restoreFuses(saved.fuses);
                     const searched = readIndexes(saved.drawers, 8);
                     this.currentRoomData.interactables.forEach((item) => {
                         if (item.type !== 'drawer' || !searched.includes(item.drawerIndex)) return;
@@ -1971,21 +1974,23 @@ import './ui/admin-terminal.css';
                     this.currentRoomData.interactables.forEach((item) => { if (item.once && gone.includes(item.once)) item.markGone(); });
                     this.unhurtDoors = Math.max(0, Math.floor(Number(saved.unhurtDoors) || 0));
                     this.keepClearOfMonsters();
+                    this.restoreKeyRing(saved.ring);
+                    this.restoreRound(saved.round);
                 }
                 this.updateHUD();
                 this.updateInventoryUI();
                 this.saveRunSnapshot();
 
+                if (this.arrival) this.sound.stopArrival(); // whoever joins late is fetched out of the revolving door
                 this.arrival = null;
-                if (startRoom === 0 && saved && this.lift) this.lift.lamp.intensity = 0; // the lift has gone
-                if (startRoom === 0 && !saved) this.startArrival(() => this.showBanner(this.floorNow === 2 ? 'The lift has gone down, not up. The key to Door 101 is in one of the drawers.' : 'Welcome to Unknown Halls. The key to Door 001 is in one of the drawers.'));
+                if (startRoom === 0 && !saved) this.startArrival(() => this.showBanner(floorRecord(this.sessionSeed).words.welcome));
             }
 
             hasSavedRun() {
                 const room = Number(this.savedRun?.currentRoomNum);
                 const seed = Number(this.savedRun?.sessionSeed);
-                return this.savedRun?.mode === 'legacy'
-                    && Number.isInteger(room) && room >= 0 && room <= LAST_ROOM
+                return this.savedRun?.mode === 'legacy' && this.savedRun.building === BUILDING
+                    && Number.isInteger(room) && room >= 0 && floorIsKnown(seed) && room <= lastRoomOf(seed)
                     && Number.isSafeInteger(seed) && seed > 0;
             }
 
@@ -1998,21 +2003,27 @@ import './ui/admin-terminal.css';
                 return true;
             }
 
+            /** Whether the big button goes on with the saved run. On a floor without saves it always starts afresh, and the saved run stays where it is. */
+            wouldResume() { return this.hasSavedRun() && FLOORS[loadHouseRules().floor].saves; }
+
             updateStartButton() {
+                const news = document.getElementById('game-start-status');
+                if (news && this.oldNews) { news.hidden = false; news.dataset.kind = 'info'; news.textContent = this.oldNews.words; this.oldNews = null; } // told once
                 const button = document.getElementById('btn-start-game');
                 const label = button?.querySelector('span');
                 const fresh = document.getElementById('btn-new-run');
-                if (fresh) { fresh.hidden = !this.hasSavedRun(); fresh.textContent = 'New run'; }
+                if (fresh) { fresh.hidden = !this.wouldResume(); fresh.textContent = 'New run'; }
                 const now = document.getElementById('old-menu-rules-now');
                 if (now) { const { difficulty, rules, floor } = loadHouseRules(); now.textContent = rulesInWords(difficulty, rules, floor); }
-                if (label) label.textContent = this.hasSavedRun() ? `Resume at Door ${doorName(this.savedRun.currentRoomNum, this.savedRun.sessionSeed)}` : loadHouseRules().floor === 2 ? 'Down to the Cellars' : 'Enter the hotel';
+                if (label) label.textContent = this.wouldResume() ? `Resume at Door ${doorName(this.savedRun.currentRoomNum, this.savedRun.sessionSeed)}` : FLOORS[loadHouseRules().floor].words.start;
             }
 
             saveRunSnapshot() {
                 if (!this.ownsAutosave()) return false; // shared runs never replace the solo autosave
-                if (!this.isAlive || !this.currentRoomData || this.currentRoomNum < 0 || this.currentRoomNum > LAST_ROOM) return false;
+                if (!this.isAlive || !this.currentRoomData || this.currentRoomNum < 0 || this.currentRoomNum > this.lastRoom) return false;
                 const saved = saveRunData({
                     mode: 'legacy',
+                    building: BUILDING,
                     runId: this.runId,
                     sessionSeed: this.sessionSeed,
                     currentRoomNum: this.currentRoomNum,
@@ -2024,10 +2035,13 @@ import './ui/admin-terminal.css';
                     goldBanked: this.goldBanked || 0,
                     bankedSpent: this.bankedSpent || 0,
                     lastEntityRoom: this.lastEntityRoom,
+                    lost: lostState(this.lostBag),
+                    lampsLit: this.lampsLit,
                     difficulty: this.difficulty.label,
                     rules: this.difficulty.rules ?? [],
-                    books: this.currentRoomData.roomType === 'library' ? [...this.booksTaken] : [],
-                    paper: this.currentRoomData.roomType === 'library' && this.paperFound,
+                    errands: this.errandState(),
+                    ...this.endState(),
+                    fuses: this.fuseState(), // the last room: fuses, levers and the lift
                     drawers: this.currentRoomData.interactables.filter((item) => item.type === 'drawer' && item.looted).map((item) => item.drawerIndex),
                     gone: this.currentRoomData.interactables.filter((item) => item.once && item.gone).map((item) => item.once),
                     selectedSlot: this.selectedSlot,
@@ -2038,6 +2052,8 @@ import './ui/admin-terminal.css';
                     assisted: this.assisted === true,
                     fell: this.fell === true,
                     unhurtDoors: this.unhurtDoors ?? 0,
+                    ring: this.ringNews(),
+                    round: this.roundNews(),
                 });
                 const indicator = document.getElementById('autosave-indicator');
                 if (indicator) {
@@ -2056,6 +2072,7 @@ import './ui/admin-terminal.css';
             }
 
             ownsAutosave() {
+                if (!floorRecord(this.sessionSeed).saves) return false; // a race never touches the run you have saved
                 return ownsAutosave({
                     mode: this.multiplayer.mode, sharedRun: this.runIsShared,
                     seed: this.sessionSeed, savedSeed: this.hasSavedRun() ? this.savedRun.sessionSeed : null,
@@ -2069,40 +2086,13 @@ import './ui/admin-terminal.css';
                 this.saveRunSnapshot();
             }
 
-            revivePlayer() {
-                if (this.revivesLeft <= 0 || this.currentRoomNum > LAST_ROOM) return false;
-                this.revivesLeft -= 1;
-                this.revivedTimes = (this.revivedTimes ?? 0) + 1;
-                this.hp = 100;
-                this.stamina = 100;
-                this.exhausted = false;
-                this.hurtPulse = 0;
-                this.isAlive = true;
-                this.isPaused = false;
-                this.clearDown();
-                this.forgetCloset();
-                const hunted = Boolean(this.figureEntity) && ['library', 'finale'].includes(this.currentRoomData?.roomType); // not if somebody has sent him away
-                this.clearAllEntities();
-                if (hunted) { // he goes on with his round, from its far end
-                    const { origin, length, plan } = this.currentRoomData;
-                    this.spawnFigure(origin, length, plan?.patrol ?? POWER_PATROL);
-                    this.keepClearOfMonsters();
-                }
-                this.addItem({ id: 'crucifix', name: 'Crucifix', icon: '✝️', charges: 1, maxCharges: 1 });
-                this.updateHUD();
-                this.saveRunSnapshot();
-                const left = this.revivesLeft === 0 ? 'No revives left this run.' : `${this.revivesLeft} more this run.`;
-                this.showBanner(`✨ Guiding Light revived you${this.hasItem('crucifix') ? ' and blessed you with a Crucifix' : ''}! ${left}`);
-                return true;
-            }
-
             /** Shows the end-of-run panel with run stats and whether the one-time revive is still available. */
             /** Writes the run into the statistics and brings its gold to the bank: only what an earlier death in it has not brought there already. */
             settleRun(escaped, abandoned = false) {
                 const spent = this.bankedSpent || 0; // banked at an earlier death and then paid to Mister Lost: found all the same
-                const { stats, isNewBest } = recordRunResult({ door: Math.min(LAST_ROOM, this.currentRoomNum), below: this.floorNow === 2, gold: this.gold, escaped, abandoned, again: isSettled(this.runId) });
+                const { stats, isNewBest } = recordRunResult({ door: Math.min(this.lastRoom, this.currentRoomNum), floor: this.floorNow, seconds: this.race?.spent, gold: this.gold, escaped, abandoned, again: isSettled(this.runId) });
                 const factor = goldFactor(this.difficulty.label, this.difficulty.rules);
-                const { amount: toBank, wallet } = bankRun({ id: this.runId, gold: this.gold + spent, banked: (this.goldBanked || 0) + spent, known: this.paidRun === this.runId, bonus: escaped ? 100 : 0, factor });
+                const { amount: toBank, wallet } = bankRun({ id: this.runId, gold: this.gold + spent, banked: (this.goldBanked || 0) + spent, known: this.paidRun === this.runId, bonus: escaped ? floorRecord(this.sessionSeed).bonus : 0, factor });
                 this.goldBanked = this.gold;
                 this.paidRun = this.runId;
                 return { stats, isNewBest, factor, toBank, wallet };
@@ -2120,15 +2110,15 @@ import './ui/admin-terminal.css';
                 document.getElementById('run-end-stamp').textContent = escaped ? 'Checked out' : 'Never left';
                 document.getElementById('death-header').textContent = title;
                 document.getElementById('death-cause').textContent = cause;
-                document.getElementById('guiding-light-tip').textContent = tip;
+                document.getElementById('end-advice').textContent = tip;
                 let statsEl = document.getElementById('run-stats');
                 if (!statsEl) {
                     statsEl = document.createElement('div');
                     statsEl.id = 'run-stats';
-                    document.getElementById('guiding-light-tip').insertAdjacentElement('afterend', statsEl);
+                    document.getElementById('end-advice').insertAdjacentElement('afterend', statsEl);
                 }
-                const best = this.floorNow === 2 ? this.doorNo(stats.bestBelow) : doorName(stats.bestDoor);
-                statsEl.textContent = `${isNewBest && !escaped ? 'New best door! ' : ''}Best: Door ${best} · Deaths ${stats.deaths} · Escapes ${stats.escapes}${toBank ? ` · +${toBank} gold banked${factor === 1 ? '' : ` at ${Math.round(factor * 100)}%`} (${wallet.bank} in the Cloakroom)` : ''}`;
+                const best = this.doorNo({ 2: stats.bestBelow, 3: stats.bestStairs }[this.floorNow] ?? stats.bestDoor);
+                statsEl.textContent = `${isNewBest && !escaped ? 'New best door! ' : ''}Best: Door ${best} ${this.race && stats.fastStairs ? ` · Fastest way out ${clockText(stats.fastStairs)}` : ''} · Deaths ${stats.deaths} · Escapes ${stats.escapes}${toBank ? ` · +${toBank} gold banked${factor === 1 ? '' : ` at ${Math.round(factor * 100)}%`} (${wallet.bank} in the bank)` : ''}`;
                 const reviveButton = document.getElementById('btn-revive');
                 const canRevive = !escaped && this.revivesLeft > 0;
                 reviveButton.classList.toggle('hidden', !canRevive);
@@ -2141,7 +2131,7 @@ import './ui/admin-terminal.css';
                 return restartChoice({
                     inParty: Boolean(this.multiplayer.party), leads: this.multiplayer.mode === 'host',
                     company: (lobby?.members.length ?? 1) + (lobby?.bots?.length ?? 0) >= 2,
-                    escaped: this.currentRoomNum > 100, soloSave: this.runIsShared && this.hasSavedRun(),
+                    escaped: this.currentRoomNum > this.lastRoom, soloSave: this.runIsShared && this.hasSavedRun(),
                 });
             }
 
@@ -2150,15 +2140,15 @@ import './ui/admin-terminal.css';
                 if (document.getElementById('death-modal').classList.contains('hidden')) return;
                 const choice = this.restartChoice();
                 const restart = document.getElementById('btn-restart');
-                const below = { again: () => readFloor(this.accountMenu.party?.floor), new: () => loadHouseRules().floor, resume: () => floorOfRun(this.savedRun?.sessionSeed ?? 1) }[choice]?.() === 2;
-                const loading = Boolean((below && this.cellarsReady && !this.cellarsLoaded) || (choice === 'again' && this.startTicket)); // the way upstairs stays open
+                const next = { again: () => readFloor(this.accountMenu.party?.floor), new: () => loadHouseRules().floor, resume: () => floorOfRun(this.savedRun?.sessionSeed ?? 1) }[choice]?.() ?? 1;
+                const loading = Boolean((this.floors?.has(next) && !this.floors.get(next).loaded) || (choice === 'again' && this.startTicket)); // the way upstairs stays open
                 restart.disabled = choice === 'wait' || loading;
                 document.getElementById('btn-end-rules').hidden = !['again', 'new'].includes(choice); // only for whoever starts the next run
-                document.getElementById('btn-end-down').hidden = !(this.currentRoomNum > 100 && this.floorNow === 1 && ['again', 'new'].includes(choice) && !loading); // the other button of the lift
-                restart.textContent = loading ? 'The lift is going down…' : {
-                    wait: 'Waiting for the leader', again: 'Play Again', rejoin: 'Rejoin your party',
+                document.getElementById('btn-end-down').hidden = !(this.currentRoomNum > this.lastRoom && this.floorNow === 1 && ['again', 'new'].includes(choice) && !loading); // the other button of the lift
+                restart.textContent = loading ? FLOORS[next].words.loading : {
+                    wait: 'Waiting for the leader', again: 'Another night', rejoin: 'Rejoin your party',
                     resume: `Resume your run at Door ${doorName(this.savedRun?.currentRoomNum ?? 0, this.savedRun?.sessionSeed)}`,
-                    new: this.currentRoomNum > 100 ? 'Play Again' : 'Back to Reception',
+                    new: 'Another night',
                 }[choice];
             }
 
@@ -2223,24 +2213,6 @@ import './ui/admin-terminal.css';
                 if (this.selectedSlot >= this.inventory.length) this.selectedSlot = Math.max(0, this.inventory.length - 1);
             }
 
-            /** Counts a library book once, whoever found it. Returns whether it was new. */
-            takeBook(index) {
-                const [book] = readIndexes([index], 5);
-                if (book === undefined || this.booksTaken.has(book)) return false;
-                this.booksTaken.add(book);
-                this.booksFound = this.booksTaken.size;
-                this.interactables.find((item) => item.type === 'book' && item.bookIndex === book)?.markCollected();
-                this.updateLibraryHUD();
-                return true;
-            }
-
-            /** Puts back which books were already taken, after the library has been built again. */
-            restoreBooks(books, paper = false) {
-                if (this.currentRoomData?.roomType !== 'library') return;
-                readIndexes(books, 5).forEach((index) => this.takeBook(index));
-                if (paper) this.takePaper(true);
-            }
-
             hasItem(id) {
                 return this.inventory.some(i => i.id === id && i.charges > 0);
             }
@@ -2261,6 +2233,7 @@ import './ui/admin-terminal.css';
 
             useEquippedItem() {
                 if (!this.isAlive) return; // lying down, only a teammate can help
+                if (this.payLodger()) return;
                 const item = this.inventory[this.selectedSlot];
                 if (!item) return;
 
@@ -2269,11 +2242,17 @@ import './ui/admin-terminal.css';
                     this.sound.playDrawerSlide();
                 } else if (item.id === 'vitamins') {
                     this.consumeItem('vitamins', 1);
-                    this.hp = Math.min(100, this.hp + 25);
-                    this.speedBoostTimer = 10.0;
+                    this.coffee = COFFEE.awake;
+                    this.shaky = 0;
                     this.sound.playPickupChime();
-                    this.showBanner('💊 Vitamins consumed! Sprint speed & Vitality boosted.');
+                    this.showBanner('☕ Bitter and hot. For a while nothing takes your breath away.');
                     this.updateHUD();
+                } else if (item.id === 'crucifix') {
+                    if (this.signRest > 0) return; // your arm needs a moment
+                    this.signUp = SIGN.up;
+                    this.signRest = SIGN.up + SIGN.rest;
+                    this.sound.playRustle?.();
+                    this.showBanner('🔕 You hold up the sign. Whoever reaches you now has to leave.', 2600);
                 }
                 this.updateInventoryUI();
             }
@@ -2281,7 +2260,7 @@ import './ui/admin-terminal.css';
             toggleEquippedLight() {
                 const item = this.inventory[this.selectedSlot];
                 if (!item || !['lighter', 'flashlight'].includes(item.id)) {
-                    this.showBanner('Equip a lighter or flashlight to toggle its light.');
+                    this.showBanner('Take a lighter or a torch in your hand first.');
                     return;
                 }
                 this.itemLightOn = !this.itemLightOn;
@@ -2336,15 +2315,17 @@ import './ui/admin-terminal.css';
                 document.getElementById('hp-bar').style.width = `${Math.max(0, this.hp)}%`;
                 document.getElementById('gold-count').textContent = this.gold;
                 document.getElementById('room-number-hud').textContent = this.doorNo(this.currentRoomNum);
+                const hour = document.getElementById('hud-hour');
+                if (hour) { hour.textContent = hudHour(this.currentRoomNum, floorRecord(this.sessionSeed)); hour.hidden = !hour.textContent; }
                 const adminRoom = document.getElementById('admin-room-value');
                 const adminHp = document.getElementById('admin-hp-value');
                 const adminEntity = document.getElementById('admin-entity-value');
-                if (adminRoom) adminRoom.textContent = `${this.doorNo(this.currentRoomNum)} / ${FLOORS[this.floorNow].last}`;
+                if (adminRoom) adminRoom.textContent = `${this.doorNo(this.currentRoomNum)} / ${this.doorNo(this.lastRoom)}`;
                 if (adminHp) adminHp.textContent = `${Math.ceil(this.hp)} / 100`;
                 if (adminEntity) {
-                    const activeEntity = this.rushEntity ? (this.rushEntity.isAmbush ? 'AMBUSH' : 'RUSH')
-                        : this.seekEntity ? 'SEEK' : this.figureEntity ? 'FIGURE'
-                            : this.eyesEntity ? 'EYES' : this.screechEntity ? 'SCREECH' : 'CLEAR';
+                    const activeEntity = this.liveryEntity ? 'LIVERY' : this.rushEntity ? ({ ambush: 'GIRANDOLE', clatter: 'CLATTER' }[this.rushEntity.kind] ?? 'ROSACE')
+                        : this.seekEntity ? 'LATCHKEY' : this.figureEntity ? (this.figureEntity.kind === 'stoker' ? 'STOKER' : 'BUTLER')
+                            : this.eyesEntity ? 'GAZELIER' : this.screechEntity ? 'LATCHLING' : 'CLEAR';
                     const quiet = this.gloamEntity ? 'GLOAM' : this.porterEntity ? 'PORTER' : this.linenEntity ? 'LINEN' : this.sitterEntity ? 'SITTER' : 'CLEAR';
                     adminEntity.textContent = activeEntity === 'CLEAR' ? quiet : activeEntity;
                 }
@@ -2653,7 +2634,7 @@ import './ui/admin-terminal.css';
                     if (!count) continue;
                     if (item.id === 'revive') {
                         this.revivesLeft += count;
-                        packed.push(`${count} spare revive${count > 1 ? 's' : ''}`);
+                        packed.push(count > 1 ? `${item.name} ×${count}` : item.name);
                     } else if (item.give) {
                         // Hand over every pack that was paid for: widen the stack instead of letting addItem() trim it.
                         const charges = item.give.charges * Math.min(count, item.max);
@@ -2705,7 +2686,7 @@ import './ui/admin-terminal.css';
                 this.armAbandon(false);
                 this.closeOptions();
                 if (!this.inARun()) return;
-                const door = this.doorNo(Math.min(LAST_ROOM, this.currentRoomNum));
+                const door = this.doorNo(Math.min(this.lastRoom, this.currentRoomNum));
                 const { toBank } = this.settleRun(false, true);
                 this.settlement = null;
                 this.isAlive = false;
@@ -2715,13 +2696,15 @@ import './ui/admin-terminal.css';
                     this.multiplayer.endParty();
                 }
                 this.arrival = null;
-                this.sound.stopLiftDown();
+                this.sound.stopArrival();
                 this.sound.setMusic(null);
                 this.forgetCloset();
                 this.dropCarried();
                 this.resetPuzzles();
                 this.clearDown();
                 this.clearAllEntities();
+                this.clearLivery();
+                this.race = null;
                 this.entityHazard = null;
                 this.closeHotel();
                 this.currentRoomData = null; // as before the first run: there is no room to stand in
@@ -2745,28 +2728,31 @@ import './ui/admin-terminal.css';
 
 
             /**
-             * Guiding Light hints: a short, one-time line of advice the first time a new danger or mechanic shows up.
+             * Notes from housekeeping: a short, one-time line of advice the first time a new danger or mechanic shows up.
              * Seen hints are remembered between runs so veterans are not nagged.
              */
-            maybeShowGuidingHint(id) {
+            maybeShowHint(id) {
                 const hints = {
                     drawers: 'Search the drawers. Batteries, bandages and charms are hidden inside, and one holds the key when a door is locked.',
-                    dark: 'Dark rooms hide Screech. Keep your flame lit, and when you hear a "Psst!", spin around and stare it down.',
-                    locked: 'A locked door needs its key or a lockpick. The key lies in one of the drawers in the room.',
-                    dupe: 'Read the number above each door. Only one of them leads on to the next room.',
-                    rush: 'When the lights flicker and the floor rumbles, step into a wardrobe and wait until it passes.',
-                    ambush: 'Some things come back for a second pass. Stay hidden until the rumbling stops completely.',
+                    dark: 'In the dark something climbs on to jingling keys. If yours jingle by themselves, stand still for a moment.',
+                    locked: 'A locked door needs its key or a pass key. The key lies in one of the drawers in the room.',
+                    lost: `Somebody will be glad of that. Mister Lost sits behind Door ${this.doorNo(placeOf('lostproperty', this.sessionSeed))} and lets you choose something for it.`,
+                    dupe: 'One of these two doors was made the wrong way round. Look at its number and at its handle.',
+                    rush: COVER_WORDS.rosace.tip, clatter: COVER_WORDS.clatter.tip, ambush: COVER_WORDS.girandole.tip, eyes: COVER_WORDS.gazelier.tip,
                     porter: 'Keep walking while you hear squeaking wheels, and get round him. He takes whatever stands still and looks into wardrobes.',
                     linen: 'Something on the ceiling is drawn to light. Put your lamp out with F and wait until the rustling has passed.',
                     sitter: 'She only moves when nobody looks at her. Keep your eyes on her, walk backwards, and use the door behind you.',
-                    gloam: 'Gloam cannot touch a flame. Keep your lighter or flashlight lit (it burns faster nearby), or hide.',
-                    seek: 'Keep sprinting and follow the pale blue lamps round every bend. Dodge the furniture and stay away from the walls.',
-                    boilerhouse: 'Five logbooks hold a sign and a digit each, and a note shows their order. Set the padlock, and crouch near the Stoker: he hunts by sound.',
-                    winder: 'Five fuses lie about in here. Put them into the box beside the hoist, flick its four levers, pull the main one, and keep away from the Stoker until the cage has come.',
-                    library: 'Five books hold a sign and a digit each, and a note on a table shows their order. Set the padlock, and crouch near the Figure: it hunts by sound.',
-                    finale: 'Five fuses lie about in here. Put them into the box beside the lift, flick its four levers, pull the main one, and keep away from the Figure until the lift has come.',
+                    gloam: 'Gloam cannot touch a flame. Keep your lighter or your torch lit (it burns faster nearby), or hide.',
+                    seek: 'It is fast on the straight and helpless at a bolted door. Shut the doors behind you with E.',
+                    boilerhouse: 'Four shovels have to hang on their hooks again. The Stoker cannot bear an open furnace: open one, and be somewhere else.',
+                    winder: 'Five fuses lie about in here. Put them into the box beside the cage, flick its four levers, pull the main one, and keep away from the Stoker until the cage has come up.',
+                    finale: 'Five fuses lie about in here. Put them into the box beside the lift, flick its four levers, pull the main one, and keep away from the Butler until the lift has come.',
+                    library: 'Four overdue books stick out of the shelves somewhere, each with a sign on its spine. Put each one into the gap with the same sign, and the door opens.',
+                    dining: 'Guests sit, staff carry. Bring each table its dish, and take a chair when the Butler comes.',
+                    checkout: 'The switchboard stands on the front desk. Lift the receiver and listen. Then plug the cord into the name of the room you have heard.',
+                    longhall: CALL_WORDS.tip, glasshouse: FLOWER_WORDS.tip,
                     gate: 'Iron bars before the door. Look along the walls for the lever that lifts them.',
-                    lowHealth: 'You are badly hurt. Bandages heal you, and vitamins restore a little too.',
+                    lowHealth: 'You are badly hurt. Dressers often hold bandages.',
                     lowFuel: 'Your light is fading. Dressers often hold fresh batteries.',
                     stamina: 'Sprinting burns stamina. Use short bursts and recover while walking or standing still.',
                 };
@@ -2775,14 +2761,14 @@ import './ui/admin-terminal.css';
                 if (!text || seen.includes(id)) return;
                 seen.push(id);
                 saveSettings(this.settings);
-                let el = document.getElementById('guiding-hint');
+                let el = document.getElementById('house-hint');
                 if (!el) {
                     el = document.createElement('div');
-                    el.id = 'guiding-hint';
+                    el.id = 'house-hint';
                     el.setAttribute('role', 'status');
                     document.body.appendChild(el);
                 }
-                el.textContent = text;
+                el.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'A note from housekeeping' }), text);
                 el.classList.add('show');
                 clearTimeout(this.hintTimeout);
                 this.hintTimeout = setTimeout(() => el.classList.remove('show'), 7000);
@@ -2841,11 +2827,11 @@ import './ui/admin-terminal.css';
              * The next few doors come one a frame, the rest only every fourth frame, so that a run does not begin with a stutter.
              */
             prepareNextRoom() {
-                if (!this.modelsLoaded || this.hotelRooms.size > LAST_ROOM) return false;
+                if (!this.modelsLoaded || this.hotelRooms.size > this.lastRoom) return false;
                 this.buildTurn = ((this.buildTurn ?? 0) + 1) % 4;
-                for (let away = 1; away <= LAST_ROOM; away++) {
+                for (let away = 1; away <= this.lastRoom; away++) {
                     for (const roomNum of [this.currentRoomNum + away, this.currentRoomNum - away]) {
-                        if (roomNum < 0 || roomNum > LAST_ROOM || this.hotelRooms.has(roomNum)) continue;
+                        if (roomNum < 0 || roomNum > this.lastRoom || this.hotelRooms.has(roomNum)) continue;
                         if (away > 3 && this.buildTurn) return false;
                         this.createRoom(roomNum);
                         return true;
@@ -2856,7 +2842,7 @@ import './ui/admin-terminal.css';
 
             /** The rooms you can walk through: from the last door that shut behind you to the furthest one you have opened. */
             openRooms() {
-                return this.hotel.slice(this.firstOpenRoom, Math.min(LAST_ROOM, this.currentRoomNum) + 1);
+                return this.hotel.slice(this.firstOpenRoom, Math.min(this.lastRoom, this.currentRoomNum) + 1);
             }
 
             /**
@@ -2928,7 +2914,7 @@ import './ui/admin-terminal.css';
                 if (standing) return standing;
                 const { originZ, entranceX, exitX } = this.hotel[roomNum];
                 const originVec = new THREE.Vector3(0, 0, originZ);
-                const { rng, roomType, subtitle, width, length, height, variation, floor: floorKind, kit: depthKit, gate, secret } = window.LegacyRoomGeneration.createRoomPlan(roomNum, this.sessionSeed);
+                const { rng, roomType, subtitle, width, length, height, variation, floor: floorKind, kit: depthKit, gate, secret, clock } = window.LegacyRoomGeneration.createRoomPlan(roomNum, this.sessionSeed);
                 const group = new THREE.Group();
                 group.position.copy(originVec);
 
@@ -2946,7 +2932,7 @@ import './ui/admin-terminal.css';
                 const setting = sceneOf(roomType, this.sessionSeed);
                 const plan = setPlan(setting); // the library, the courtyard and the exit bring their own scene from Blender
                 const wing = wingOf(roomNum, this.sessionSeed);
-                const hall = plan ? null : planHallway({ roomNum, roomType, variation, width, length, height, seed: this.sessionSeed, entranceX, exitDoors: roomType === 'dupe' ? [-2.4, 2.4] : [exitX], gate, secret, floor: floorKind, kit: depthKit });
+                const hall = plan ? null : planHallway({ roomNum, roomType, variation, width, length, height, seed: this.sessionSeed, entranceX, exitDoors: roomType === 'dupe' ? [-2.4, 2.4] : [exitX], gate, secret, clock, floor: floorKind, kit: depthKit });
                 const places = plan ?? hall; // both say where the wardrobes and dressers stand
 
                 // Floor
@@ -2988,24 +2974,26 @@ import './ui/admin-terminal.css';
                     ? new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.95 })
                     : roomType === 'finale' ? new THREE.MeshStandardMaterial({ color: 0x140b08, roughness: 0.95 })
                     : plan ? new THREE.MeshStandardMaterial({ color: 0x120a07, roughness: 0.95 })
-                    : new THREE.MeshStandardMaterial({ ...(variation === 'service' ? plasterOf(isDark) : wallpaperOf(wing, isDark)), bumpScale: 0.035, roughness: 0.82, metalness: 0.04 });
+                    : new THREE.MeshStandardMaterial({ ...(HALL_SHAPES[variation]?.staff ? plasterOf(isDark) : wallpaperOf(wing, isDark)), bumpScale: 0.035, roughness: 0.82, metalness: 0.04 });
 
                 const niche = hasSetPieces('hall') ? hall?.niche : null;
                 const leftWall = this.createEndWall(length, height, niche?.side === -1 ? -niche.z - length / 2 : null, wallMat, NICHE);
                 leftWall.rotation.y = Math.PI / 2; leftWall.position.set(-width / 2, 0, -length / 2);
                 const rightWall = this.createEndWall(length, height, niche?.side === 1 ? niche.z + length / 2 : null, wallMat, NICHE);
                 rightWall.rotation.y = -Math.PI / 2; rightWall.position.set(width / 2, 0, -length / 2);
-                const frontWall = this.createEndWall(width, height, roomType === 'dupe' ? [-2.4, 2.4] : exitX, wallMat);
+                const byRevolvingDoor = setting === 'checkout'; // the last room of the hotel has no door in its far wall (checkoutMethods.js)
+                const frontWall = this.createEndWall(width, height, roomType === 'dupe' ? [-2.4, 2.4] : byRevolvingDoor ? null : exitX, wallMat);
                 frontWall.position.z = -length;
                 group.add(leftWall, rightWall, frontWall);
 
                 // Closed off behind the player too: other rooms can only be seen through an open door.
-                const lift = roomNum === 0 && this.buildLift(group);
-                const backWall = this.createEndWall(width, height, roomNum > 0 ? -entranceX : lift ? 0 : null, wallMat, lift ? LIFT_DOOR : undefined);
+                const lift = roomType === 'reception' && this.hangLift(group); // shut: nobody comes in by it any more
+                const hasEntrance = roomNum > 0 || roomType === 'backhall'; // there you came in through a door that is shut now
+                const backWall = this.createEndWall(width, height, hasEntrance ? -entranceX : null, wallMat);
                 backWall.rotation.y = Math.PI;
                 group.add(backWall);
                 let entranceLeaf = null;
-                if (roomNum > 0) {
+                if (hasEntrance) {
                     const entrance = this.props.entrance();
                     entranceLeaf = entrance.children[entrance.children.length - 1]; // shut only where you cannot go back
                     entrance.position.set(entranceX, 0, -0.14);
@@ -3022,7 +3010,7 @@ import './ui/admin-terminal.css';
 
                 // Panels, pilasters, ceiling, guest doors and everything that stands or hangs along the walls
                 if (hall) {
-                    for (const kit of ['hall', 'parts', 'service', depthKit].filter(Boolean)) {
+                    for (const kit of ['hall', 'parts', 'service', 'backstairs', depthKit].filter(Boolean)) {
                         const here = hall.placements.filter(({ file = 'hall', piece }) => file === kit);
                         if (here.length) group.add(placeSetPieces(kit, here));
                     }
@@ -3059,7 +3047,7 @@ import './ui/admin-terminal.css';
                 }
 
                 // Chandeliers & Lights
-                const scene = plan ? furnishSetRoom(group, setting, (crimson) => (depthKit && this.createHangingLamp('mine')) || this.createChandelierMesh(crimson)) : null;
+                const scene = plan ? furnishSetRoom(group, setting) : null;
                 if (scene) {
                     roomLights.push(...scene.lamps);
                     tickers.push(...scene.tickers);
@@ -3104,14 +3092,14 @@ import './ui/admin-terminal.css';
                         type: 'closet',
                         closet,
                         worldPos: new THREE.Vector3(cp.x, 1.5, cp.z).add(originVec),
-                        title: 'Hotel Wardrobe',
-                        desc: depthKit ? 'Hide inside from Clatter, Ambush, or the Stoker' : 'Hide inside from Rush, Ambush, or Figure',
+                        title: 'Wardrobe',
+                        desc: 'Climb in between the coats',
                         onInteract: () => this.toggleClosetHide(closet)
                     });
                 });
 
                 // Dressers & Keys
-                const keyNeeded = (roomType === 'reception' || roomType === 'locked');
+                const keyNeeded = roomType === 'locked';
                 let keySpawned = false;
 
                 places.dressers.forEach((spot, idx) => {
@@ -3128,27 +3116,11 @@ import './ui/admin-terminal.css';
                     this.fitDrawers(dresserObj.group, spot, idx, roomNum, originVec, hasKeyHere ? roomNum + 1 : null, interactables);
                 });
 
-                // Seek Wall Eyes
-                if (roomNum === 34) {
-                    const eyeMat = new THREE.MeshBasicMaterial({ map: this.seekEyeTex, transparent: true });
-                    for (let z = -3.5; z > -length + 3; z -= 4.2) {
-                        [-1, 1].forEach(side => {
-                            const eyePlane = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.9), eyeMat);
-                            eyePlane.position.set(side * (width / 2 - 0.08), 2.1 + Math.sin(z) * 0.55, z);
-                            eyePlane.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
-                            group.add(eyePlane);
-                        });
-                    }
-                }
-
-                // Library Room
-                if (roomType === 'library') {
-                    this.setupLibraryRoom(group, originVec, width, length, interactables, rng, plan);
-                }
+                if (hall) this.clickLocks(roomNum, hall, originVec, tickers);
 
                 if (niche) this.setupSecret(group, originVec, niche, interactables, roomNum);
                 if (roomType === 'lostproperty') this.setupLostProperty(group, originVec, plan, interactables);
-                if (roomType === 'finale') this.setupPowerHouse(group, originVec, interactables, addCollider, rng, plan);
+                if (roomType === 'finale') this.setupPowerHouse(group, originVec, interactables, addCollider, rng, plan, this.floorNow === 2 ? scene?.lift : null);
 
                 // Exit Doors
                 const nextNumStr = this.doorNo(roomNum + 1);
@@ -3156,43 +3128,37 @@ import './ui/admin-terminal.css';
 
                 if (roomType === 'dupe') {
                     const realOnLeft = rng() < 0.5;
-                    const fakeNumStr = this.doorNo(roomNum + (rng() < 0.5 ? 2 : 0));
-
-                    let dupeSprung = false;
                     const plug = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.52), new THREE.MeshBasicMaterial({ color: 0x030202 }));
                     plug.position.set(realOnLeft ? 2.4 : -2.4, 1.76, -length - 0.03);
                     group.add(plug);
                     [-2.4, 2.4].forEach((dx, idx) => {
                         const isReal = (idx === 0 && realOnLeft) || (idx === 1 && !realOnLeft);
-                        const label = isReal ? nextNumStr : fakeNumStr;
-                        const doorAssembly = this.createDoorAssembly(label, false);
+                        const doorAssembly = this.createDoorAssembly(nextNumStr, false); // the right number on both
                         doorAssembly.frame.position.set(dx, 0, -length + 0.14);
                         group.add(doorAssembly.frame);
-                        if (isReal) mainDoorPivot = doorAssembly.pivot;
+                        if (isReal) mainDoorPivot = doorAssembly.pivot; else this.turnDoorRound(doorAssembly.pivot);
 
                         interactables.push({
                             type: 'door',
                             worldPos: new THREE.Vector3(dx, 1.5, -length + 0.6).add(originVec),
-                            title: `Door ${label}`,
-                            desc: 'Double-check your current door number!',
-                            onInteract: (interObj) => {
-                                if (isReal) { this.openNextDoor(doorAssembly.pivot, originVec, length); return; }
-                                if (dupeSprung) { this.showBanner('🚪 Nothing but claw marks behind this one. Try the other door.'); return; }
-                                dupeSprung = true;
-                                interObj.title = 'Fake Door';
-                                interObj.desc = 'Dupe was hiding here';
-                                this.openDupeDoor({ pivot: doorAssembly.pivot, plug, x: dx });
+                            title: `Door ${nextNumStr}`,
+                            desc: 'Open',
+                            onInteract: () => {
+                                if (isReal) this.openNextDoor(doorAssembly.pivot, originVec, length);
+                                else this.openFalseDoor({ pivot: doorAssembly.pivot, plug, x: dx, room: roomObj });
                             }
                         });
                     });
-                } else {
-                    const isLocked = keyNeeded || roomType === 'library';
+                } else if (!byRevolvingDoor) {
+                    const errand = roomType === 'finale' ? null : errandIn(setting); // the last doors have the fuse box, not the sacks of coal (errandMethods.js keeps them)
+                    const isLocked = keyNeeded || Boolean(errand) || setting === 'lobby'; // the errands and the guest book say what is needed, and unlock it
                     const doorAssembly = scene?.lift ?? this.createDoorAssembly(nextNumStr, roomType === 'library' || roomType === 'finale');
                     if (!scene?.lift) {
                         doorAssembly.frame.position.set(0, 0, -length + 0.14);
                         group.add(doorAssembly.frame);
                     }
                     mainDoorPivot = doorAssembly.pivot;
+                    if (this.race) this.hangDoorClock(mainDoorPivot);
 
                     if (Object.hasOwn(SPECIAL_ROOMS, roomType)) {
                         const over = new RoomLight(0xffc27a, 1.1, 8);
@@ -3200,7 +3166,7 @@ import './ui/admin-terminal.css';
                         group.add(over);
                     }
                     if (isDark || roomType === 'seek') {
-                        const guideLight = new RoomLight(0x4fd1ff, 1.45, 11);
+                        const guideLight = new RoomLight(NIGHT_LAMP, 1.35, 11);
                         guideLight.position.set(0, 2.5, -length + 1.1);
                         group.add(guideLight);
                     }
@@ -3209,15 +3175,15 @@ import './ui/admin-terminal.css';
                         type: 'door',
                         locked: isLocked,
                         worldPos: new THREE.Vector3(0, 1.5, -length + 0.6).add(originVec),
-                        title: isLocked ? `Locked Door ${nextNumStr} 🔒` : `${roomType === 'finale' ? 'Escape Lift · ' : ''}Door ${nextNumStr}`,
-                        desc: roomType === 'library'
-                            ? 'A padlock with five wheels'
-                            : (isLocked ? 'Requires Room Key or Lockpick' : roomType === 'finale' ? 'The way out. It needs power' : 'Open to enter the next room'),
+                        title: isLocked ? `Locked Door ${nextNumStr} 🔒` : `${roomType === 'finale' ? `The ${this.liftWord()} · ` : ''}Door ${nextNumStr}`,
+                        desc: isLocked ? 'It needs its key or a pass key' : roomType === 'finale' ? 'The way out. It needs power' : 'Open to enter the next room',
                         onInteract: (interObj) => {
-                            if (roomType === 'library' && !this.padlockSolved) { this.openLockView(); return; }
+                            if (roomObj.errands && !this.errandExit(roomObj.errands)) return;
                             if (roomType === 'finale' && !this.liftReady()) return;
+                            if (roomObj.lobby && !this.lobbyExit(roomObj.lobby)) return;
+                            if (roomObj.timeclock && !roomObj.timeclock.stamped) { this.sound.playLockClick(0.9); this.showBanner(`🕰️ Nobody ${roomNum ? 'leaves' : 'starts'} without a stamp. The time clock hangs beside the door.`); return; }
                             if (roomObj.gate && !roomObj.gate.open) { this.sound.playLockClick(0.9); this.showBanner('🔒 Iron bars. Somewhere in this room must be a lever.'); return; }
-                            if (interObj.locked && roomType !== 'library') {
+                            if (interObj.locked && !errand) {
                                 if (this.inventory.some((item) => keyFits(item, roomNum + 1))) {
                                     this.consumeItem('key', 1);
                                     interObj.locked = false;
@@ -3226,8 +3192,9 @@ import './ui/admin-terminal.css';
                                 } else if (this.hasItem('lockpick')) {
                                     this.consumeItem('lockpick', 1);
                                     interObj.locked = false;
-                                    this.sound.playPickupChime();
-                                    this.showBanner(`🗝️ Picked the lock on Door ${nextNumStr}!`);
+                                    this.sound.playUnlock();
+                                    this.ringServants();
+                                    this.showBanner(`🔔 The pass key turns in Door ${nextNumStr}, and the servants' bells ring. Somebody will come sooner now.`, 4600);
                                 } else {
                                     this.showBanner('🔒 Locked. The key must be in one of the drawers.');
                                     return;
@@ -3239,12 +3206,20 @@ import './ui/admin-terminal.css';
                 }
 
                 const roomObj = {
-                    roomNum, roomType, variation, floorKind, depth: depthKit ? wing : null, flooded: Boolean(flood), setting, group, origin: originVec.clone(), width, length, interactables, roomLights, mainDoorPivot, colliders, tickers, subtitle, entranceLeaf, plan, lift: scene?.lift ?? null
+                    roomNum, roomType, variation, floorKind, depth: depthKit ? wing : null, flooded: Boolean(flood), setting, group, origin: originVec.clone(), width, length, height, interactables, roomLights, mainDoorPivot, colliders, tickers, subtitle, entranceLeaf, plan, lift: scene?.lift ?? null
                 };
-                if (roomType === 'glasshouse') this.plantCreepers(roomObj, plan);
+                if (errandIn(setting) && roomType !== 'finale') this.setupErrands(roomObj);
+                if (roomType === 'reception') this.setupLobby(roomObj);
+                if (byRevolvingDoor) this.setupCheckout(roomObj);
+                if (roomType === 'glasshouse') this.plantFlowers(roomObj, plan);
+                if (roomType === 'longhall') this.numberGuestDoors(roomObj);
+                if (roomType === 'seek') this.hangKeyRing(roomObj);
+                if (depthKit && hall) this.layRails(roomObj); // where Clatter can come
                 if (depthKit && hall && roomNum > 0) this.hangDrips(roomObj, hall, depthKit, exitX, entranceX);
                 if (depthKit === 'works' && hall && !roomObj.drips?.length) this.leakSteam(roomObj, hall); // one thing to look out for at a time
                 roomObj.windows = hall?.placements.filter(({ piece }) => piece === 'window') ?? [];
+                if (hall?.clock && this.race) this.setupWindingClock(roomObj, group, originVec, hall.clock, interactables, tickers);
+                if (plan?.timeclock) this.setupTimeClock(roomObj, group, originVec, plan.timeclock, interactables);
                 if (hall?.lever) this.setupGate(roomObj, group, originVec, length, exitX, hall.lever, interactables);
                 // Shadows under the furniture, darker corners and the light of the wall lamps (graphics/contactShade.js).
                 shadeRoom(group, { width, length, height, walls: !plan, floor: !flood && floor.position.y > -0.1, ceiling: roomType !== 'courtyard', lamps: depthKit ? [] : hall?.lamps }); // warm light on the paper is for upstairs, not for the cold lamps below
@@ -3260,8 +3235,7 @@ import './ui/admin-terminal.css';
             /** The run reaches a room: its door has just opened, or a teleport ended there. */
             enterRoom(roomNum, lateIn = false) {
                 const roomObj = this.createRoom(roomNum);
-                const { roomType, subtitle, roomLights, origin, length } = roomObj;
-                const isDark = roomType === 'dark';
+                const { roomType, subtitle, roomLights } = roomObj;
                 this.clearRoomBoundEntities();
                 if (this.hotel[roomNum].sealed) {
                     this.firstOpenRoom = roomNum;
@@ -3270,23 +3244,60 @@ import './ui/admin-terminal.css';
                     this.lastZ = undefined;
                     if (this.rushEntity) { this.disposeEntityMesh(this.rushEntity.mesh); this.rushEntity = null; } // it stays outside
                 }
+                this.leaveErrands(roomObj.errands);
                 this.currentRoomData = roomObj;
                 this.activeInteractable = null; // a key press before the next frame must not reach the old room's door
                 this.dropSpentKeys(roomNum);
                 if (roomNum > 0) this.noteDoor(roomNum);
+                this.raceEnters(roomNum);
                 document.getElementById('room-subtitle').textContent = subtitle;
-                document.getElementById('library-hud').classList.toggle('hidden', !['library', 'finale'].includes(roomType));
+                document.getElementById('library-hud').classList.toggle('hidden', !(roomObj.errands || roomObj.board || roomType === 'finale'));
                 this.lockView = null;
-                document.getElementById('lock-help').classList.add('hidden');
+                document.getElementById('lock-help')?.classList.add('hidden');
+                this.strikeClock(roomNum); // first, so that whatever else happens here is said after it
+                this.setAir(roomObj);
+                this.airElsewhere = false;
+                const wingName = newWing(roomNum, this.sessionSeed);
+                if (wingName) this.showBanner(`✨ ${wingName}`, 4200);
 
+                this.heardRoom = null; // animate() sets hum, rain and floor from the room you stand in
+                this.sound.setMusic(roomType === 'seek' ? 'dark' : roomObj.depth && !['library', 'finale', 'dark'].includes(roomType) ? 'cellar' : roomType);
+                roomLights.forEach((entry) => { if (!entry.dead) entry.dim = lampsOut(this.difficulty.rules, roomType) ? 0 : 1; });
+                this.updateHotelView(true);
+                this.lights.snap();
+                if (roomObj.errands) this.enterErrands(roomObj);
+                if (roomObj.board) this.enterBoard(roomObj);
+                if (roomType === 'finale') {
+                    this.updatePowerHUD();
+                    this.spawnHunter(roomObj);
+                    this.showBanner(`🔒 The last ${this.liftWord()}, and no power. Find five fuses for the box beside it. ${this.hunterName(true)} is here too: crouch!`, 6500);
+                }
+
+                if (roomType === 'longhall') this.meetConcierge(roomObj);
+
+                // A note from housekeeping for the first time each kind of room shows up.
+                const roomHint = roomNum === 1 ? 'drawers' : roomObj.gate ? 'gate' : (['dark', 'locked', 'dupe', 'library', 'dining', 'finale', 'longhall', 'glasshouse'].includes(roomType) ? sceneOf(roomType, this.sessionSeed) : null);
+                if (roomHint) setTimeout(() => { if (this.currentRoomData === roomObj && this.isAlive) this.maybeShowHint(roomHint); }, 1800);
+
+                // One player picks each room's monsters and tells the others in it.
+                if (roomNum > 0 && !this.suppressSpawns && (lateIn || this.multiplayer.decidesMonsters(roomNum))) {
+                    this.evaluateRoomEntitySpawns(roomObj, lateIn); // from the seed, so it is the same one, and nobody else is told
+                }
+            }
+
+            /** Fog, dust, the moon and the light from everywhere, as they are in this room. */
+            setAir(roomObj) {
+                const { roomNum, roomType } = roomObj;
+                const isDark = roomType === 'dark';
+                this.lights.setMoon(roomType === 'courtyard' ? roomObj : null);
                 const special = SPECIAL_ROOMS[roomType] ?? SCENE_AIR[roomObj.setting];
                 if (roomType === 'courtyard') {
                     this.scene.fog.color.setHex(0x050a14); this.scene.fog.density = 0.02;
                     this.dustPoints.material.color.setHex(0x93c5fd); this.dustPoints.material.size = 0.07;
                 } else if (roomType === 'seek') {
-                    this.scene.fog.color.setHex(0x120204); this.scene.fog.density = 0.032;
-                    this.dustPoints.material.color.setHex(0xff5252); this.dustPoints.material.size = 0.06;
-                } else if (roomType === 'finale') {
+                    this.scene.fog.color.setHex(0x06100c); this.scene.fog.density = 0.032;
+                    this.dustPoints.material.color.setHex(0xffd89e); this.dustPoints.material.size = 0.055;
+                } else if (roomType === 'finale' && !special) {
                     this.scene.fog.color.setHex(0x0a0807); this.scene.fog.density = 0.026;
                     this.dustPoints.material.color.setHex(0xffd89e); this.dustPoints.material.size = 0.05;
                 } else if (special) {
@@ -3307,34 +3318,6 @@ import './ui/admin-terminal.css';
                 const sky = special?.sky ?? (roomObj.plan && !roomObj.depth ? [0x5a3a2a, 0x160c0a] : styleOf(wingOf(roomNum, this.sessionSeed)).sky);
                 this.hemiLight.color.setHex(sky[0]);
                 this.hemiLight.groundColor.setHex(sky[1]);
-                const wingName = newWing(roomNum, this.sessionSeed);
-                if (wingName) this.showBanner(`✨ ${wingName}`, 4200);
-
-                this.heardRoom = null; // animate() sets hum, rain and floor from the room you stand in
-                this.sound.setMusic(roomType === 'seek' ? 'chase' : roomObj.depth && !['library', 'finale', 'dark'].includes(roomType) ? 'cellar' : roomType);
-                roomLights.forEach((entry) => { if (!entry.dead) entry.dim = lampsOut(this.difficulty.rules, roomType) ? 0 : 1; });
-                this.lights.setMoon(roomType === 'courtyard' ? roomObj : null);
-                this.updateHotelView(true);
-                this.lights.snap();
-                if (roomType === 'library') {
-                    this.updateLibraryHUD();
-                    this.spawnFigure(origin, length, roomObj.plan.patrol);
-                } else if (roomType === 'finale') {
-                    this.updatePowerHUD();
-                    this.spawnFigure(origin, length, roomObj.plan.patrol ?? POWER_PATROL);
-                    this.showBanner(`🔒 The last lift, and no power. Find five fuses for the box beside it. ${this.hunterName(true)} is here too: crouch!`, 6500);
-                }
-
-                if (roomType === 'longhall') this.meetConcierge(roomObj);
-
-                // One-time Guiding Light advice for the first time each kind of room shows up.
-                const roomHint = roomNum === 1 ? 'drawers' : roomObj.gate ? 'gate' : (['dark', 'locked', 'dupe', 'library', 'finale'].includes(roomType) ? sceneOf(roomType, this.sessionSeed) : null);
-                if (roomHint) setTimeout(() => { if (this.currentRoomData === roomObj && this.isAlive) this.maybeShowGuidingHint(roomHint); }, 1800);
-
-                // One player picks each room's monsters and tells the others in it.
-                if (roomNum > 0 && !this.suppressSpawns && (lateIn || this.multiplayer.decidesMonsters(roomNum))) {
-                    this.evaluateRoomEntitySpawns(roomObj, lateIn); // from the seed, so it is the same one, and nobody else is told
-                }
             }
 
             /*******************************************************************
@@ -3343,66 +3326,12 @@ import './ui/admin-terminal.css';
             // The prop meshes live in src/props/Props.js (shared, cached geometry and materials).
 
             createChandelierMesh(crimsonMode = false) { return this.props.chandelier(crimsonMode); }
-            /** A lamp of the Cellars that hangs from its own top, as a chandelier does. */
-            createHangingLamp(kit) {
-                const lamp = copyPiece(`${kit}:lamp_hang`);
-                if (!lamp) return null;
-                lamp.position.y = -4.78 * 1.35; // it is modelled where it hangs in a hall
-                lamp.scale.setScalar(1.35);
-                const holder = new THREE.Group();
-                holder.add(lamp);
-                return holder;
-            }
             createWallSconceMesh() { return this.props.sconce(); }
             createFramedPaintingMesh(variant) { return this.props.painting(variant); }
             createDoorAssembly(numStr, isBoss = false) { return this.props.door(numStr, isBoss); }
             createClosetMesh() { return this.props.wardrobe(); }
             createDresserMesh(variant = 0) { return this.props.dresser(variant); }
             createGlowingKeyPickup() { return this.props.keyPickup(); }
-
-            setupLibraryRoom(group, originVec, width, length, interactables, rng, plan) {
-                this.booksFound = 0;
-                this.booksTaken = new Set(); // indexes, so a book found by two players at once still counts once
-                this.setupPadlock(group, originVec, length, interactables, rng, plan);
-                const bookPiece = () => copyPiece(`${sceneOf('library', this.sessionSeed)}:codebook`) ?? copyPiece('library:codebook'); // the stokers keep logbooks of their own
-
-                chooseBookSpots(rng, plan).forEach((at, idx) => {
-                    const bookMesh = bookPiece() ?? new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.2).translate(0, 0.26, 0), new THREE.MeshBasicMaterial({ color: 0x4fd1ff }));
-                    bookMesh.position.set(at.x, at.y, at.z);
-                    bookMesh.rotation.y = at.rotY;
-                    const bookGlow = new RoomLight(0x4fd1ff, 0.9, 5);
-                    bookGlow.position.set(at.x, at.y + 0.35, at.z);
-                    const shine = createHalo(0x4fd1ff, 1.3, 0.75);
-                    shine.position.set(at.x, at.y + 0.28, at.z);
-                    shine.userData.isGlow = false; // it marks the book, so it stays on when lamp glow is turned off
-                    group.add(bookMesh, bookGlow, shine);
-
-                    const book = {
-                        type: 'book',
-                        bookIndex: idx,
-                        worldPos: new THREE.Vector3(at.x, at.y + 0.25, at.z).add(originVec),
-                        front: { x: Math.sin(at.rotY), z: Math.cos(at.rotY) },
-                        title: 'Glowing book',
-                        desc: 'It holds a sign and a digit for the padlock',
-                        markCollected: () => {
-                            bookMesh.visible = false;
-                            shine.visible = false;
-                            bookGlow.intensity = 0;
-                            book.done = true;
-                        },
-                        onInteract: () => {
-                            if (!this.takeBook(idx)) return;
-                            this.sound.playPickupChime();
-                            const inHand = bookPiece();
-                            inHand?.scale.setScalar(0.55);
-                            this.reachFor(book.worldPos, 'take', inHand);
-                            this.multiplayer.broadcast({ type: 'bookCollected', bookIndex: idx });
-                            this.showBanner(`📚 The digit is ${this.padlock.books[idx].digit}. ${this.booksFound < 5 ? `${5 - this.booksFound} more books.` : this.paperFound ? 'That was the last book. Sneak to the padlock!' : 'That was the last book. Now find the note with their order.'}`);
-                        }
-                    };
-                    interactables.push(book);
-                });
-            }
 
             /** Doors swing on their hinge; the lift gate at the end slides aside. `progress` goes from 0 (shut) to 1. */
             setDoorOpen(pivot, progress) {
@@ -3431,7 +3360,7 @@ import './ui/admin-terminal.css';
                     });
                 }
 
-                if (this.currentRoomNum > 100) {
+                if (this.currentRoomNum > this.lastRoom) {
                     this.triggerVictory();
                     return;
                 }
@@ -3443,19 +3372,19 @@ import './ui/admin-terminal.css';
                 if (this.currentRoomData && this.currentRoomData.mainDoorPivot) {
                     if (!this.currentRoomData.mainDoorPivot.userData.opened) this.swingDoor(this.currentRoomData.mainDoorPivot);
                     this.currentRoomData.mainDoorPivot.userData.opened = true;
-                    if (this.currentRoomData.roomType === 'library') this.padlockSolved = true; // the lock falls off for everyone
+                    if (this.currentRoomData.errands) this.openErrandExit(this.currentRoomData.errands); // for everyone
                     this.raiseGate(this.currentRoomData);
                 }
                 this.sound.playDoorOpen();
                 // The door stays open, so you can follow in your own time and stay hidden for as long as you like.
                 // Only a door that slams shut behind the party brings everyone along at once.
-                const together = newRoomNum > LAST_ROOM || this.hotel[newRoomNum].sealed;
+                const together = newRoomNum > this.lastRoom || this.hotel[newRoomNum].sealed;
                 if (together) {
                     this.forgetCloset();
                 }
                 this.currentRoomNum = newRoomNum;
                 this.updateHUD();
-                if (this.currentRoomNum > 100) {
+                if (this.currentRoomNum > this.lastRoom) {
                     this.triggerVictory();
                     return;
                 }
@@ -3509,20 +3438,21 @@ import './ui/admin-terminal.css';
             }
 
             triggerInteraction() {
-                if (this.tearLoose()) return;
+                if (this.tearDrip()) return;
                 if (this.isHiding) { this.toggleClosetHide(); return; }
                 if (this.lockView) { if (this.lockView.kind === 'levers') this.lockKey('KeyE'); else this.closeLockView(); return; }
                 if (this.activeInteractable) this.activeInteractable.onInteract(this.activeInteractable);
+                else this.dropErrand(); // E away from everything puts down what you carry
             }
 
-            damagePlayer(amount, entityName, guidingTip) {
+            damagePlayer(amount, entityName, advice) {
                 if (!this.isAlive || this.godmode || (this.mercy > 0 && entityName !== 'Admin')) return;
                 if (entityName !== 'Admin') amount = this.scaledDamage(amount);
                 this.hp = Math.max(0, this.hp - amount);
                 this.unhurtDoors = 0;
                 this.hurtPulse = Math.min(1, Math.max(this.hurtPulse || 0, amount >= 10 ? 1 : 0.35));
                 this.updateHUD();
-                if (this.hp > 0 && this.hp < 30) this.maybeShowGuidingHint('lowHealth');
+                if (this.hp > 0 && this.hp < 30) this.maybeShowHint('lowHealth');
 
                 const vig = document.getElementById('vignette-layer');
                 vig.classList.add('damage-pulse');
@@ -3532,19 +3462,20 @@ import './ui/admin-terminal.css';
                     this.isAlive = false;
                     if (this.lockView?.kind === 'levers') { this.lockView = null; document.getElementById('lock-help').classList.add('hidden'); }
                     this.forgetDrip?.();
-                    this.endTimothy?.(); // he lets go of a face that lies on the floor
+                    this.endMiscount(); // nobody lies on the floor in the dark
                     this.fell = true;
                     this.forgetSavedRun();
+                    const { roomNum } = this.roomOfPlayer(); // a friend may have opened the next door already, or you were on your way back
                     const end = {
-                        title: 'You died',
+                        title: 'Room not vacated',
                         killer: entityName,
-                        cause: `Eliminated by ${entityName} at Door ${this.doorNo(this.currentRoomNum)}`,
-                        tip: `"${guidingTip}"`,
+                        cause: `${entityName}, behind Door ${this.doorNo(roomNum)}${this.atHour(roomNum)}`,
+                        tip: advice,
                     };
                     if (this.fallDown(end)) return; // the party may still help you up
                     if (document.pointerLockElement) document.exitPointerLock();
                     // Let the jumpscare be seen first. A revive or a new run in that moment cancels the end screen.
-                    if (this.jumpscare) setTimeout(() => { if (!this.isAlive && this.currentRoomNum <= LAST_ROOM) this.showRunEndModal(end); }, 850);
+                    if (this.jumpscare) setTimeout(() => { if (!this.isAlive && this.currentRoomNum <= this.lastRoom) this.showRunEndModal(end); }, this.jumpscare.seconds * 1000);
                     else this.showRunEndModal(end);
                 }
             }
@@ -3561,64 +3492,74 @@ import './ui/admin-terminal.css';
                 this.isAlive = false;
                 this.noteEscape();
                 this.settlement = this.settleRun(true); // before the walk into the morning, which may be cut short
-                this.clearDown(); // the lift takes everyone along, also those who lie on the floor
+                this.clearDown(); // the way out takes everyone along, also those who lie on the floor
                 document.getElementById('death-modal').classList.add('hidden');
                 this.forgetSavedRun();
                 const seed = this.sessionSeed;
+                const { words, ending } = floorRecord(seed);
                 const { lift } = this.currentRoomData;
+                const white = document.getElementById('ride-white');
+                if (ending === 'clockout' && white) { white.style.transition = 'opacity 2.6s'; white.style.opacity = '1'; } // out into the morning
+                const goesOut = lift ? RIDE_SECONDS : this.leaveByDoor(); // seconds until you are in the open: up with the coal cage, or through the revolving door
                 if (lift) this.startRide(lift);
-                setTimeout(() => { // the ride up comes first
+                setTimeout(() => { // that comes first
                     if (this.isAlive || this.sessionSeed !== seed) return; // another run has begun meanwhile
                     this.ride = null;
                     this.viewmodel.root.visible = true;
                     const checkOut = () => {
-                        if (!this.dawn) document.getElementById('ride-white')?.style.setProperty('opacity', '0');
+                        if (white) white.style.transition = '';
+                        if (!this.dawn) white?.style.setProperty('opacity', '0');
                         if (document.pointerLockElement) document.exitPointerLock();
                         this.showRunEndModal({
-                            title: this.floorNow === 2 ? 'You escaped the Cellars!' : 'You escaped the hotel!',
-                            cause: `Out of the front door with ${this.gold} gold`,
-                            tip: this.floorNow === 2 ? 'Doors 101 to 200 are behind you. Down there they will tell each other about you for a long time.' : 'All one hundred doors are behind you. There is a second button in that lift, by the way. It goes down.',
+                            title: words.out,
+                            cause: `${words.by}, with ${this.gold} gold${this.race ? `, in ${clockText(this.race.spent)}` : ''}`,
+                            tip: words.tip,
                             escaped: true,
                         });
                     };
-                    if (!lift || !this.startDawn(checkOut)) checkOut();
-                }, lift ? RIDE_SECONDS * 1000 + 150 : 1100);
+                    if (!goesOut || !this.startDawn(checkOut)) checkOut();
+                }, goesOut ? goesOut * 1000 + 150 : ending === 'clockout' ? 3200 : 1100);
             }
 
 
 
             /** Which floor this run is on, and the number that stands on a door of it. */
             get floorNow() { return floorOfRun(this.sessionSeed); }
+            get lastRoom() { return lastRoomOf(this.sessionSeed); }
             doorNo(room) { return doorName(room, this.sessionSeed); }
-            /** Who walks through the library and the power house, or what stands in their place down there. */
-            hunterName(capital = false) { const name = this.floorNow === 2 ? 'the Stoker' : 'the Figure'; return capital ? name[0].toUpperCase() + name.slice(1) : name; }
-
-            /** The second floor is loaded when somebody wants to go there. */
-            loadCellars() {
-                if (this.cellarsReady) return this.cellarsReady;
-                this.cellarsReady = Promise.all([this.modelsReady, loadHotelModels(2), loadMonsterModels(2)]).then(([, rooms, creatures]) => {
-                    this.cellarsLoaded = true; // whatever has not come is built from the simple props
-                    this.cellarsMissing = !(rooms && creatures);
-                    this.cellarsTriedAt = performance.now();
-                    if (this.cellarsMissing) this.showBanner('Not everything of the Cellars has arrived. Check your connection; the next run down there asks for it again.', 7000);
+            /** What a floor needs beyond the hotel's own rooms is loaded when somebody wants to go there. */
+            loadFloor(level) {
+                if (level === 1) return this.modelsReady;
+                this.floors ??= new Map(); // number → { ready, loaded, missing, triedAt }
+                if (this.floors.has(level)) return this.floors.get(level).ready;
+                const floor = { loaded: false, missing: false, triedAt: 0 };
+                floor.ready = Promise.all([this.modelsReady, loadHotelModels(level), loadMonsterModels(level)]).then(([, rooms, creatures]) => {
+                    floor.loaded = true; // whatever has not come is built from the simple props
+                    floor.missing = !(rooms && creatures);
+                    floor.triedAt = performance.now();
+                    if (floor.missing) this.showBanner(`Not everything of ${FLOORS[level].name} has arrived. Check your connection; the next run there asks for it again.`, 7000);
                     this.refreshRestartButton();
                     this.warmup.restart();
-                    Object.keys(DEPTHS).flatMap((depth) => [() => wallpaperOf(depth), () => groundOf(depth), () => wallpaperOf(depth, true)]).forEach((draw, i) => setTimeout(draw, 40 + i * 60));
+                    if (level === 2) Object.keys(DEPTHS).flatMap((depth) => [() => wallpaperOf(depth), () => groundOf(depth), () => wallpaperOf(depth, true)]).forEach((draw, i) => setTimeout(draw, 40 + i * 60));
                 });
+                this.floors.set(level, floor);
                 this.refreshRestartButton(); // a second press would send everybody back to the start
-                return this.cellarsReady;
+                return floor.ready;
             }
-            /** Whether the second floor is here. What did not arrive is asked for again when the next run starts, but at most once a minute, so that nobody waits for ever. */
-            cellarsAreReady() {
-                if (this.cellarsLoaded && this.cellarsMissing && performance.now() - this.cellarsTriedAt > 60_000) { this.cellarsLoaded = false; this.cellarsReady = null; }
-                return Boolean(this.cellarsLoaded);
+            /** Whether a floor is here. What did not arrive is asked for again when the next run starts, but at most once a minute, so that nobody waits for ever. */
+            floorIsReady(level) {
+                if (level === 1) return Boolean(this.modelsLoaded);
+                const floor = this.floors?.get(level);
+                if (floor?.loaded && floor.missing && performance.now() - floor.triedAt > 60_000) { this.floors.delete(level); return false; }
+                return Boolean(floor?.loaded);
             }
-            /** Whether a run with this seed can start at once. If not, `go` is called as soon as it can. */
-            waitsForCellars(seed, go) {
-                if (floorOfRun(seed) === 1 || (this.cellarsLoaded && seed === this.sessionSeed) || this.cellarsAreReady()) return false; // whoever comes back into the same building waits for nothing
-                this.showBanner('The lift goes further down. One moment…', 6000);
+            /** Whether a run with this seed has to wait for its floor. If so, `go` is called as soon as it is here. */
+            waitsForFloor(seed, go) {
+                const level = floorOfRun(seed);
+                if (level === 1 || (this.floors?.get(level)?.loaded && seed === this.sessionSeed) || this.floorIsReady(level)) return false; // whoever comes back into the same building waits for nothing
+                this.showBanner(FLOORS[level].words.loading, 6000);
                 const ticket = this.waitingStart = {};
-                this.loadCellars().then(() => { if (this.waitingStart === ticket) go(); }); // unless something else has been started meanwhile
+                this.loadFloor(level).then(() => { if (this.waitingStart === ticket) go(); }); // unless something else has been started meanwhile
                 return true;
             }
 
@@ -3636,12 +3577,13 @@ import './ui/admin-terminal.css';
              */
             warpToRoom(roomNum, fromNetwork = false, together = false) {
                 const target = Math.trunc(Number(roomNum));
-                if (!Number.isInteger(target) || target < 0 || target > 100) return false;
+                if (!Number.isInteger(target) || target < 0 || target > this.lastRoom) return false;
                 this.assisted = true;
                 if (!fromNetwork && this.multiplayer.mode === 'client' && !this.multiplayer.party) return false; // the old peer-to-peer mode follows its host
                 this.clearAllEntities();
                 this.entityHazard = null;
                 if (target < this.lastEntityRoom) this.lastEntityRoom = -10; // going back must not switch encounters off
+                if (this.arrival) this.sound.stopArrival();
                 this.arrival = null;
                 this.closeHotel();
                 this.firstOpenRoom = target;
@@ -3667,6 +3609,7 @@ import './ui/admin-terminal.css';
                 const asked = String(query ?? '').trim().toLowerCase();
                 const type = { clatter: 'rush', stoker: 'figure' }[asked] ?? asked; // the names they have in the Cellars
                 if (type === 'all') {
+                    this.dismissConcierge();
                     this.clearAllEntities();
                     this.entityHazard = null;
                     return 'All active encounters cleared.';
@@ -3675,20 +3618,17 @@ import './ui/admin-terminal.css';
                     ['rush', this.rushEntity?.isAmbush ? null : this.rushEntity], ['ambush', this.rushEntity?.isAmbush ? this.rushEntity : null],
                     ['screech', this.screechEntity], ['eyes', this.eyesEntity],
                     ['figure', this.figureEntity], ['seek', this.seekEntity], ['chaser', this.seekEntity], ['gloam', this.gloamEntity],
-                    ['porter', this.porterEntity], ['linen', this.linenEntity], ['sitter', this.sitterEntity], ['concierge', this.conciergeEntity],
+                    ['livery', this.liveryEntity], ['porter', this.porterEntity], ['linen', this.linenEntity], ['sitter', this.sitterEntity], ['concierge', this.conciergeEntity],
                 ];
                 const match = entities.find(([name, entity]) => entity && (name === type || entity.id?.toLowerCase() === type));
-                if (!match) return `No active entity matched ${asked}.`;
-                if (match[1] === this.seekEntity) this.settleSeekHazards();
-                if (match[0] === 'concierge') this.clearConcierge();
+                if (!match) return `Nobody called ${asked} is about.`;
+                if (match[1] === this.seekEntity) this.forgetKeyRing();
+                if (match[0] === 'concierge') this.dismissConcierge();
                 else if (['porter', 'linen', 'sitter'].includes(match[0])) this.clearGuest(match[0]);
                 else this.disposeEntityMesh(match[1].mesh);
-                if (match[0] === 'rush' || match[0] === 'ambush') this.rushEntity = null;
-                else if (match[0] === 'chaser' || match[0] === 'seek') this.seekEntity = null;
-                else this[`${match[0]}Entity`] = null;
+                for (const slot of Object.keys(this)) if (this[slot] === match[1]) this[slot] = null;
                 this.entityHazard = null;
                 if (match[0] === 'screech') document.getElementById('screech-indicator').classList.add('hidden');
-                if (match[0] === 'eyes') document.getElementById('vignette-layer').classList.remove('eyes-aura');
                 this.updateHUD();
                 return `Removed ${asked in { clatter: 1, stoker: 1 } ? asked : match[0]}.`;
             }
@@ -3709,7 +3649,7 @@ import './ui/admin-terminal.css';
             getCleanSourceHTML() {
                 const clone = document.documentElement.cloneNode(true);
                 clone.querySelectorAll('head style').forEach(styleEl => {
-                    if (styleEl.id !== 'doors-custom-styles') styleEl.remove();
+                    if (styleEl.id !== 'hotel-styles') styleEl.remove();
                 });
                 const showIds = ['title-modal'];
                 const hideIds = [
@@ -3793,6 +3733,7 @@ import './ui/admin-terminal.css';
                 this.autoSaveRun();
                 this.updateStats(frameDelta);
                 this.watchFrameRate(frameDelta);
+                if (!this.ride && !this.dawn) this.updateRace(frameDelta);
 
                 if (this.ride) {
                     this.multiplayer.tellState(); // whoever joins now has to wait for the next run
@@ -3810,7 +3751,7 @@ import './ui/admin-terminal.css';
                 }
                 if (!this.isAlive || !this.currentRoomData || this.isMenuPaused()) {
                     // The rest of the party keeps playing: keep their avatars moving and let them see who is down.
-                    if (this.multiplayer.party && this.currentRoomData) this.multiplayer.update(dt, elapsed);
+                    if (this.multiplayer.party && this.currentRoomData) { this.multiplayer.update(dt, elapsed); this.updateKeyRing(dt); this.updateErrands(dt); this.updateConcierge(dt); this.updateBoard(dt); this.updatePowerHouse(dt); this.updateCover(dt, elapsed); this.updateHunter(dt); this.updateLeavingEntities(dt); } // none of them waits for whoever is down, not the lift of the last room nor its hunter either
                     this.halt(); // nobody walks on behind a menu
                     this.updateDown(this.lastFrameDt);
                     this.sound.updateVoices([]);
@@ -3818,6 +3759,14 @@ import './ui/admin-terminal.css';
                     return;
                 }
 
+                this.signUp = Math.max(0, this.signUp - dt);
+                this.signRest = Math.max(0, this.signRest - dt);
+                this.shaky = Math.max(0, this.shaky - dt);
+                if (this.coffee > 0) {
+                    this.coffee -= dt;
+                    if (this.coffee <= 0) { this.shaky = COFFEE.shaky; this.showBanner('The coffee wears off, and your hands begin to shake.', 2600); }
+                }
+                if (this.shaky > 0) this.screenShake = Math.max(this.screenShake, 0.012);
                 if (this.speedBoostTimer > 0) {
                     this.speedBoostTimer -= dt;
                     if (this.speedBoostTimer <= 0) this.updateHUD();
@@ -3826,7 +3775,7 @@ import './ui/admin-terminal.css';
                 // The storm outside: loud in the courtyard, dull behind the windows
                 const flash = updateWeather(elapsed);
                 const outside = this.currentRoomData.roomType === 'courtyard';
-                if (flash > 0.9 && !this.thundered && this.floorNow === 1) this.sound.playThunder(outside ? 1 : 0.34); // down in the Cellars nobody hears it
+                if (flash > 0.9 && !this.thundered && this.floorNow === 1 && !this.onLine) this.sound.playThunder(outside ? 1 : 0.34); // down in the Cellars nobody hears it, and on the telephone it would sound like a call from the Courtyard
                 this.thundered = flash > 0.9 || (this.thundered && flash > 0);
                 if (outside) this.lights.moon.intensity = 0.85 + flash * 1.4;
 
@@ -3844,37 +3793,22 @@ import './ui/admin-terminal.css';
                 }
 
                 // Movement & Hide
-                if (this.isHiding || this.hideView || this.lockView) this.catchBreath(dt);
-                if (this.isHiding) {
-                    // Hide keeps still while something is out there that you have to hide from.
-                    this.hideTimer = hideClock(this.hideTimer, dt, Boolean(this.rushEntity || this.gloamEntity));
-                    if (this.hideTimer > HIDE.creeps) {
-                        const veil = document.getElementById('vignette-layer');
-                        if (!veil.classList.contains('hide-warning')) veil.classList.add('hide-warning');
-                        this.screenShake = Math.max(this.screenShake, 0.04);
-                        this.sound.playHeartbeat();
-                    }
-                    if (this.hideTimer > HIDE.throwsOut) {
-                        this.toggleClosetHide();
-                        this.damagePlayer(35, 'Hide', 'Do not stay inside a wardrobe too long! Exit immediately after the entity passes.');
-                        this.showBanner(`👁️ HIDE pushed you out! (-${this.scaledDamage(35)} Vitality)`);
-                    }
-                } else if (!this.hideView && !this.lockView && !(this.arrival && !this.arrival.over)) {
+                if (this.isHiding || this.hideView || this.seat || this.lockView) this.catchBreath(dt);
+                if (!this.isHiding && !this.hideView && !this.seat && !this.lockView && !this.miscount && !(this.arrival && !this.arrival.over)) {
                     let strafe = (this.moveState.right ? 1 : 0) - (this.moveState.left ? 1 : 0);
                     let forward = (this.moveState.forward ? 1 : 0) - (this.moveState.backward ? 1 : 0);
-                    if (this.rooted > 0) { strafe = 0; forward = 0; } // thorns round your ankles
                     const isMoving = strafe !== 0 || forward !== 0;
 
                     // Sprinting spends stamina. Running dry forces a short exhausted jog until it recovers.
-                    const wantsSprint = this.isSprinting && isMoving && !this.conciergeHolds() && !this.isCrouching && forward >= 0;
+                    const wantsSprint = this.isSprinting && isMoving && !this.isCrouching && forward >= 0;
                     const sprinting = wantsSprint && !this.exhausted && this.stamina > 0;
                     if (sprinting) {
-                        this.stamina = Math.max(0, this.stamina - (this.difficulty.rules?.includes('running_shoes') ? 0 : this.speedBoostTimer > 0 ? 11 : 20) * (this.seekEntity ? CHASE_STAMINA : 1) * dt);
+                        this.stamina = Math.max(0, this.stamina - (this.coffee > 0 || this.difficulty.rules?.includes('running_shoes') ? 0 : this.speedBoostTimer > 0 ? 11 : 20) * (this.seekEntity ? CHASE_STAMINA : 1) * dt);
                         this.staminaRegenDelay = 0.8;
                         if (this.stamina <= 0) {
                             this.exhausted = true;
                             this.showBanner('😮‍💨 Out of breath! Catch your breath before sprinting again.', 2200);
-                            this.maybeShowGuidingHint('stamina');
+                            this.maybeShowHint('stamina');
                         }
                     } else {
                         this.catchBreath(dt, isMoving);
@@ -3883,7 +3817,6 @@ import './ui/admin-terminal.css';
 
                     let baseSpeed = this.isCrouching ? 3.25 : (sprinting ? 8.8 : (this.exhausted ? 5.0 : 6.25));
                     if (this.speedBoostTimer > 0) baseSpeed *= 1.45;
-                    if (this.conciergeHolds()) baseSpeed = Math.min(baseSpeed, CONCIERGE.playerSpeed);
                     if (this.slowTimer > 0) {
                         this.slowTimer -= dt;
                         baseSpeed *= 0.5;
@@ -3935,7 +3868,7 @@ import './ui/admin-terminal.css';
                     hurt: Math.max(this.exhausted ? 0.8 : 0, Math.min(1, Math.max(0, (45 - this.hp) / 35))),
                 });
                 this.camera.position.set(this.playerPos.x + shakeX + Math.cos(this.yaw) * sway.x, this.camHeight + sway.y + shakeY, this.playerPos.z - Math.sin(this.yaw) * sway.x);
-                if (this.updateArrival(dt) || this.updateHideView(dt) || this.updateLockView(dt)) { this.camera.position.x += shakeX; this.camera.position.y += shakeY; }
+                if (this.updateArrival(dt) || this.updateHideView(dt) || this.updateSeat(dt) || this.updateLockView(dt)) { this.camera.position.x += shakeX; this.camera.position.y += shakeY; }
                 this.updatePuzzles(dt);
                 this.updateHelping(dt);
                 this.updateLostProperty(dt);
@@ -3984,10 +3917,11 @@ import './ui/admin-terminal.css';
                         this.playerSpotTarget.position.copy(this.camera.position).add(lookDir.clone().multiplyScalar(12));
                         equipped.charges = Math.max(0, equipped.charges - burns * 0.7);
                     }
-                    if (equipped.charges < 20 && equipped.charges > 0 && !this.lowFuelWarned.has(equipped.id)) {
+                    if (!['lighter', 'flashlight'].includes(equipped.id)) { /* lockpicks and the like have no battery */ }
+                    else if (equipped.charges < 20 && equipped.charges > 0 && !this.lowFuelWarned.has(equipped.id)) {
                         this.lowFuelWarned.add(equipped.id);
                         this.showBanner(`🪫 Your ${equipped.name} is running low. Search dressers for fresh batteries.`);
-                        this.maybeShowGuidingHint('lowFuel');
+                        this.maybeShowHint('lowFuel');
                     } else if (equipped.charges <= 0 && !this.lowFuelWarned.has(`${equipped.id}-out`)) {
                         this.lowFuelWarned.add(`${equipped.id}-out`);
                         this.showBanner(`🌑 Your ${equipped.name} is out of power. Find batteries in a dresser.`);
@@ -3998,26 +3932,30 @@ import './ui/admin-terminal.css';
                 }
 
                 // Proximity Interactables
-                const closest = this.hideView || this.lockView || (this.arrival && !this.arrival.over) ? null : chooseTarget(this.camera.position, lookDir, [...this.interactables, ...this.fallenTeammates()]);
+                const closest = this.seat && !this.seat.leaving ? this.seat.item : this.hideView || this.seat || this.lockView || this.miscount || (this.arrival && !this.arrival.over) ? null : chooseTarget(this.camera.position, lookDir, [...this.interactables, ...this.fallenTeammates()]) ?? this.putDownPrompt();
                 this.activeInteractable = closest;
                 const promptEl = document.getElementById('interact-prompt');
-                const asks = Boolean(closest) && !this.hideView && !this.lockView;
-                // Written only when something changes: a write on every frame made the page's style script go over the whole page every frame.
-                if (promptEl.classList.contains('hidden') === asks) promptEl.classList.toggle('hidden', !asks);
-                if (asks) {
-                    const title = document.getElementById('interact-title'), desc = document.getElementById('interact-desc');
-                    if (title.textContent !== closest.title) title.textContent = closest.title;
-                    if (desc.textContent !== closest.desc) desc.textContent = closest.desc;
+                if (this.hideView) {
+                    this.showRentPrompt(promptEl);
+                } else {
+                    const asks = Boolean(closest) && !this.lockView;
+                    // Written only when something changes: a write on every frame made the page's style script go over the whole page every frame.
+                    if (promptEl.classList.contains('hidden') === asks) promptEl.classList.toggle('hidden', !asks);
+                    if (asks) {
+                        const title = document.getElementById('interact-title'), desc = document.getElementById('interact-desc');
+                        if (title.textContent !== closest.title) title.textContent = closest.title;
+                        if (desc.textContent !== closest.desc) desc.textContent = closest.desc;
+                    }
                 }
 
                 this.cullRooms();
                 this.updateCloseUps(dt);
                 this.updateGlass(dt);
-                if (this.currentRoomData.roomType === 'seek') this.sound.setMusic(this.seekEntity ? 'chase' : 'dark'); // the chase ends with Seek, not with the room
+                this.playRingMusic(); // the chase ends with the ring, not with the room
                 this.sound.updateMusic();
                 const standsIn = this.roomOfPlayer();
                 const here = standsIn.roomType;
-                if (standsIn !== this.heardRoom) { this.heardRoom = standsIn; this.sound.setRoomMood(standsIn.depth && !SPECIAL_ROOMS[here] ? standsIn.depth : here); this.sound.floor = SCENE_AIR[standsIn.setting]?.floor ?? (standsIn.depth ? (SPECIAL_ROOMS[here]?.floor ?? (standsIn.flooded ? 'water' : 'stone')) : standsIn.floorKind && standsIn.floorKind !== 'carpet' ? standsIn.floorKind : floorOf(here)); }
+                if (standsIn !== this.heardRoom) { this.heardRoom = standsIn; if (this.airElsewhere) { this.setAir(standsIn); this.airElsewhere = standsIn !== this.currentRoomData; } this.sound.setRoomMood(standsIn.depth && !SPECIAL_ROOMS[here] ? standsIn.depth : here); this.sound.floor = SCENE_AIR[standsIn.setting]?.floor ?? (standsIn.depth ? (SPECIAL_ROOMS[here]?.floor ?? (standsIn.flooded ? 'water' : 'stone')) : standsIn.floorKind && standsIn.floorKind !== 'carpet' ? standsIn.floorKind : floorOf(here)); }
                 this.sound.updateRoomSounds(soundsOf(standsIn), Boolean(standsIn.depth));
 
                 // Update Co-Op Multiplayer Avatars & Entities
@@ -4026,7 +3964,7 @@ import './ui/admin-terminal.css';
                 this.updateFrights(dt, flash, lookDir);
                 this.noteResidents();
                 // The haze opens while Rush or Ambush is about, so that you see him come down the halls.
-                const haze = (this.haze ?? this.scene.fog.density) * (this.rushEntity ? 0.42 : 1);
+                const haze = (this.haze ?? this.scene.fog.density) * (this.rushEntity ? 0.42 : this.liveryEntity ? 0.6 : 1);
                 this.scene.fog.density = approach(this.scene.fog.density, haze, dt, 2.5);
                 this.sound.updateVoices(voicesOf(this));
                 this.renderFrame();
@@ -4085,11 +4023,11 @@ import './ui/admin-terminal.css';
                 else if (this.rushEntity) fear = Math.max(fear, 0.3);
                 if (this.seekEntity) fear = Math.max(fear, 0.45 + near(this.seekEntity.mesh, 20) * 0.55);
                 if (this.figureEntity) fear = Math.max(fear, near(this.figureEntity.mesh, 11) * 0.8);
-                if (this.screechEntity) fear = Math.max(fear, 0.55);
+                if (this.screechEntity) fear = Math.max(fear, 0.3);
                 if (this.eyesEntity) fear = Math.max(fear, 0.3);
                 for (const guest of [this.porterEntity, this.linenEntity, this.sitterEntity]) if (guest) fear = Math.max(fear, 0.25 + near(guest.mesh, 14) * 0.55);
                 if (this.gloamEntity) fear = Math.max(fear, 0.35 + Math.max(0, 1 - Math.abs(this.gloamEntity.front - this.playerPos.z) / 14) * 0.5);
-                if (this.isHiding && this.hideTimer > 6.5) fear = Math.max(fear, 0.8);
+                if (this.isHiding && this.lodger?.asks) fear = Math.max(fear, 0.4);
                 return Math.min(1, fear);
             }
 
@@ -4121,8 +4059,8 @@ import './ui/admin-terminal.css';
                     caster, books, points, standard({}), standard({ side: THREE.DoubleSide, transparent: true }),
                     wall(wallpaperOf('crimson'), 0.05), wall(carpetOf('crimson'), 0.04),
                     standard({ map: this.ceilingTex }), standard({ map: this.stoneTex }),
-                    new THREE.Mesh(box, new THREE.MeshBasicMaterial()), new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })), new THREE.Mesh(box, new THREE.MeshBasicMaterial({ map: this.seekEyeTex, transparent: true })),
-                    ...creatureSamples(), ...hotelModelSamples(), ...shadeSamples(),
+                    new THREE.Mesh(box, new THREE.MeshBasicMaterial()), new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })), new THREE.Mesh(box, new THREE.MeshBasicMaterial({ map: this.woodTex, transparent: true })),
+                    ...creatureSamples(), ...hotelModelSamples(), ...coverSamples(), ...errandSamples(), ...callSamples(), ...petalSamples(), ...shadeSamples(),
                     TextureFactory.createNameplateSprite('Hotel', '#38bdf8'), createHalo(), createLightShaft(),
                     props.wardrobe(), props.dresser(0).group, props.dresser(1).group, props.dresser(2).group, props.chandelier(false), props.chandelier(true),
                     props.sconce(), props.painting(0), props.painting(1), props.painting(2), props.door('000').frame, props.entrance(), props.keyPickup(),
@@ -4163,12 +4101,16 @@ import './ui/admin-terminal.css';
         installLegacyEntityMethods(DoorsHotelGame);
         installCloseUps(DoorsHotelGame);
         installPuzzles(DoorsHotelGame);
+        installErrands(DoorsHotelGame);
         installMotion(DoorsHotelGame);
         installTeamwork(DoorsHotelGame);
         installRegister(DoorsHotelGame);
         installShop(DoorsHotelGame);
+        installNight(DoorsHotelGame);
         installArrival(DoorsHotelGame);
         installDawn(DoorsHotelGame);
+        installCheckout(DoorsHotelGame);
+        installRace(DoorsHotelGame);
         window.DoorsHotelGame = DoorsHotelGame;
 
         const initializeHotel = () => {
@@ -4193,9 +4135,11 @@ import './ui/admin-terminal.css';
                     window.doorsGame.sound.init();
                     await window.doorsGame.modelsReady;
                     const { savedRun } = window.doorsGame;
-                    if (window.doorsGame.hasSavedRun() ? floorOfRun(savedRun.sessionSeed) === 2 : loadHouseRules().floor === 2) { window.doorsGame.cellarsAreReady(); await window.doorsGame.loadCellars(); }
+                    const resumes = window.doorsGame.wouldResume();
+                    const floor = resumes ? floorOfRun(savedRun.sessionSeed) : loadHouseRules().floor;
+                    if (!window.doorsGame.floorIsReady(floor)) await window.doorsGame.loadFloor(floor);
                         if (window.doorsGame.multiplayer.party || window.doorsGame.isAlive || (window.doorsGame.accountMenu.party?.started && !window.doorsGame.accountMenu.party.finished)) return; // a party has begun meanwhile
-                    if (!window.doorsGame.resumeSavedRun()) window.doorsGame.startNewRun();
+                    if (!resumes || !window.doorsGame.resumeSavedRun()) window.doorsGame.startNewRun();
                     if (!window.doorsGame.currentRoomData || !window.doorsGame.isAlive) {
                         throw new Error('The first room did not finish generating.');
                     }

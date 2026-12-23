@@ -15,7 +15,8 @@ test('a resident is new only once, and the book counts every meeting', () => {
   assert.deepEqual(meetResident('rush'), { first: false, everybody: false, below: false });
   assert.equal(loadRegister().met.rush, 2);
   assert.deepEqual(meetResident('constructor'), { first: false, everybody: false, below: false });
-  RESIDENTS.filter(({ id, below }) => id !== 'rush' && !below).forEach(({ id }, i, all) => assert.equal(meetResident(id).everybody, i === all.length - 1, id));
+  assert.deepEqual(meetResident('livery'), { first: true, everybody: false, below: false }, 'who lives on a floor of their own counts for neither group');
+  RESIDENTS.filter(({ id, below, floor }) => id !== 'rush' && !below && !floor).forEach(({ id }, i, all) => assert.equal(meetResident(id).everybody, i === all.length - 1, id));
   RESIDENTS.filter(({ below }) => below).forEach(({ id }, i, all) => assert.equal(meetResident(id).below, i === all.length - 1, id));
 });
 
@@ -31,6 +32,7 @@ test('the end of a run brings what was earned', () => {
   assert.deepEqual(badgesForEscape({ escaped: false, falls: 0, difficulty: 'Hell' }), []);
   assert.deepEqual(badgesForEscape({ escaped: true, falls: 2, difficulty: 'Normal' }), ['checked_out']);
   assert.deepEqual(badgesForEscape({ escaped: true, falls: 2, difficulty: 'Normal', below: true }), ['daylight']);
+  assert.deepEqual([true, false].map((late) => badgesForEscape({ escaped: true, falls: 0, difficulty: 'Hell', floor: 3, late })), [['clocked_out'], ['clocked_out', 'on_time']]);
   assert.deepEqual(badgesForEscape({ escaped: true, falls: 0, difficulty: 'Hell' }), ['checked_out', 'no_complaints', 'hard_mattress', 'suite_666']);
 });
 

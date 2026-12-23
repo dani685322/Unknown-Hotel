@@ -2,10 +2,11 @@
 import { badgesForEscape, countDrawer, earnBadge, meetResident } from './data/register.js';
 import { portraitOf } from './ui/GuestRegister.js';
 import { isHard, isKind } from './data/houseRules.js';
+import { placeOf } from './world/floors.js';
 
-const SLOTS = [['screechEntity', 'screech'], ['eyesEntity', 'eyes'], ['gloamEntity', 'gloam'], ['porterEntity', 'porter'], ['linenEntity', 'linen'], ['sitterEntity', 'sitter'], ['conciergeEntity', 'concierge'], ['seekEntity', 'seek'], ['figureEntity', 'figure']];
+const SLOTS = [['screechEntity', 'screech'], ['eyesEntity', 'eyes'], ['gloamEntity', 'gloam'], ['porterEntity', 'porter'], ['linenEntity', 'linen'], ['sitterEntity', 'sitter'], ['conciergeEntity', 'concierge'], ['seekEntity', 'seek'], ['figureEntity', 'figure'], ['liveryEntity', 'livery']];
 /** The names that stand in "Eliminated by …", and whose portrait belongs to them. */
-const KILLERS = { Rush: 'rush', Ambush: 'ambush', Screech: 'screech', Eyes: 'eyes', Figure: 'figure', Seek: 'seek', 'Shadow arms': 'seek', Gloam: 'gloam', 'The Porter': 'porter', Linen: 'linen', 'The Sitter': 'sitter', 'The Concierge': 'concierge', Timothy: 'timothy', Dupe: 'dupe', Hide: 'hide', Clatter: 'clatter', 'The Stoker': 'stoker', 'The Drip': 'drip' };
+const KILLERS = { 'The Rosace': 'rush', 'The Girandole': 'ambush', 'The Latchling': 'screech', 'The Gazelier': 'eyes', 'The Butler': 'figure', 'The Latchkey': 'seek', Gloam: 'gloam', 'The Porter': 'porter', Linen: 'linen', 'The Sitter': 'sitter', 'The Concierge': 'concierge', Thimble: 'timothy', 'The Miscount': 'dupe', 'The Lodger': 'hide', Clatter: 'clatter', 'The Stoker': 'stoker', 'The Drip': 'drip', 'The Livery': 'livery' };
 export const killerPortrait = (name) => (Object.hasOwn(KILLERS, name) ? portraitOf(KILLERS[name]) : null);
 
 const SLEEPWALK_DOORS = 20;
@@ -63,14 +64,15 @@ export const registerMethods = {
   noteDoor(room) {
     if (!this.isAlive && !this.down) return; // somebody else opened it while you look at the end screen
     this.unhurtDoors = (this.unhurtDoors ?? 0) + 1;
-    if (room === 10) this.award(this.floorNow === 2 ? 'below_stairs' : 'first_night');
-    if (room === 50) this.award('half_board');
+    if (this.floorNow === 1 && room === 10) this.award('first_night');
+    if (this.floorNow === 2 && room === placeOf('lostproperty', this.sessionSeed)) this.award('below_stairs'); // the Barrow, door C17
+    if (this.floorNow === 1 && room === placeOf('longhall', this.sessionSeed)) this.award('half_board'); // midnight, the Long Corridor
     if (this.unhurtDoors >= SLEEPWALK_DOORS) this.award('sleepwalker');
   },
   noteDrawer() { if (countDrawer() >= TIDY_DRAWERS) this.award('housekeeping'); },
   noteGold() { if (this.gold >= TIP) this.award('good_tip'); },
   noteEscape() {
-    for (const id of badgesForEscape({ escaped: true, falls: this.fell ? 1 : 0, difficulty: this.difficulty?.label, hardRules: isHard(this.difficulty?.rules), below: this.floorNow === 2 })) this.award(id);
+    for (const id of badgesForEscape({ escaped: true, falls: this.fell ? 1 : 0, difficulty: this.difficulty?.label, hardRules: isHard(this.difficulty?.rules), floor: this.floorNow, late: (this.race?.pairs ?? 0) > 1 })) this.award(id);
   },
 };
 

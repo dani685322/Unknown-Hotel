@@ -1,8 +1,8 @@
-// What the hunter of the library and the power house (the Figure, or the Stoker below) makes of what it hears.
+// What the hunter of the last room (the Butler in the hotel, the Stoker below) makes of what it hears, and how its feet land.
 // Pure rules: no page and no Three.js. Places are { x, z } in world metres.
 
-/** Everything it does is at three quarters of the pace it once had. */
-const PACE = 0.75;
+/** Everything the big ones do is at three quarters of the pace they once had, here and in the rooms where they carry (core/errandRooms.js). */
+export const PACE = 0.75;
 /** Metres a second: on its round, after somebody's feet, and after a loud noise such as the main lever. */
 export const HUNTER_SPEED = { round: 3.4 * PACE, steps: 6.4 * PACE, noise: 5.6 * PACE };
 /** How long it stands where it last heard something. */
@@ -16,6 +16,12 @@ export const feetHeard = ({ moving, crouching = false, hiding = false, down = fa
 export const mateSteps = (mates, room, bot) => [...mates]
   .filter((mate) => mate.id !== bot && mate.roomNum === room && feetHeard({ moving: mate.speed > WALKS, crouching: mate.crouching, hiding: mate.hiding, down: mate.hp <= 0 }))
   .map((mate) => ({ x: mate.group.position.x, z: mate.group.position.z }));
+
+/**
+ * Whether a place lies on the floor of `room` ({ origin, width, length }): only steps in its own room reach the hunter. Somebody in an earlier room,
+ * such as a player the Night Lamp has woken a few doors back, is not heard, so it never walks out through the walls after them.
+ */
+export const inRoom = (room, { x, z }) => Boolean(room) && Math.abs(x - (room.origin.x ?? 0)) <= room.width / 2 && z <= room.origin.z && z >= room.origin.z - room.length;
 
 /** Of several people walking at once the nearest is the loudest. */
 export const loudest = (from, places) => places.reduce((best, place) => (Math.hypot(place.x - from.x, place.z - from.z) < Math.hypot(best.x - from.x, best.z - from.z) ? place : best));

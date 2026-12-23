@@ -85,18 +85,18 @@ export class Admin {
       this.game.enterRoom(index);
       return `Teleported to ${this.game.room.desc.label}`;
     });
-    this.register('spawn', 'spawn <chaser|rush|ambush> [room]', (args) => {
-      if (!args[0]) return 'Usage: spawn <chaser|rush|ambush> [room]';
+    this.register('spawn', 'spawn <chaser> [room]', (args) => {
+      if (!args[0]) return 'Usage: spawn <chaser> [room]';
       const roomIndex = args[1] ? this._roomIndex(args[1]) : this.game.roomIndex;
       if (roomIndex < 0) return 'Room not found. Use rooms to list room ids.';
       if (roomIndex !== this.game.roomIndex) this.game.enterRoom(roomIndex);
       const entity = this.entities?.spawn(args[0].toLowerCase(), roomIndex);
-      return entity ? `Spawned ${entity.type ?? args[0]} in Room ${String(roomIndex + 1).padStart(3, '0')}` : 'Entity manager is unavailable or rejected that entity.';
+      return entity ? `Spawned ${entity.type ?? args[0]} in Room ${String(roomIndex + 1).padStart(3, '0')}` : 'Nobody of that name can come here.';
     });
     this.register('kill', 'kill <entityId|entityType>', (args) => {
       if (!args[0]) return 'Usage: kill <entityId|entityType>';
       const removed = this.entities?.kill(args[0]);
-      return removed ? `Removed ${args[0]}` : `No active entity matched ${args[0]}`;
+      return removed ? `Removed ${args[0]}` : `Nobody called ${args[0]} is about.`;
     });
     this.register('promote', `promote <username> <${ASSIGNABLE_ROLES.join('|')}>`, (args) => {
       const username = args[0];
@@ -413,7 +413,7 @@ export class Admin {
         ['Type', game.currentRoomData.roomType],
         ['Vitality', game.isAlive ? Math.ceil(game.hp) : 'dead'],
         ['Stamina', Math.round(game.stamina)],
-        ['Entity', activeEntities(game).map(({ type }) => type).join(', ') || 'clear'],
+        ['Guests', activeEntities(game).map(({ type }) => type).join(', ') || 'clear'],
       ] : [['Room', 'no run']];
     if (game.godmode) cells.push(['God', 'on']);
     if (game.noclip) cells.push(['Noclip', 'on']);

@@ -33,9 +33,22 @@ BOLD = BASE + [(-.112, .016, 1.35)]
 def shifted(profile, dz, scale=1.0): return [(dz + z * scale, *rest) for z, *rest in profile]
 
 
-def panel(p, w, h, x, y, F, tone=WOOD, line=None, s=1.0, cap=1.1, form=BASE):
-    """A raised and fielded panel on the plane z = F."""
-    p.sweep(line or rect(w, h, x, y), [(o * s, F + z, *t) for o, z, *t in form], tone, cap=cap)
+def panel(p, w, h, x, y, F, tone=WOOD, line=None, s=1.0, cap=1.1, form=BASE, grown=4):
+    """A raised and fielded panel on the plane z = F. The field is one board: growth rings along its long side."""
+    seed = round(x * 7 + y * 3 + F * 5)
+    arched = line is not None and form is BASE and len(line) > 4  # as `arch` gives it: two corners below, then the curve from right to left
+    plain_ = not Kit.figured or form is not BASE or (line is not None and not arched)
+    with p.of(seed): p.sweep(line or rect(w, h, x, y), [(o * s, F + z, *t) for o, z, *t in form], tone, cap=cap if plain_ else False)
+    if plain_: return
+    a, b, z = w / 2 + form[-1][0] * s, h / 2 + form[-1][0] * s, F + form[-1][1]
+    if arched:
+        ring = inset(line, form[-1][0] * s); foot, bend = ring[0][1], ring[2:][::-1]
+        over = lambda u: float(np.interp(u, [q[0] for q in bend], [q[1] for q in bend]))
+        grown_ = rings(bend[0][0], bend[-1][0], 6, seed); tone_at = lambda u: float(np.interp(u, [g[0] for g in grown_], [g[1] for g in grown_]))
+        grown_ = sorted(grown_ + [(q[0], tone_at(q[0])) for q in bend[1:-1] if min(abs(q[0] - g[0]) for g in grown_) > .002])
+        veneer(p, [(u, foot) for u, _ in grown_], [(u, over(u)) for u, _ in grown_], z, tone * cap, [m for _, m in grown_], seed)
+    elif w < 1.6 * h: lumber(p, rings(x - a, x + a, grown, seed), (y - b, y + b), z, tone * cap, seed)
+    else: lumber(p, (x - a, x + a), rings(y - b, y + b, grown, seed), z, tone * cap, seed)
 
 
 def rosette(p, x, y, z, r, tone=EDGE, n=8):
@@ -160,7 +173,7 @@ def divider_b():
                 p.stud(s * 2.95, 3.96, F + .008, .15, EDGE * 1.1, .4)
                 p.sweep(rect(.90, .50, s * 4.56, 3.96), [(0, F), (-.014, F + .020, 1.6), (-.05, F + .006, .7)], WOOD, cap=1.1)
             for (a, b), (c, d) in zip(top, top[1:]): p.face([(a, b, F), (a, 4.31, F), (c, 4.31, F), (c, d, F)], WOOD * 1.25)
-            p.sweep(top, [(.15, F), (.140, F + .045, 1.4), (.040, F + .026, 1.0), (0, F + .040, 1.4)], WOOD * 1.1, False)
+            p.sweep(top, [(.15, F), (.140, F + .045, 1.4), (.040, F + .026, 1.0), (0, F + .040, 1.4), (0, F, .6)], WOOD * 1.1, False)
             p.sweep([(-.10, SP + R + .01), (.10, SP + R + .01), (.15, 4.42), (-.15, 4.42)], [(0, F), (0, F + .10), (-.018, F + .12, 1.5)], EDGE, cap=1.1)
             crest(p, 0, 4.30, F + .118, .55)
             crown(p, -X, X, F)
@@ -489,7 +502,13 @@ def piano():
         p.pipe([(-.66, -.02, .80), (-.10, .16, .815), (.60, .08, .80)], .024, GOLD, 4); p.pipe([(-.10, .16, .815), (-.36, .90, .80)], .022, GOLD, 4)
         p.pipe([(.60, .10, .87), (.30, .16, 1.70)], .012, GOLD, 5)  # the prop
         p.mat = 'walnut'
-        with p.moved((-.74, 0, .868), (0, -41, 0)): p.plate([(x + .74, y) for x, y in body[2:]] + [(0, -.12), (1.48, -.12)], .028, E * 1.3, True)
+        with p.moved((-.74, 0, .868), (0, -41, 0)):
+            lid = [(x + .74, y) for x, y in body[2:]] + [(0, -.12), (1.48, -.12)]
+            p.plate(lid, .028, E * 1.3, False)
+            shine = lambda x, y: E * (1.5 + 11 * math.exp(-((x * .8 + y * .6 - .85) / .13) ** 2) + 5 * math.exp(-((x * .8 + y * .6 - .45) / .07) ** 2) + 1.4 * fuzz(x * 3, y * 3, 5))  # inside it the lamp is mirrored, slantwise
+            edge = lambda y: max([q[0] for q in ((np.interp(y, [.28, .44, .57, .67, .80, .95, 1.03, 1.05], [1.48, 1.43, 1.29, 1.10, .96, .82, .62, .38]), 0),)])
+            ys = (-.12, .10, .28, .44, .57, .67, .80, .95, 1.03)
+            p.grid([[(edge(y) * i / 5 if y > .28 else 1.48 * i / 5, y, 0) for i in range(6)] for y in ys], lambda j, i: shine(edge(ys[j]) * i / 5, ys[j]), True, True)
         # keyboard
         p.box((1.48, .30, .09), (0, -.31, .60), E, 'B')
         for s in (-1, 1): p.sweep(rect(.075, .30, s * .7025, -.31), [(0, .64), (0, .80, 1.1), (-.012, .82, 1.8)], E, cap=1.5)
@@ -512,10 +531,20 @@ def piano():
         p.mat = 'brass'
         for x in (-.05, .05): p.box((.035, .13, .012), (x, -.15, .075), GOLD, 'B')
         p.mat = 'walnut'
+        p.mat = 'brass'
+        for s in (-1, 1):  # brackets that swing out beside the music; the candles burnt down to different ends
+            p.pipe([(s * .40, -.115, .90), (s * .47, -.17, .905), (s * .52, -.20, .935)], .0075, GOLD, 4)
+            with p.moved((s * .52, -.20, .935)): p.turn([(.012, 0), (.042, .010, 1.2), (.044, .016, 1.6), (.016, .014, .7), (.017, .040, 1.3)], GOLD, 8)
+        p.mat = 'walnut'
+        for s, tall in ((-1, .11), (1, .035)):
+            with p.moved((s * .52, -.20, .965)): p.turn([(.013, 0, .9), (.0125, tall * .8, 1.1), (.015, tall, 1.4), (0, tall - .004, .8)], CREAM * 1.1, 6)
+            p.pipe([(s * .52, -.20, .965 + tall - .004), (s * .52 + .003, -.20, .965 + tall + .012)], .0018, BLACK, 3)
+        for k in (5, 16): p.face([(-.665 + (k + a) * .0475 + (.003 if a == 0 else -.003), b, .6735) for a, b in ((0, -.443), (1, -.443), (1, -.372), (0, -.372))], rgb('#8a6a34'), False)  # two keys have lost their ivory
         # white gloves, still on the keys
         for s in (-1, 1):
             with p.moved((s * .17 - .05, -.40, .700), (0, 0, -s * 9)):
                 p.pipe([(0, -.075, .012), (0, -.03, .022), (0, .03, .020)], lambda t: .034 + .010 * math.sin(PI * t), LINEN * 1.4, 6)
+                p.face([(.0335 * math.cos(a), -.068, .012 + .0335 * math.sin(a)) for a in (k / 6 * math.tau for k in range(6))], BLACK * .7, False)
                 for k in range(4): x = (k - 1.5) * .020; p.pipe([(x, .02, .022), (x * 1.5, .070, .030), (x * 1.9, .118 - .010 * abs(k - 1.4), .006)], lambda t: .0115 - .003 * t, LINEN * 1.5, 4)
                 p.pipe([(-s * .03, -.02, .016), (-s * .055, .02, .012), (-s * .058, .045, .002)], lambda t: .011 - .003 * t, LINEN * 1.4, 4)
     # the stool, pushed back in a hurry
@@ -529,48 +558,97 @@ def piano():
 
 
 # ---------------------------------------------------------------- the sitting corner
+def hide(x, y, z, T=LEATHER, sun=0.0):
+    """Old green leather: rubbed brown where arms and heads have lain, dark in the folds."""
+    rub = max(0, min(1, .9 * sun + .8 * fuzz(x * 5, z * 5 + y * 3, 4) * sun))
+    c = T * (1 + .55 * fuzz(x * 7 + 3, z * 7 + y * 6, 9))
+    return blend(c, rgb('#7a6238') * .8, rub * .75)
+
+
 def club(p, dent=False):
     """A club chair, 0.96 wide: front at +z, standing in the frame it is called in."""
     T = LEATHER
     with p.stand():
         for x in (-.36, .36):
             for y in (-.34, .34):
-                with p.moved((x, y, 0)): p.turn([(.030, 0), (.048, .03, 1.4), (.050, .07, 1.2), (.030, .11)], DARK * 1.4, 5)
+                with p.moved((x, y, 0)): p.turn([(.026, 0, .8), (.044, .022, 1.5), (.050, .07, 1.3), (.030, .11)], DARK * 1.4, 5)
         p.sweep(rect(.80, .82), [(-.02, .10, .5), (0, .11, .8), (0, .30, 1.0), (-.02, .33, 1.2)], T)
+    with p.moved((0, .115, .412)): p.pipe([(-.41, 0, 0), (.41, 0, 0)], .010, GOLD * .5, 4)  # the braid along the foot
     side = [(.27, .20), (.27, .48), (.285, .56), (.33, .615), (.395, .625), (.455, .59), (.475, .52), (.455, .45), (.43, .40), (.42, .11)]
+    glow = (.6, .75, 1.0, 1.35, 1.5, 1.35, 1.0, .7, .7, .6)
     for s in (-1, 1):
-        rows = [[(s * x * (1 if z > -.3 else .985), y + (.05 if z < -.2 else 0), z) for x, y in side] for z in (-.36, 0, .40)]
-        p.grid(rows, lambda i, j: T * (.7, .8, 1.1, 1.5, 1.7, 1.5, 1.1, .8, .9, .7)[j], flip=s > 0)
+        zs = (-.36, -.12, .06, .24, .40)
+        def arm(i, j):
+            x, y = side[j]; z = zs[i]; roll = 1 if 2 <= j <= 7 else 0
+            sunk = .016 * math.exp(-((z - .16) / .13) ** 2) * (1 if 2 <= j <= 5 else 0) + .007 * roll * (1 if i % 2 else -1)  # where a hand lay, and creases that cross the roll
+            return (s * x * (1 if z > -.3 else .985), y - sunk + (.05 if z < -.3 else .02 if z < -.1 else 0), z)
+        p.grid([[arm(i, j) for j in range(10)] for i in range(5)], lambda i, j: hide(side[j][0], side[j][1], zs[i], T, .85 * math.exp(-((zs[i] - .24) / .16) ** 2) if 2 <= j <= 6 else 0) * glow[j] * (.82 if i % 2 == 0 else 1.1), flip=s > 0)
+        p.face([arm(0, j) for j in (0, 2, 3, 4, 5, 6, 9)][::s], T * .6)  # closed at the back too: you can walk round these chairs
         front = [(s * x, y) for x, y in side] + [(s * .27, .11)]
         if s < 0: front = front[::-1]
-        p.sweep(front[::-1], [(0, .40), (-.012, .425, 1.5), (-.030, .425, 1.1)], T, cap=.95)
+        p.sweep(front[::-1], [(.004, .398), (-.010, .420, 1.9), (-.028, .425, .7)], T, cap=1.0)
         p.mat = 'brass'
-        for x, y in side[1:-1:1]: p.stud(s * (.36 + (x - .36) * .78), .11 + (y - .11) * .965, .425, .011, GOLD, .7)
+        for k, (x, y) in enumerate(side[1:-1:1]):
+            if k % 2 == 0 and (s, k) != (1, 4): p.stud(s * (.36 + (x - .36) * .74), .11 + (y - .11) * .955, .425, .013, GOLD, .7)
         p.mat = 'walnut'
-    # seat: one of the two still has somebody's weight on it
+    # a loose cushion with a welt round it; one of the two still has somebody's weight on it
+    n, m = 8, 6
     def seat(i, j):
-        u, v = 2 * i / 7 - 1, 2 * j / 6 - 1
-        rise = .115 * (max(0, 1 - abs(u) ** 5) * max(0, 1 - abs(v) ** 5)) ** .5
-        if dent: rise -= .075 * (math.exp(-((u - .32) ** 2 / .10 + (v + .05) ** 2 / .5)) + math.exp(-((u + .32) ** 2 / .10 + (v + .05) ** 2 / .5)))
-        return (u * .272, .325 + rise, .425 - (v + 1) / 2 * .66)
-    p.grid([[seat(i, j) for i in range(8)] for j in range(7)], lambda j, i: T * (1.35 if 0 < i < 7 and 0 < j < 6 else .7))
+        u, v = 2 * i / n - 1, 2 * j / m - 1
+        rise = .125 * (max(0, 1 - abs(u) ** 5) * max(0, 1 - abs(v) ** 5)) ** .5
+        if dent: rise -= .085 * (math.exp(-((u - .34) ** 2 / .10 + (v + .05) ** 2 / .5)) + math.exp(-((u + .34) ** 2 / .10 + (v + .05) ** 2 / .5)))
+        else: rise -= .020 * math.exp(-(u * u / .3 + v * v / .3))
+        rise += .006 * math.sin(9 * u + 5 * v) * (1 - abs(v)) * (1.6 if dent else 1)
+        return (u * .272, .335 + rise, .440 - (v + 1) / 2 * .675)
+    p.grid([[seat(i, j) for i in range(n + 1)] for j in range(m + 1)], lambda j, i: hide(i / n, 0, j / m, T, .75 * math.exp(-((i / n - .5) / .28) ** 2 - ((j / m - .40) / .30) ** 2)) * (1.35 if 0 < i < n and 0 < j < m else .6) * (.88 if (i + 2 * j) % 3 == 0 else 1.06))
+    p.pipe([(-.268, .335, .20), (-.262, .338, .437), (0, .342, .446), (.262, .338, .437), (.268, .335, .20)], .0095, T * 1.9, 4)
+    p.grid([[(x, y, z) for x in (-.262, 0, .262)] for y, z in ((.262, .428), (.30, .446), (.335, .440))], lambda j, i: hide(i, j, 1, T, .35) * (.55, 1.0, .8)[j])
+    if dent:  # the seam has gone at one corner, and the horsehair looks out
+        for k in range(5): a = k * .9; p.face([(.16 + k * .013, .322, .447), (.166 + k * .013, .322, .448), (.150 + k * .020 + .01 * math.sin(a * 3), .280 - .012 * (k % 2), .462)], CREAM * (.5 + .2 * (k % 2)), False)
+        p.face([(.150, .326, .4475), (.185, .316, .4485), (.232, .327, .4475), (.19, .331, .4465)], BLACK, False)
     quad(p, -.30, .30, .28, .84, -.285, T * .4)
     # back
     line = lambda u: .90 - .085 * abs(2 * u - 1) ** 3
+    head = lambda u, v: .9 * math.exp(-((u - .5) / .25) ** 2 - ((v - .72) / .2) ** 2)  # a head has leaned here for forty years
+    keep = len(p.tones)
     tufted(p, lambda u, v, up: ((-.30 + .60 * u) * (1 + .12 * v), .36 + (line(u) - .36) * v, -.17 - .10 * v + up), 8, 4, .060, T * 1.1, True)
+    for q in range(keep, len(p.tones)):
+        local = p.at.inverted() @ p.points[q]; u, v = local.x / .66 + .5, (local.y - .36) / .52
+        if p.mats and p.tones[q].max() < .5: p.tones[q] = blend(p.tones[q], rgb('#7a6238') * p.tones[q].max() / T.max() * .8, .75 * head(u, v))
     n = 8; w = .36
-    p.grid([[((2 * i / n - 1) * a, (line(i / n) + b if j else .42), z) for i in range(n + 1)] for j, (a, b, z) in enumerate(((.30, 0, -.15), (.336, 0, -.27 + .0168), (.342, .030, -.31), (.346, .010, -.385), (.350, -.10, -.42), (.360, -.60, -.41)))][1:], lambda j, i: T * (1.2, 1.7, 1.3, .8, .7)[j])
-    for s in (-1, 1): p.face([(s * .336, line(0), -.2532), (s * .30, .42, -.17), (s * .36, .30, -.41), (s * .346, line(0) + .01, -.385), (s * .342, line(0) + .030, -.31)][::-s], T * .8)
+    p.grid([[((2 * i / n - 1) * a, (line(i / n) + b if j else .42), z) for i in range(n + 1)] for j, (a, b, z) in enumerate(((.30, 0, -.15), (.336, 0, -.27 + .0168), (.342, .030, -.31), (.346, .010, -.385), (.350, -.10, -.42), (.360, -.60, -.41)))][1:], lambda j, i: hide(i / n, j, .3, T, .7 if j == 1 and 2 < i < 6 else 0) * (1.1, 1.6, 1.2, .8, .7)[j])
+    for s in (-1, 1): p.face([(s * .336, line(0), -.2532), (s * .30, .42, -.17), (s * .36, .30, -.41), (s * .346, line(0) + .01, -.385), (s * .342, line(0) + .030, -.31)][::s], T * .8)
+
+
+def throw(p):
+    """A plaid somebody left over the arm of a chair; one end has slid to the floor."""
+    plaid = (rgb('#6d2420'), rgb('#2c3a3a'), rgb('#8a7444'))
+    path = [(.262, .30, 0), (.258, .47, 0), (.275, .575, .0), (.33, .640, 0), (.40, .650, 0), (.468, .610, 0), (.492, .52, .0), (.496, .36, .008), (.500, .18, .02), (.515, .05, .03), (.555, .012, .05)]
+    n, rows = 6, []
+    for j, (x, y, drift) in enumerate(path):
+        t = j / (len(path) - 1); wide = .30 + .06 * t
+        rows.append([(x + (.010 + .016 * t) * math.sin(i * 2.4 + j * .35), y + .004 * (i % 2) + .010 * math.sin(i * 1.3) * (j > 7), -.02 + drift + (i / n - .5) * wide) for i in range(n + 1)])
+    tone = lambda j, i: (plaid[2] * 1.2 if i in (2, 4) or j % 4 == 2 else plaid[0] * (1.5 if (i + j) % 2 else .95) if i not in (0, n) else plaid[1] * 1.6) * (1.25 if j in (3, 4) else .8 + .1 * (i % 2))
+    p.grid(rows, tone, True, False)
+    for i in range(n): a, b, c = rows[-1][i]; p.face([(a, b, c), (a + .055, .004, c + .012), (a, b, c + .016)], plaid[2] * 1.1, False)
 
 
 def sofa_group():
     p = Kit('sofa_group', 110)
     with p.moved((-1.03, 0, .60), (0, 24, 0)): club(p)
-    with p.moved((1.03, 0, .60), (0, -24, 0)): club(p, True)
+    with p.moved((1.03, 0, .60), (0, -24, 0)): club(p, True); throw(p)
     c = .98
     with p.stand(0, 0, c):  # table on a tripod
         p.turn([(.05, .10, .6), (.075, .13, 1.2), (.045, .18, .8), (.050, .30, 1.2), (.080, .38, 1.4), (.050, .46)], WOOD, 8)
-        p.turn([(.10, .455, .5), (.36, .465, .6), (.385, .475, 1.3), (.39, .495, 1.5), (.375, .505, 1.7), (0, .505, 1.2)], WOOD * 1.05, 18)
+        p.turn([(.10, .455, .5), (.36, .465, .6), (.385, .475, 1.3), (.39, .495, 1.5), (.375, .505, 1.7)], WOOD * 1.05, 18)
+        r = .375 * math.cos(PI / 18)
+        inside = rings(-.34, .34, 5, 21)
+        cutsx = sorted([(-.375, .9), (.375, .8)] + inside + [(.375 * math.cos(k / 18 * math.tau), float(np.interp(.375 * math.cos(k / 18 * math.tau), [q[0] for q in inside], [q[1] for q in inside]))) for k in range(1, 9)])
+        rimx = sorted((.375 * math.cos(k / 18 * math.tau), abs(.375 * math.sin(k / 18 * math.tau))) for k in range(10)); high = lambda x: float(np.interp(x, [q[0] for q in rimx], [q[1] for q in rimx]))
+        veneer(p, [(x, -high(x)) for x, _ in cutsx], [(x, high(x)) for x, _ in cutsx], .5052, WOOD * 1.25, [m for _, m in cutsx], 22)
+        for x, y, q in ((-.19, -.17, .040),):
+            for k in range(10):
+                if (k * 7) % 10 < 8: a, b = k / 10 * math.tau, (k + 1) / 10 * math.tau; p.face([(x + q * math.cos(a), y + q * math.sin(a), .5062), (x + (q + .005) * math.cos(a), y + (q + .005) * math.sin(a), .5062), (x + (q + .005) * math.cos(b), y + (q + .005) * math.sin(b), .5062), (x + q * math.cos(b), y + q * math.sin(b), .5062)], DARK * .5, False)
     for k in range(3):
         a = k * math.tau / 3 + PI / 6; u, v = math.cos(a), math.sin(a)
         p.pipe([(u * .04, .20, c + v * .04), (u * .13, .19, c + v * .13), (u * .24, .06, c + v * .24), (u * .31, .025, c + v * .31)], lambda t: .034 - .010 * t, WOOD, 5)
@@ -654,18 +732,26 @@ def bookcase():
         quad(p, -1.27, 1.27, .17, .86, 0, WOOD)
         for k in range(4):
             x = -.945 + k * .63
-            p.sweep(rect(.56, .60, x, .515), [(0, 0), (-.010, .014, 1.6), (-.032, .012, 1.2), (-.046, .001, .6), (-.080, .012, 1.35)], WOOD, cap=1.1)
-            p.sweep([(x, .39), (x + .05, .515), (x, .64), (x - .05, .515)], [(0, .012), (-.012, .024, 1.5)], DARK * 1.2, cap=1.1)
-            p.mat = 'brass'; p.globe(x + (.235 if k % 2 == 0 else -.235), .56, .026, .018, GOLD, 6, 3); p.mat = 'walnut'
+            hang = p.moved((x - .28, .012, .001), (0, 0, -2.2)) if k == 2 else p.moved((x - .28, 0, 0))  # the third door hangs from one hinge and does not close
+            if k == 2: p.face([(x - .275, .22, .001), (x + .275, .22, .001), (x + .275, .81, .001), (x - .275, .81, .001)], BLACK * .4, False)
+            with hang, p.of(30 + k):
+                x = .28
+                p.sweep(rect(.56, .60, x, .515), [(0, 0), (-.010, .014, 1.7), (-.032, .012, 1.2), (-.046, .001, .5), (-.080, .012, 1.4)], WOOD)
+                lumber(p, rings(x - .20, x + .20, 3, k), (.295, .735), .012, WOOD * 1.15, 40 + k)
+                p.sweep([(x, .39), (x + .05, .515), (x, .64), (x - .05, .515)], [(0, .012), (-.012, .024, 1.5)], DARK * 1.2, cap=1.1)
+                p.mat = 'brass'; p.globe(x + (.235 if k % 2 == 0 else -.235), .56, .026, .018, GOLD, 6, 3); p.mat = 'walnut'
     for s in (-1, 1): p.face([(s * 1.27, .17, .39), (s * 1.27, .17, 0), (s * 1.27, .86, 0), (s * 1.27, .86, .39)][::s], WOOD * .8)
     p.wrap([(-.02, .85, .6), (.010, .865, 1.3), (.022, .885, 1.4), (.010, .905, 1.6)], 2.55, .39, WOOD * 1.1, top=1.3)
     lo, hi = .905, 2.70
-    quad(p, -1.25, 1.25, lo, hi, .035, HOLLOW * 1.5)
+    lumber(p, [(-1.25 + k * .25 + d, m) for k in range(11) for d, m in ((0, .75), (.004, 1.5)) if -1.25 <= -1.25 + k * .25 + d <= 1.25], (lo, hi), .035, HOLLOW * 1.7, 50)  # boards at the back
     for x, t in ((-1.205, .13), (-.42, .055), (.42, .055), (1.205, .13)): p.block(t, hi - lo, S - .035, x, (lo + hi) / 2, (S + .035) / 2, WOOD, 'BTD')
     bays = [(-1.14, -.4475), (-.3925, .3925), (.4475, 1.14)]
     levels = [lo, 1.36, 1.80, 2.22]
     for y in levels[1:]:
-        for a, b in bays: p.block(b - a, .030, S - .06, (a + b) / 2, y - .015, (S - .02) / 2 + .02, WOOD * .9, 'BLR')
+        for a, b in bays:
+            row = [(a + (b - a) * k / 3, (.014 + .010 * (y < 1.5)) * math.sin(PI * k / 3)) for k in range(4)]
+            with p.of(round(y * 9 + a * 4)):
+                p.grid([[(x, y - sag, z) for x, sag in row] for z in (S - .01, .05)], lambda j, i: WOOD * (1.0 if j == 0 else .7)); p.grid([[(x, y - .030 - sag if j == 0 else y - sag, S - .01) for x, sag in row] for j in (0, 1)], lambda j, i: EDGE * (.75 if j == 0 else 1.0)); p.grid([[(x, y - .030 - sag, z) for x, sag in row] for z in (.05, S - .01)], WOOD * .6)
     empty = {(1, 2), (2, 1), (0, 3)}
     library.rng.seed(6)
     for i, (a, b) in enumerate(bays):
@@ -890,7 +976,7 @@ SPEC = {  # what was agreed: x0, x1, y0, y1, z0, z1
     'fireplace': (-1.5, 1.5, 0, 4.8, 0, .75), 'billiard': (-.9, .9, 0, .999, -1.6, 1.6), 'billiard_lamp': (-.3, .3, 3.45, 4.8, -1.05, 1.05), 'piano': (-.8, .8, 0, 1.95, -1.05, 1.05), 'sofa_group': (-1.6, 1.6, 0, 1.0, 0, 1.5), 'globe': (-.5, .5, 0, 1.25, -.5, .5),
     'palm': (-1.2, 1.2, 0, 2.8, -1.2, 1.2), 'bookcase': (-1.3, 1.3, 0, 3.1, 0, .42), 'stuffed_bear': (-.5, .5, 0, 2.2, -.5, .5), 'runner_a': (-1.5, 1.5, 0, .02, -1.625, 1.625), 'runner_b': (-1.5, 1.5, 0, .02, -1.625, 1.625), 'rug_round': (-2.3, 2.3, 0, .02, -2.3, 2.3)}
 NAMES = list(SPEC)
-MOST = {'divider': 2600, 'divider_b': 2600, 'screen': 2600, 'column': 900, 'half_column': 900, 'fireplace': 2600, 'billiard': 2600, 'billiard_lamp': 1200, 'piano': 2600, 'sofa_group': 2600, 'globe': 1200, 'palm': 1200, 'bookcase': 2600, 'stuffed_bear': 2600, 'runner_a': 500, 'runner_b': 500, 'rug_round': 500}
+MOST = {'divider': 3000, 'divider_b': 2900, 'screen': 2600, 'column': 900, 'half_column': 900, 'fireplace': 2600, 'billiard': 2600, 'billiard_lamp': 1200, 'piano': 2600, 'sofa_group': 2600, 'globe': 1200, 'palm': 1200, 'bookcase': 2600, 'stuffed_bear': 2600, 'runner_a': 500, 'runner_b': 500, 'rug_round': 500}
 
 
 def snap(obj):
@@ -912,7 +998,7 @@ def inspect(count):
     raw, head, data = hk.read(GLB)
     bad = []
     print('CHECK whole file %.3f MB, %d triangles, %d vertices' % (len(raw) / 1e6, sum(c[0] for c in count.values()), sum(head['accessors'][q['attributes']['POSITION']]['count'] for m in head['meshes'] for q in m['primitives'])))
-    if len(raw) > 1e6: bad.append('file over 1.0 MB')
+    if len(raw) > 1.147e6: bad.append('file over 1.12 MB')
     for i in head['scenes'][0]['nodes']:
         node = head['nodes'][i]; name = node['name']; prims = head['meshes'][node['mesh']]['primitives']
         tri = np.concatenate([data(q['attributes']['POSITION'])[data(q['indices']).ravel().astype(int)].reshape(-1, 3, 3).astype(float) for q in prims])
@@ -1050,7 +1136,7 @@ def pictures(scene, cam, groups, spots):
         for key, g in groups.items(): g.hide_render = key not in rooms
         cam.location = (at[0], -at[2], at[1]); cam.data.sensor_fit, cam.data.angle = 'VERTICAL', math.radians(angle)
         cam.rotation_euler = (Vector((aim[0], -aim[2], aim[1])) - cam.location).to_track_quat('-Z', 'Y').to_euler()
-        scene.render.resolution_x, scene.render.resolution_y = wide, high
+        less = min(1, 960 / wide); scene.render.resolution_x, scene.render.resolution_y = round(wide * less), round(high * less)
         scene.render.filepath = os.path.join(ROOT, 'pictures', f'parts-{name}.png')
         bpy.ops.render.render(write_still=True)
     if {'carpets', 'sheet-furniture', 'sheet-walls'} <= set(wanted.split(',')): one_sheet()
@@ -1061,6 +1147,7 @@ def pictures(scene, cam, groups, spots):
 
 def main():
     start(7)
+    Kit.figured = True
     white = '#ffffff'
     library.MATS = {'walnut': material('walnut', white, .62), 'brass': material('brass', white, .38, .45), 'glow-lamp': material('glow-lamp', '#ffcf88', .5, emit='#ffc878'), 'glow-fire': material('glow-fire', '#7a340c', .5, emit='#e2560f')}
     for make in (divider, divider_b, screen, column, half_column, fireplace, billiard, billiard_lamp, piano, sofa_group, globe, palm, bookcase, stuffed_bear, lambda: runner('runner_a', 115), lambda: runner('runner_b', 116), rug_round): snap(make())

@@ -13,26 +13,31 @@ function describe(name) {
 
 const biped = ['root', 'pelvis', 'spine', 'body', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
 const joints = ['leftForearm', 'rightForearm', 'leftShin', 'rightShin'];
+/** clips: what the game plays. later: made already, but nothing plays them yet. */
 const CREATURES = {
-  rosace: { clips: ['fly', 'scream', 'banish'], nodes: ['root', 'head', 'jaw', 'shards'] },
-  girandole: { clips: ['fly', 'scream', 'banish'], nodes: ['root', 'head', 'jaw', 'shards'] },
-  latchling: { clips: ['whisper', 'bite', 'flee'], nodes: ['root', 'head', 'jaw', 'tendril_0', 'tendril_7'] },
-  eyes: { clips: ['hang', 'descend', 'banish'], nodes: ['root', 'frame', 'eye_0', 'eye_8'] },
+  rosace: { clips: ['fly', 'scream', 'banish'], nodes: ['root', 'body', 'rose', 'mill', 'hook', 'petal_1', 'petal_8'] },
+  girandole: { clips: ['fly', 'scream', 'banish'], nodes: ['root', 'head', 'shards', 'candle_1', 'candle_2', 'candle_3', 'candle_4'] },
+  latchling: { clips: ['swing', 'tighten', 'bite', 'flee'], nodes: ['root', 'keys', 'body', 'head', 'arm_left', 'arm_right'] },
+  eyes: { clips: ['hang', 'descend', 'turn', 'banish'], nodes: ['root', 'frame', 'drops', 'eye_0', 'eye_8'] },
   figure: { clips: ['prowl', 'charge', 'listen', 'grab', 'banish'], nodes: [...biped, ...joints] },
-  latchkey: { clips: ['run', 'reach', 'rise', 'grab', 'banish'], nodes: [...biped, ...joints] },
+  latchkey: { clips: ['roll', 'rattle', 'gather', 'grab', 'banish'], nodes: ['root', 'ring', 'plate', 'keys_0', 'keys_7'] },
+  timothy: { clips: ['tick', 'run', 'hop', 'caught'], nodes: ['root', 'body', 'cap', 'needle_1', 'needle_6', 'thread'] },
+  dupe: { clips: ['wait'], nodes: ['root', 'stack', 'door_1', 'door_5'] },
+  hide: { clips: ['knock', 'ask', 'hold'], nodes: ['root', 'coats_left', 'coats_right', 'post', 'hand_left', 'hand_right'] },
   porter: { clips: ['walk', 'notice', 'rush', 'grab', 'banish'], nodes: ['root', 'head'] },
   linen: { clips: ['crawl', 'listen', 'drop', 'grab', 'banish'], nodes: ['root', 'head'] },
   sitter: { clips: ['pose_1', 'pose_2', 'pose_3', 'pose_4', 'grab', 'banish'], nodes: ['root', 'head'] },
   clatter: { clips: ['fly', 'scream', 'banish'], nodes: ['root'] },
   stoker: { clips: ['prowl', 'charge', 'listen', 'grab', 'banish'], nodes: ['root'] },
-  concierge: { clips: ['glide', 'ring', 'turn', 'bow', 'grab'], nodes: ['hover', 'spine'] },
-  explorer: { clips: ['idle', 'walk', 'run', 'sneak', 'crouch', 'scared', 'use', 'wave', 'fall', 'beckon', 'point', 'shush', 'cheer', 'dance', 'help', 'downed', 'getup'], nodes: [...biped, 'lantern'] },
+  livery: { clips: ['march', 'ring', 'knock', 'grab', 'banish'], nodes: ['root', 'head', 'clapper', 'sleeve_left', 'sleeve_right'] },
+  concierge: { clips: ['glide', 'ring', 'turn', 'bow', 'grab'], later: ['wait_2'], nodes: ['hover', 'spine'] },
+  explorer: { clips: ['idle', 'walk', 'run', 'sneak', 'crouch', 'scared', 'use', 'wave', 'fall', 'beckon', 'point', 'shush', 'cheer', 'dance', 'help', 'downed', 'getup'], later: ['closet_in', 'closet_out', 'search', 'pickup', 'hide_shiver'], nodes: [...biped, 'lantern'] },
 };
 
 for (const [name, expected] of Object.entries(CREATURES)) {
   test(`${name} has every animation and moving part the game uses`, () => {
     const model = describe(name);
-    assert.deepEqual(model.animations.map((clip) => clip.name).sort(), [...expected.clips].sort());
+    assert.deepEqual(model.animations.map((clip) => clip.name).sort(), [...expected.clips, ...(expected.later ?? [])].sort());
     const nodes = model.nodes.map((node) => node.name);
     for (const node of expected.nodes) assert.ok(nodes.includes(node), `${node} is missing`);
     assert.ok(model.bytes < 1_200_000, 'small enough to load quickly');
@@ -45,14 +50,14 @@ test('one-shot clips last as long as the game waits for them', () => {
     const { animations, accessors } = describe(file);
     return Math.max(...animations.find(({ name }) => name === clip).samplers.map(({ input }) => accessors[input].max[0]));
   };
-  const files = { rush: 'rosace', ambush: 'girandole', eyes: 'eyes', screech: 'latchling', seek: 'latchkey', figure: 'figure', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', clatter: 'clatter', stoker: 'stoker' };
+  const files = { rush: 'rosace', ambush: 'girandole', eyes: 'eyes', screech: 'latchling', seek: 'latchkey', figure: 'figure', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', clatter: 'clatter', stoker: 'stoker', livery: 'livery' };
   for (const [kind, send] of Object.entries(SEND_OFF)) assert.ok(Math.abs(seconds(files[kind], send.clip) - send.seconds) < 0.05, kind);
   for (const [clip, length] of Object.entries(AVATAR_ACTIONS)) assert.ok(Math.abs(seconds('explorer', clip) - length) < 0.05, clip);
 });
 
 test('heads and arms sit above the hips, not at the floor', () => {
   // Blender drops animated parts to zero outside their clips; the rest pose must survive the export.
-  for (const name of ['figure', 'latchkey', 'explorer']) {
+  for (const name of ['figure', 'explorer']) {
     const { nodes } = describe(name);
     const parentOf = new Map(nodes.flatMap((node, i) => (node.children ?? []).map((child) => [child, i])));
     const height = (part) => {

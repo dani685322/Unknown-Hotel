@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { doorOfKey, isSpentKey, keyFits, ownsAutosave, readIndexes, restartChoice, roomKey, screechSpot } from '../src/core/runRules.js';
+import { doorOfKey, isSpentKey, keyFits, ownsAutosave, readIndexes, restartChoice, roomKey } from '../src/core/runRules.js';
 import { avatarLoop, isGreeting, startAction, stepAction } from '../src/entities/avatarMoves.js';
 import { DIFFICULTY_TIERS, difficultyTier } from '../src/data/balance.js';
 import { chooseEntityEncounter } from '../src/world/legacyRoomGeneration.js';
@@ -39,17 +39,6 @@ test('the end screen always has a way on', () => {
   assert.equal(choose({ inParty: true }), 'rejoin');
   assert.equal(choose({ soloSave: true }), 'resume');
   assert.equal(choose({ escaped: true }), 'new');
-});
-
-test('Screech always hangs inside the room and off the camera', () => {
-  const room = { origin: { x: 0, z: 0 }, width: 10.5, length: 22 };
-  for (const player of [{ x: 0, z: -0.55 }, { x: 4.35, z: -10 }, { x: -4.35, z: -21.1 }]) {
-    for (let angle = 0; angle < 6.3; angle += 0.3) {
-      const { x, z } = screechSpot(player, { x: Math.sin(angle) * 2.7, z: Math.cos(angle) * 2.7 }, room);
-      assert.ok(Math.abs(x) < 5.25 && z < 0 && z > -22);
-      assert.ok(Math.hypot(x - player.x, z - player.z) >= 1.2 - 1e-9);
-    }
-  }
 });
 
 test('difficulty: Normal is unchanged, and each step up is harder', () => {

@@ -1,4 +1,4 @@
-"""Door 035, "Seek Grand Corridor": a winding Victorian hall that is being swallowed by black ooze. Run with
+"""Door 060, "The Long Way Round": a winding hall in green and brass at night, with three baize double doors that can be bolted. Run with
 
     blender --background --factory-startup --threads 4 --python blender/seek_hall.py
 
@@ -6,6 +6,8 @@ Same conventions as library.py, whose piece builder and check functions are reus
 (metres, Z up, front toward -Y = +Z in the game). Plan positions are (x, d), d = distance from the entrance = -z, which
 are also Blender's x and y. Along the hall: s = metres along its middle line, u = metres to the right of it.
 Floor, walls and ceiling are three long pieces that follow the middle line; everything else is placed on them.
+The doors (`crossdoor`) and the key board (`keyboard`) have parts that move, so the game puts them up itself: the layout lists
+them under `crossdoors` and `keyboard`, not among the placements. The hall of the first building is seek_hall_before_doors.py.
 """
 import json
 import os
@@ -20,10 +22,12 @@ W, L, H = lib.W, lib.L, lib.H = 26.0, 64.0, 5.6
 STEP = lib.STEP = .2
 PI = math.pi
 WOOD, DARK, EDGE, HOLLOW = rgb('#66392a'), rgb('#43241b'), rgb('#96643f'), rgb('#1a0e0b')
-WINE, PAPER, STRIPE, ROSE = rgb('#7c1c28'), rgb('#6e1a26'), rgb('#8a2632'), rgb('#b0603e')
+PAINT, SHADE, TRIM = rgb('#3d5a47'), rgb('#263a2f'), rgb('#a5813f')  # panelling: bottle green, brass on the edges
+WINE, PAPER, STRIPE, ROSE = rgb('#235a40'), rgb('#4a5433'), rgb('#606b40'), rgb('#b0934f')  # velvet and carpet, two greens of the paper, brass flowers
 GOLD, CREAM, PLASTER, MARBLE = rgb('#c79a4a'), rgb('#a8946e'), rgb('#83786a'), rgb('#bdb4a4')
-NAVY, LINEN, NIGHT, TAR = rgb('#26314e'), rgb('#b9ab90'), rgb('#0c1322'), rgb('#0b0a10')
-BLUE = np.array([.62, .92, 1.5])
+NAVY, LINEN, NIGHT = rgb('#2c2517'), rgb('#b9ab90'), rgb('#0d1712')
+BAIZE = rgb('#23633f')
+AMBER = np.array([1.5, .86, .34])
 BAD = []
 
 
@@ -48,7 +52,7 @@ def weld(obj, grime=1.0, same=.12, floor=False):
     mat = np.zeros(n, int)
     for f in old.polygons:
         for v in f.vertices: mat[v] = f.material_index
-    clean = [m.name.startswith('glow') or m.name == 'ooze' for m in old.materials]
+    clean = [m.name.startswith('glow') for m in old.materials]
     groups, back, keep = {}, np.zeros(n, int), []
     for v in range(n):
         if grime and not clean[mat[v]]:
@@ -73,6 +77,7 @@ def weld(obj, grime=1.0, same=.12, floor=False):
     mesh.polygons.foreach_set('material_index', mats); mesh.polygons.foreach_set('use_smooth', [True] * len(faces)); mesh.update()
     layer = mesh.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
     layer.data.foreach_set('color', col[keep].ravel()); mesh.color_attributes.active_color = layer
+    if os.environ.get('LOOK') and mesh.validate(verbose=True): print('NOT VALID', obj.name)
     obj.data = mesh
     bpy.data.meshes.remove(old)
     return obj
@@ -157,12 +162,12 @@ LAMPS = []  # guide lamps (Blender coordinates), filled by plan(): they are also
 
 
 def pool(q, n=None, reach=5.0, power=1.5):
-    """Blue-white light baked round the guiding lamps."""
+    """Amber light baked round the guiding lamps."""
     out = np.zeros(3)
     for spot_ in LAMPS:
         way = spot_ - q
         if way.length < reach:
-            out = out + BLUE * power * (1 - way.length / reach) ** 2 * (1 if n is None else max(.15, n.dot(way.normalized())))
+            out = out + AMBER * power * (1 - way.length / reach) ** 2 * (1 if n is None else max(.15, n.dot(way.normalized())))
     return out
 
 
@@ -184,7 +189,7 @@ def toward(p, pts, tone, target, ao=True):
 
 PROFILE = [(.075, 0), (.075, .20), (.05, .235), (0, .26), (0, 1.09), (.085, 1.15), (.085, 1.20), (0, 1.24), (0, 2.7), (0, 4.26), (.065, 4.30), (.065, 4.36), (0, 4.39), (0, 4.84),
            (.10, 4.88), (.10, 4.97), (.17, 5.02), (.30, 5.19), (.36, 5.21), (.36, 5.33)]
-TONES = [DARK * 1.2, EDGE * 1.1, DARK * .8, DARK * 1.1, WOOD * 1.1, EDGE * 1.4, WOOD * .9, PAPER, PAPER * .8, EDGE, GOLD * .8, EDGE * .8, rgb('#3c1c22'), CREAM * .75, CREAM * .8, CREAM * 1.1, CREAM * .8, CREAM, CREAM * .7]
+TONES = [SHADE * 1.2, TRIM * 1.1, SHADE * .8, SHADE * 1.1, PAINT * 1.1, TRIM * 1.4, PAINT * .9, PAPER, PAPER * .8, TRIM, GOLD * .8, TRIM * .8, SHADE * .8, CREAM * .75, CREAM * .8, CREAM * 1.1, CREAM * .8, CREAM, CREAM * .7]
 
 
 def hall_walls():
@@ -262,11 +267,11 @@ def hall_ceiling():
         h, w = half(s) - .1, rib_half(i)
         a = 0 if i == 0 else -w
         b = 0 if i == len(STATIONS) - 1 else w
-        tone = WOOD * 1.25 * stain(at(i, 0, 0, 5), s)
+        tone = PAINT * 1.25 * stain(at(i, 0, 0, 5), s)
         under = sum((at(i, u, 0, 0) for u in (-h, h)), Vector()) / 2
         toward(p, [at(i, -h, a, 5.18), at(i, h, a, 5.18), at(i, h, b, 5.18), at(i, -h, b, 5.18)], tone, under)
         for off in (a, b):
-            if off: toward(p, [at(i, -h, off, 5.18), at(i, h, off, 5.18), at(i, h, off, low), at(i, -h, off, low)], EDGE * 1.1 * stain(at(i, 0, 0, 5), s), at(i, 0, off * 9, 5.2))
+            if off: toward(p, [at(i, -h, off, 5.18), at(i, h, off, 5.18), at(i, h, off, low), at(i, -h, off, low)], TRIM * 1.1 * stain(at(i, 0, 0, 5), s), at(i, 0, off * 9, 5.2))
     for i, b in enumerate(BAYS):
         s0, s1 = b['s0'], b['s1']
         h = min(half(s0), half(s1)); sm = middle(b)
@@ -277,14 +282,14 @@ def hall_ceiling():
         eye = spot(sm, 0, 1)
         marks = [-(h - .1) / h, -(h - .34) / h, -.96 / h, -.74 / h, .74 / h, .96 / h, (h - .34) / h, (h - .1) / h]
         for u0, u1 in ((marks[0], marks[1]), (marks[2], marks[3]), (marks[4], marks[5]), (marks[6], marks[7])):
-            toward(p, [k(u0, 0, low), k(u1, 0, low), k(u1, 1, low), k(u0, 1, low)], WOOD * stain(k(u0, 0, low), sm), eye)
+            toward(p, [k(u0, 0, low), k(u1, 0, low), k(u1, 1, low), k(u0, 1, low)], PAINT * stain(k(u0, 0, low), sm), eye)
         for u0, u1 in ((marks[1], marks[2]), (marks[3], marks[4]), (marks[5], marks[6])):
             mid = (k(u0, 0, low) + k(u1, 1, low)) / 2
             v = stain(mid, sm)
             du, f = .10 / h, min(.3, .10 / max(.2, (k(u0, 0, low) - k(u0, 1, low)).length))
             a, c = [k(u0, 0, low), k(u1, 0, low), k(u1, 1, low), k(u0, 1, low)], [k(u0 + du, 0, top, f), k(u1 - du, 0, top, f), k(u1 - du, 1, top, f), k(u0 + du, 1, top, f)]
             for j in range(4): toward(p, [a[j], a[(j + 1) % 4], c[(j + 1) % 4], c[j]], np.clip(GOLD * .55 * v * (1 + .5 * pool(mid)), 0, 1), mid)
-            toward(p, c, np.clip(rgb('#3a1a1e') * v * (1 + pool(mid)), 0, 1), eye)
+            toward(p, c, np.clip(rgb('#1d3026') * v * (1 + pool(mid)), 0, 1), eye)
             if u0 < 0 < u1 and s1 - s0 > 2:  # a gilded boss
                 m = Vector((mid.x, mid.y, top - .01)); star = [(m + Vector((math.cos(q) * R, math.sin(q) * R, 0))) for q, R in ((j / 12 * math.tau, .30 if j % 2 else .19) for j in range(12))]
                 for j in range(12): toward(p, [star[j], star[(j + 1) % 12], m - Vector((0, 0, .09))], GOLD * .8 * v * (1.2 if j % 2 else .7), m - Vector((0, 0, 2)))
@@ -296,19 +301,19 @@ def wainscot(name, broken=False):
     p = Piece(name); p.mat = 'wood'
     w, h, y = .76, .78, .675
     with p.wall():
-        p.sweep(rect(w, h, 0, y), [(0, 0), (0, .03, 1.2), (-.03, .045, 1.5), (-.055, .012, .6), (-.10, .012, .7)], WOOD)
-        if not broken: p.sweep(rect(w - .2, h - .2, 0, y), [(0, .012), (-.05, .04, 1.4)], WOOD, cap=1.15)
+        p.sweep(rect(w, h, 0, y), [(0, 0), (0, .03, 1.2), (-.03, .045, 1.5), (-.055, .012, .6), (-.10, .012, .7)], PAINT)
+        if not broken: p.sweep(rect(w - .2, h - .2, 0, y), [(0, .012), (-.05, .04, 1.4)], PAINT, cap=1.15)
         else:  # split from top to bottom, one half pushed in
             a, b = w / 2 - .1, h / 2 - .1
             left = [(-.10, -b), (-.03, -.19), (-.12, -.06), (-.02, .05), (-.09, .17), (.0, b)]
             right = [(-.02, -b), (.09, -.20), (.03, -.05), (.17, .06), (.06, .19), (.05, b)]
-            tones = [WOOD * t for t in (1.0, 1.3, .9, 1.35, 1.0, 1.2)]
-            p.face([(-a, y - b, .034)] + [(q[0], y + q[1], .034 + .02 * (i % 2)) for i, q in enumerate(left)] + [(-a, y + b, .034)], [WOOD] + tones + [WOOD])
-            p.face([(q[0], y + q[1], .012 + .02 * (i % 2)) for i, q in reversed(list(enumerate(right)))] + [(a, y - b, .034), (a, y + b, .034)][::1], [t * .8 for t in tones] + [WOOD, WOOD])
+            tones = [PAINT * t for t in (1.0, 1.3, .9, 1.35, 1.0, 1.2)]
+            p.face([(-a, y - b, .034)] + [(q[0], y + q[1], .034 + .02 * (i % 2)) for i, q in enumerate(left)] + [(-a, y + b, .034)], [PAINT] + tones + [PAINT])
+            p.face([(q[0], y + q[1], .012 + .02 * (i % 2)) for i, q in reversed(list(enumerate(right)))] + [(a, y - b, .034), (a, y + b, .034)][::1], [t * .8 for t in tones] + [PAINT, PAINT])
             p.face([(-.14, y - b, .007), (.20, y - b, .007), (.20, y + b, .007), (-.14, y + b, .007)], HOLLOW * .2, False)
             for x0, y0, x1, y1, t in ((-.03, -.19, .10, -.30, .016), (-.02, .05, .11, .0, .02), (.06, .19, -.05, .27, .014), (.03, -.05, -.06, .03, .013)):
                 n = Vector((y0 - y1, x1 - x0)).normalized() * t
-                p.face([(x0 - n.x, y + y0 - n.y, .04), (x1, y + y1, .10), (x0 + n.x, y + y0 + n.y, .04)], EDGE * 1.5, False)
+                p.face([(x0 - n.x, y + y0 - n.y, .04), (x1, y + y1, .10), (x0 + n.x, y + y0 + n.y, .04)], TRIM * 1.5, False)
     return p.build(.3, .3)
 
 
@@ -326,20 +331,21 @@ def stripes(p, tone=1.0, at=lambda x, y, z: (x, y, z)):
         p.face([at(edges[i], 1.245, .006), at(edges[i + 1], 1.245, .006), at(edges[i + 1], 4.265, .006), at(edges[i], 4.265, .006)], [t * 1.1, t * 1.1, t * .62, t * .62], False)
 
 
-def paper(name, torn=False, rotten=False):
-    """One breadth of wallpaper: whole, torn down to the laths, or soaked by black runs from the ceiling."""
+def paper(name, torn=False, damp=False):
+    """One breadth of wallpaper: whole, torn down to the laths, or with a damp patch."""
     p = Piece(name); p.mat = 'wood'
     with p.wall():
-        stripes(p, .62 if rotten else 1)
+        stripes(p, .80 if damp else 1)
         for k in range(4):
-            v = (1.15 - .14 * k) * (.6 if rotten else 1)
+            v = (1.15 - .14 * k) * (.8 if damp else 1)
             if torn and k in (1, 2): continue
             damask(p, 0, 1.62 + k * .75, 1.0, v)
             for x in (-.325, .325): p.face([(x, 1.88 + k * .75, .010), (x + .035, 1.98 + k * .75, .010), (x, 2.12 + k * .75, .010), (x - .035, 1.98 + k * .75, .010)], ROSE * .55 * v, False)
-        if rotten:
-            for x, w, long in ((-.31, .09, 1.15), (-.16, .055, 2.05), (-.02, .11, 1.45), (.13, .05, .8), (.25, .10, 2.55)):
-                p.face([(x - w * .35, 4.265 - long + .07, .018), (x, 4.265 - long, .018), (x + w * .35, 4.265 - long + .07, .018), (x + w * .5, 4.265 - long * .35, .018), (x + w * 1.1, 4.265, .018), (x - w * 1.1, 4.265, .018), (x - w * .5, 4.265 - long * .35, .018)], TAR * .8, False)
-            p.face([(-.38, 1.247, .016), (.38, 1.247, .016), (.38, 1.80, .016), (-.38, 1.80, .016)], [TAR * 1.2] * 2 + [STRIPE * .54] * 2, False)  # damp rising from the dado
+        if damp:  # a dry brown tide mark round a paler patch, and the damp that rises from the dado
+            edge = [(-.30, 3.10), (-.12, 2.86), (.10, 3.02), (.28, 2.92), (.34, 3.30), (.24, 3.72), (.32, 4.05), (.10, 4.22), (-.16, 4.12), (-.33, 4.20), (-.26, 3.66), (-.34, 3.42)]
+            p.face([(a, b, .0165) for a, b in edge], [rgb('#3a3018') * t for t in (1, 1.3, .9, 1.2, 1, .8, 1.1, .9, 1, 1.2, .9, 1.1)], False)
+            p.face([(a * .86, 3.54 + (b - 3.54) * .90, .019) for a, b in edge], [PAPER * t for t in (.95, .8, 1.05, .9, 1.0, .85, .9, .75, .85, .8, 1.0, .9)], False)
+            p.face([(-.38, 1.247, .016), (.38, 1.247, .016), (.38, 1.62, .016), (-.38, 1.80, .016)], [rgb('#2a2a18')] * 2 + [STRIPE * .66] * 2, False)
         if torn:
             edge = [(-.30, 2.02), (-.10, 1.80), (.10, 2.06), (.26, 1.96), (.33, 2.5), (.22, 2.9), (.31, 3.36), (.06, 3.52), (-.12, 3.40), (-.27, 3.55), (-.33, 2.95), (-.22, 2.5)]
             p.face([(a, b, .012) for a, b in edge], [PLASTER * (.5 + .25 * (i % 3)) for i in range(12)], False)
@@ -370,7 +376,7 @@ def corner_in():
     for x, w in ((-.245, .42), (.245, .42)):
         f = math.degrees(x / INNER)
         with p.moved((INNER * math.sin(x / INNER), INNER - INNER * math.cos(x / INNER), 0), (0, 0, f)), p.wall():
-            p.sweep(rect(w, .78, 0, .675), [(0, 0), (0, .05, 1.2), (-.03, .065, 1.5), (-.055, .032, .6), (-.09, .032, .7), (-.12, .06, 1.4)], WOOD, cap=1.15)
+            p.sweep(rect(w, .78, 0, .675), [(0, 0), (0, .05, 1.2), (-.03, .065, 1.5), (-.055, .032, .6), (-.09, .032, .7), (-.12, .06, 1.4)], PAINT, cap=1.15)
     for k in range(4):
         for x, up in ((0, 0), (-.335, .37), (.335, .37)):
             if up and k == 3: continue
@@ -382,10 +388,10 @@ def corner_in():
 def pilaster():
     p = Piece('pilaster'); p.mat = 'wood'
     path = [(-.19, 0), (-.19, -.11), (.19, -.11), (.19, 0)]
-    p.sweep(path, [(.05, 0, 1), (.05, .30, .9), (.02, .35, 1.4), (.02, 1.10, .9), (.06, 1.14, 1.4), (.06, 1.21, 1.2), (0, 1.26, 1.5), (0, 4.20, 1), (.035, 4.25, 1.5), (0, 4.33, 1.2), (0, 4.62, .9), (.07, 4.70, 1.5), (.07, 4.80, 1.3)], WOOD, False)
+    p.sweep(path, [(.05, 0, 1), (.05, .30, .9), (.02, .35, 1.4), (.02, 1.10, .9), (.06, 1.14, 1.4), (.06, 1.21, 1.2), (0, 1.26, 1.5), (0, 4.20, 1), (.035, 4.25, 1.5), (0, 4.33, 1.2), (0, 4.62, .9), (.07, 4.70, 1.5), (.07, 4.80, 1.3)], PAINT, False)
     with p.wall((0, -.11, 0)):
-        p.sweep(rect(.25, .62, 0, .72), [(.0, .02), (-.02, .045, 1.5), (-.05, .022, .7)], WOOD, cap=1.2)
-        p.sweep(rect(.24, 2.74, 0, 2.73), [(0, .02), (-.02, .025, 1.5), (-.035, .002, .5)], WOOD, cap=.75)
+        p.sweep(rect(.25, .62, 0, .72), [(.0, .02), (-.02, .045, 1.5), (-.05, .022, .7)], PAINT, cap=1.2)
+        p.sweep(rect(.24, 2.74, 0, 2.73), [(0, .02), (-.02, .025, 1.5), (-.035, .002, .5)], PAINT, cap=.75)
         for y in (2.73,): p.sweep([(0, y - .13), (.06, y), (0, y + .13), (-.06, y)], [(0, .0), (0, .02, 1.3), (-.02, .035, 1.6)], GOLD, cap=1.2)
         for x, a in ((-.13, 24), (0, 0), (.13, -24)):  # gilded leaves of the capital
             with p.moved((x, 4.36, .0), (-14, 0, a)):
@@ -393,21 +399,21 @@ def pilaster():
     # Scrolled bracket under the cornice.
     for x in (-.13,):
         with p.moved((x, 0, 4.80), (90, 0, 90)):
-            p.plate([(0, 0), (-.10, 0), (-.17, .05), (-.20, .15), (-.29, .22), (-.345, .33), (-.345, .42), (0, .42)][::-1], .26, WOOD * 1.2, True)
+            p.plate([(0, 0), (-.10, 0), (-.17, .05), (-.20, .15), (-.29, .22), (-.345, .33), (-.345, .42), (0, .42)][::-1], .26, PAINT * 1.2, True)
     return p.build(.35, .3)
 
 
 def window(name, broken=False):
-    """Tall arched window onto a moonlit night, 1.5 clear, with velvet drapes."""
+    """Tall arched window onto a pale night, 1.5 clear, with velvet drapes."""
     p = Piece(name); p.mat = 'wood'
     r = random.Random(7 if broken else 3)
     y0, tall = 1.42, 2.95
     hole = arch(1.5, tall, 0, y0, 10)
     with p.wall():
-        p.face([(x, y, .010) for x, y in rect(2.06, 3.26, 0, 2.86)], DARK * .9)
-        p.sweep(hole, [(.17, .01), (.17, .10, 1.2), (.10, .15, 1.6), (.03, .11, 1.1), (0, .15, 1.6), (0, .02, .5)], WOOD)
-        for z0, d in ((1.30, .27), (1.22, .20)): p.box((1.96 - (.27 - d) * 2, .10, d), (0, z0, d / 2), WOOD * (1.3 if d > .25 else .9), 'D')
-        for x in (-.72, .72): p.box((.13, .22, .16), (x, 1.07, .08), EDGE, 'DT')
+        p.face([(x, y, .010) for x, y in rect(2.06, 3.26, 0, 2.86)], SHADE * .9)
+        p.sweep(hole, [(.17, .01), (.17, .10, 1.2), (.10, .15, 1.6), (.03, .11, 1.1), (0, .15, 1.6), (0, .02, .5)], PAINT)
+        for z0, d in ((1.30, .27), (1.22, .20)): p.box((1.96 - (.27 - d) * 2, .10, d), (0, z0, d / 2), PAINT * (1.3 if d > .25 else .9), 'D')
+        for x in (-.72, .72): p.box((.13, .22, .16), (x, 1.07, .08), TRIM, 'DT')
         with p.moved((0, y0 + tall + .02, .10)): keyhole(p, 0, .02, .85, False)
         p.mat = 'glow-moon'; p.face([(x, y, .018) for x, y in hole], MARBLE, False); p.mat = 'wood'
         # Bare branches against the moon.
@@ -422,8 +428,8 @@ def window(name, broken=False):
             for j in range(5):
                 y = y0 + j * .55
                 if r.random() < .22 and not (j == 4 and i != 1): p.face([(x, y, .030), (x + .5, y, .030), (x + .5, min(y + .55, y0 + 2.2 + .55), .030), (x, min(y + .55, y0 + 2.75), .030)], NIGHT * r.uniform(.8, 2.2), False)
-        for x in (-.25, .25): p.box((.05, tall - .10, .055), (x, y0 + (tall - .10) / 2, .045), DARK * 1.3, 'D')
-        for j in range(1, 5): p.box((1.5, .04, .045), (0, y0 + j * .55, .040), DARK * 1.3, 'DLR')
+        for x in (-.25, .25): p.box((.05, tall - .10, .055), (x, y0 + (tall - .10) / 2, .045), SHADE * 1.3, 'D')
+        for j in range(1, 5): p.box((1.5, .04, .045), (0, y0 + j * .55, .040), SHADE * 1.3, 'DLR')
         if broken:
             for shape, c in (([(-.24, 2.0), (-.02, 2.12), (.21, 1.99), (.24, 2.35), (.52, 2.44), (.70, 2.78), (.42, 2.86), (.46, 3.18), (.23, 3.05), (.05, 3.30), (-.06, 2.98), (-.22, 2.90), (-.10, 2.52)], (.2, 2.6)), ([(-.72, 3.10), (-.44, 3.24), (-.28, 3.05), (-.30, 3.55), (-.46, 3.86), (-.60, 3.50), (-.73, 3.58)], (-.5, 3.4))):
                 p.face([(a, b, .072) for a, b in shape], NIGHT * .5, False)
@@ -435,7 +441,7 @@ def window(name, broken=False):
                     p.box((long, .17, .035), (0, 0, 0), EDGE * .75, 'D')
                     for e in (-1, 1): p.face([(e * long * .44 - .02, -.02, .019), (e * long * .44 + .02, -.02, .019), (e * long * .44 + .02, .02, .019), (e * long * .44 - .02, .02, .019)], HOLLOW, False)
         # Pelmet and drapes.
-        p.sweep([(-1.03, 4.26), (1.03, 4.26), (1.03, 4.50), (-1.03, 4.50)], [(0, 0), (0, .24, 1.1), (-.04, .28, 1.5)], WOOD, cap=1.0)
+        p.sweep([(-1.03, 4.26), (1.03, 4.26), (1.03, 4.50), (-1.03, 4.50)], [(0, 0), (0, .24, 1.1), (-.04, .28, 1.5)], PAINT, cap=1.0)
         n = 14
         rows = [p.add([(-1.0 + 2.0 * i / n, y, .20 + .035 * (i % 2)) for i in range(n + 1)], [WINE * (1.25 if i % 2 else .55) for i in range(n + 1)]) for y in (4.27,)]
         rows.append(p.add([(-1.0 + 2.0 * i / n, 4.02 - .10 * abs(math.sin(i / n * PI * 3)), .20 + .035 * (i % 2)) for i in range(n + 1)], [WINE * (1.0 if i % 2 else .45) for i in range(n + 1)]))
@@ -450,7 +456,7 @@ def window(name, broken=False):
             for i in range(n):
                 q = (b + i, b + i + 1, a + i + 1, a + i); p.tie(q if w > 0 else q[::-1])
         if not fallen: p.box((.32, .10, .06), (w * .90, -.20, 2.2), GOLD, 'B')
-    return p.build(.35, .3, lamps=[((0, -.9, 2.8), np.array([.5, .75, 1.3]), 1.2, 2.6)])
+    return p.build(.35, .3, lamps=[((0, -.9, 2.8), np.array([.66, .84, .60]), 1.0, 2.6)])
 
 
 def gilt(p, w, h, x=0, y=0, z=0):
@@ -486,22 +492,20 @@ def portrait():
 
 
 def landscape():
-    """The hotel on its hill by moonlight, knocked askew."""
+    """The hotel on its hill at night, hanging askew."""
     p = Piece('landscape'); p.mat = 'wood'
     with p.wall((0, -.02, 2.92)):
         with p.moved(rot=(0, 0, -13)):
             w, h = 1.72, 1.12
             gilt(p, w, h)
             a, b = w / 2 - .11, h / 2 - .11
-            p.face([(-a, -b, .03), (a, -b, .03), (a, b, .03), (-a, b, .03)], [rgb('#3a4a5c'), rgb('#50617a'), rgb('#141c30'), rgb('#1a2338')], False)
+            p.face([(-a, -b, .03), (a, -b, .03), (a, b, .03), (-a, b, .03)], [rgb('#5c5638'), rgb('#7a6c40'), rgb('#16241c'), rgb('#1e2e24')], False)
             p.face([(.42 + q[0], .24 + q[1], .034) for q in disc(.11, 12)], rgb('#d8dcd0'), False)
             hill = [(-a, -b), (a, -b), (a, -.22), (.3, -.08), (-.1, .0), (-.45, -.06), (-a, -.25)]
             p.face([(x, y, .038) for x, y in hill], [rgb('#0c1410'), rgb('#0c1410'), rgb('#22342c'), rgb('#2c4036'), rgb('#22342c'), rgb('#1a2a24'), rgb('#14201c')], False)
             for x, y, ww, hh in ((-.22, -.05, .40, .20), (-.36, -.05, .10, .36), (-.10, -.05, .12, .30)):
                 p.face([(x - ww / 2, y, .043), (x + ww / 2, y, .043), (x + ww / 2, y + hh, .043), (x, y + hh + .09, .043), (x - ww / 2, y + hh, .043)], rgb('#0a0b10'), False)
             for x, y in ((-.36, .16), (-.22, .02), (-.28, .02), (-.10, .10), (-.16, .02)): p.face([(q[0], q[1], .048) for q in rect(.028, .05, x, y)], rgb('#ffb454'), False)
-            for k in range(3):  # claw marks
-                x = .16 + k * .13; p.face([(x, .40, .052), (x + .03, .38, .052), (x + .17, -.34, .052)][::-1], HOLLOW * .3, False)
     return p.build(.3, .35)
 
 
@@ -524,7 +528,7 @@ def frame_fallen():
     r = random.Random(5)
     for k in range(14):
         x, y, s = r.uniform(-.8, .8), r.uniform(-.75, -.42), r.uniform(.04, .11); a = r.uniform(0, 6)
-        p.face([(x + s * math.cos(a + q), y + s * math.sin(a + q), .022 + .02 * (q > 1)) for q in (0, 2.2, 3.9)], rgb('#9fb4c4'), False)
+        p.face([(x + s * math.cos(a + q), y + s * math.sin(a + q), .022 + .02 * (q > 1)) for q in (0, 2.2, 3.9)], rgb('#aeb8a4'), False)
     return p.build(.3, .35)
 
 
@@ -559,11 +563,10 @@ def statue():
 
 
 def set_bust(p):
-    """The marble bust on whatever is under p.at, with ooze running from its crown."""
+    """The marble bust on whatever is under p.at."""
     points, faces, _ = statue()
     def tone(q):
-        run = noise.noise(Vector((math.atan2(q.x, -q.y) * 2.2, 0, 3))) * .22 + .52
-        return TAR * 1.6 if q.z > run else MARBLE * (.8 + .35 * noise.noise(q * 6))
+        return MARBLE * (.8 + .35 * noise.noise(q * 6))
     first = p.add(points, [tone(q) for q in points])
     for f in faces: p.tie([first + i for i in f])
     with p.wall((0, -.158, .50)):
@@ -592,7 +595,7 @@ def bust_fallen():
 
 
 def guide_lamp():
-    """Gas lantern with a blue-white flame, 2.5 m up, reaching 0.5 m from the wall."""
+    """Gas lantern with an amber flame, 2.5 m up, reaching 0.5 m from the wall."""
     p = Piece('guide_lamp'); p.mat = 'brass'
     with p.wall((0, 0, 2.62)):
         p.sweep([(a * 1.5, b * 1.7) for a, b in ((0, -.17), (.09, -.10), (.12, .04), (.08, .14), (0, .17), (-.08, .14), (-.12, .04), (-.09, -.10))], [(0, 0), (0, .03, 1.2), (-.03, .05, 1.4)], GOLD, cap=.8)
@@ -616,24 +619,24 @@ def endwall():
     f, w = -.12, DOORS
     with p.wall((0, f, 0)):
         for s in (-1, 1):
-            for x0, x1, y0, y1, tone in ((1.2, 1.62, 0, 3.5, DARK), (1.62, w, 0, 1.24, DARK), (1.62, w, 1.24, 3.5, PAPER)): p.face(mir([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], s), tone)
+            for x0, x1, y0, y1, tone in ((1.2, 1.62, 0, 3.5, SHADE), (1.62, w, 0, 1.24, SHADE), (1.62, w, 1.24, 3.5, PAPER)): p.face(mir([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], s), tone)
             for x in (1.88, 2.38):
-                p.sweep(rect(.40, .78, s * x, .675), RAISED[:5], WOOD, cap=1.1)
-                p.sweep(arch(.42, 2.75, s * x, 1.36, 6, .21), [(0, 0), (0, .03, 1.4), (-.03, .035, 1.5), (-.05, .008, .6)], EDGE); p.face([(a, b, .008) for a, b in arch(.32, 2.65, s * x, 1.41, 6, .16)], STRIPE * .8)
+                p.sweep(rect(.40, .78, s * x, .675), RAISED[:5], PAINT, cap=1.1)
+                p.sweep(arch(.42, 2.75, s * x, 1.36, 6, .21), [(0, 0), (0, .03, 1.4), (-.03, .035, 1.5), (-.05, .008, .6)], TRIM); p.face([(a, b, .008) for a, b in arch(.32, 2.65, s * x, 1.41, 6, .16)], STRIPE * .8)
                 for k in range(3): damask(p, s * x, 1.85 + k * .72, .62, 1.0)
-        p.face([(-w, 3.5, 0), (w, 3.5, 0), (w, 5.57, 0), (-w, 5.57, 0)], DARK * 1.1)
+        p.face([(-w, 3.5, 0), (w, 3.5, 0), (w, 5.57, 0), (-w, 5.57, 0)], SHADE * 1.1)
     for a, b in ((-w, -1.62), (1.62, w)):
-        for prof in ([(.05, 0), (.05, .22), (.0, .26, 1.5)], [(0, 1.09), (.06, 1.14, 1.5), (.06, 1.20, 1.3), (0, 1.24)]): p.sweep([(a, f), (b, f)], prof, WOOD, False)
+        for prof in ([(.05, 0), (.05, .22), (.0, .26, 1.5)], [(0, 1.09), (.06, 1.14, 1.5), (.06, 1.20, 1.3), (0, 1.24)]): p.sweep([(a, f), (b, f)], prof, PAINT, False)
     p.sweep([(-w, f), (w, f)], [(0, 4.84), (.05, 4.88, 1.2), (.05, 4.97, 1.0), (.16, 5.19, 1.3), (.2, 5.21, 1.4), (.2, 5.33, 1.2), (0, 5.34)], CREAM * .8, False)
     for x in (-1.2, 1.2):
         s = 1 if x > 0 else -1
-        p.face([(x, f, 0), (x, 0, 0), (x, 0, 3.5), (x, f, 3.5)][::-s], DARK)
-    p.face([(-1.2, f, 3.5), (1.2, f, 3.5), (1.2, 0, 3.5), (-1.2, 0, 3.5)][::-1], DARK)
+        p.face([(x, f, 0), (x, 0, 0), (x, 0, 3.5), (x, f, 3.5)][::-s], SHADE)
+    p.face([(-1.2, f, 3.5), (1.2, f, 3.5), (1.2, 0, 3.5), (-1.2, 0, 3.5)][::-1], SHADE)
     return p.build(.4, .3)
 
 
 def crown():
-    """Sunburst over the exit: blue-white glass between gilded rays."""
+    """Sunburst over the exit: amber glass between gilded rays."""
     p = Piece('crown'); p.mat = 'brass'
     with p.wall((0, -.12, 4.18)):
         n, R0, R1 = 10, .42, 1.62
@@ -659,7 +662,7 @@ def crown():
     return p.build(.3, .4)
 
 
-# ---------------------------------------------------------------- the ooze
+# ---------------------------------------------------------------- one skin over several shapes
 def goo(shapes, voxel, faces, cuts, smooth=5):
     """Melts shapes into one skin and cuts it flat where it meets walls, floor or ceiling. Returns points, faces and a tree."""
     obj = fuse(shapes, 'goo', voxel, smooth, faces)
@@ -674,197 +677,270 @@ def goo(shapes, voxel, faces, cuts, smooth=5):
     return points, loops, BVHTree.FromPolygons(points, loops)
 
 
-LIGHT = Vector((-.35, -.55, .76)).normalized()
-def tar(q, n):
-    """Near black, with an oily sheen painted where it swells toward the light."""
-    s = max(0, n.dot(LIGHT)) ** 5
-    k = noise.noise(q * 2.3) * .5 + .5
-    return TAR * (.55 + .9 * max(0, n.z)) + (rgb('#5b6f9c') * k + rgb('#7a4f86') * (1 - k)) * s * .55
+# ---------------------------------------------------------------- doors across the hall, the key board, servants' bells
+CLEAR, ARCH_DEEP, PIN = 1.2, .17, -.20  # half the clear width; half the depth of the arch; where the hinges stand before its middle
+SPRING, RISE = 2.70, .75  # height of the straight sides, rise of the arch
+THICK, OPEN, LEAF_OUT, BOLT_DROP = .055, 163, .76, .16  # leaf; degrees it stands open; how far an open leaf reaches from the middle of the arch
+def over(x, less=0.0): return SPRING - less + (RISE) * math.sqrt(max(0, 1 - (x / CLEAR) ** 2))
 
 
-def pour(p, shape):
-    """Adds a goo skin to a piece."""
-    points, loops, tree = shape
-    normals = [Vector() for _ in points]
-    for f in loops:
-        n = Vector()
-        for i in range(1, len(f) - 1): n += (points[f[i]] - points[f[0]]).cross(points[f[i + 1]] - points[f[0]])
-        for i in f: normals[i] += n
-    p.mat = 'ooze'
-    first = p.add(points, [tar(q, n.normalized() if n.length else Vector((0, 0, 1))) for q, n in zip(points, normals)])
-    for f in loops: p.tie([first + i for i in f])
-    return tree
+def nail(p, x, y, z, r=.016, tone=1.0):
+    with p.moved((x, y, z)): p.turn([(r, 0, .9), (0, r * .75, 1.5)], GOLD * tone, 5)
 
 
-def eye(p, at, normal, r, glow, gaze=(0, 0), lid=.35, tilt=0):
-    """A staring eye with a keyhole pupil. Small ones are simpler."""
-    z = normal.normalized(); x = Vector((0, 0, 1)).cross(z)
-    x = x.normalized() if x.length > .1 else Vector((1, 0, 0))
-    y = z.cross(x)
-    m = Matrix((x, y, z)).transposed().to_4x4()
-    small = r < .125
-    n = 8 if small else 12 if r > .18 else 10
-    with Within(p, Matrix.Translation(at) @ m @ Matrix.Rotation(math.radians(tilt), 4, 'Z')):
-        p.mat = 'ooze'
-        if small: p.turn([(r * 1.4, -r * .2), (r * .98, r * .30, 5)], TAR, n)
-        else: p.turn([(r * 1.45, -r * .25), (r * 1.18, r * .40, 7), (r * .94, r * .20, 1)], TAR, n)
-        with Within(p, Matrix.Rotation(gaze[0], 4, 'Y') @ Matrix.Rotation(-gaze[1], 4, 'X')):
-            p.mat = glow
-            if small:
-                p.turn([(r, r * .05), (r * .72, r * .38), (0, r * .52)], MARBLE, n)
-                p.mat = 'ooze'
-                p.face([(a * r, b * r, r * .60) for a, b in ((-.17, -.42), (.17, -.42), (.12, .02), (.22, .24), (0, .42), (-.22, .24), (-.12, .02))], TAR * .3, False)
-            else:
-                p.turn([(r, r * .05), (r * .82, r * .33), (r * .54, r * .50)], MARBLE, n)
-                p.mat = 'ooze'
-                p.turn([(r * .57, r * .485), (r * .20, r * .61)], rgb('#6b4a1e') if glow == 'glow-eye' else rgb('#5a1c16'), n)
-                hole = [(.21 * math.cos(q), .15 + .21 * math.sin(q)) for q in (math.radians(k) for k in range(-55, 236, 48))]
-                p.face([(a * r, b * r, r * .635) for a, b in [(-.20, -.40), (.20, -.40)] + hole], TAR * .2, False)
-                p.mat = glow; p.face([(r * (.27 + q[0]), r * (.30 + q[1]), r * .66) for q in disc(.075, 5)], MARBLE, False)
-        if lid:  # heavy upper lid
-            p.mat = 'ooze'
-            m_ = 4 if small else 7
-            rim = [(r * 1.06 * math.cos(a), r * 1.06 * math.sin(a), r * .20) for a in (math.radians(12 + 156 * k / m_) for k in range(m_ + 1))]
-            cut = [(q[0] * .98, r * (.95 - lid * 1.1) + r * .16 * (1 - (q[0] / r) ** 2), r * (.16 + .58 * max(0, 1 - (q[0] / r) ** 2) ** .5)) for q in rim]
-            a, b = p.add(rim, [TAR * 1.5] * len(rim), False), p.add(cut, [TAR * 5 + rgb('#33405e') * .3] * len(cut), False)
-            for k in range(m_): p.tie((a + k, a + k + 1, b + k + 1, b + k))
+def mirror(p):
+    p.points = [Vector((-q.x, q.y, q.z)) for q in p.points]; p.faces = [f[::-1] for f in p.faces]
+    return p
 
 
-def eyes_on(p, tree, spots, glow, ray=Vector((0, 1, 0)), back=2.0):
-    """Sets eyes where a ray meets the goo. spots: (x, z, radius, lid, tilt)."""
-    for x, z, r, lid, tilt in spots:
-        origin = Vector((x, -back, z)) if ray.y else Vector((x, z, -back))
-        hit, n, _, _ = tree.ray_cast(origin, ray)
-        if hit is None: continue
-        n = (n.normalized() * .45 - ray).normalized()
-        eye(p, hit - n * r * .10, n, r, glow, (-.22 if x > 0 else .22, .12), lid, tilt)
-
-
-def rope(m, x, z1, r, seed, spread=.35, bulb=1.6, top=5.45):
-    """A run of ooze over the cornice and down the wall, ending in a drop or in the floor."""
-    k = random.Random(seed)
-    pts = [(x, -.36, top), (x + k.uniform(-.04, .04), -.44, 5.16), (x + k.uniform(-.06, .06), -.20, 4.74)]
-    z = 4.74
-    while z - .75 > z1:
-        z -= .75; x += k.uniform(-spread, spread) * .5; pts.append((x, -.09 - k.uniform(0, .05), z))
-    pts.append((x + k.uniform(-.05, .05), -.10, z1))
-    a, b = k.uniform(0, 6), k.uniform(5, 9)
-    return tube('rope', m, curve(pts, 4), lambda t: r * (1 - .28 * t + .24 * math.sin(a + b * t) + (1.5 * max(0, (t - .74) / .26) ** 2 if z1 < .2 else 0)) * (bulb if t > .94 and z1 > .2 else 1), 8)
-
-
-def film(p, seed, wide, top, long, runs=6):
-    """The thin skin the runs hang on: it soaks down the paper and ends in round drops."""
-    r = random.Random(seed); p.mat = 'ooze'
-    step = 2 * wide / runs
-    edge = [(-wide, .30)]
-    for k in range(runs):
-        x, deep = -wide + step * (k + .5) + r.uniform(-.06, .06), .55 + .43 * r.random()
-        edge += [(x - .075, deep), (x + .055, deep + .012)]
-        edge.append((-wide + step * (k + 1), .30 if k == runs - 1 else deep * r.uniform(.45, .72)))
-    n = len(edge)
-    rows = [p.add([(x, y, top - long * q * f) for x, q in edge], [t] * n, False) for f, y, t in ((0, -.022, TAR * .8), (.55, -.045, TAR * 1.6 + rgb('#4a5a86') * .10), (.95, -.036, TAR * 2 + rgb('#5b6f9c') * .20), (1, -.016, TAR * .7))]
+def quilt(p, x0, x1, y0, less, z, rich, studs):
+    """Green baize buttoned down with brass nails, as on the doors to the service stairs. The upper edge follows the arch."""
+    nu, nv = 6, 14
+    p.mat = 'baize'
+    def at(i, j): x = x0 + (x1 - x0) * i / nu; return x, y0 + (over(CLEAR - x, less) - y0) * j / nv
+    def deep(i, j): return i in (0, nu) or j in (0, nv) or (i + j) % 2 == 0
+    rows = [p.add([(*at(i, j), z if deep(i, j) else z + .030) for i in range(nu + 1)], [BAIZE * rich * ((.62 if i % nu and j % nv else .85) if deep(i, j) else 1.18) for i in range(nu + 1)]) for j in range(nv + 1)]
     for a, b in zip(rows, rows[1:]):
-        for i in range(n - 1): p.tie((b + i, b + i + 1, a + i + 1, a + i))
+        j = rows.index(a)
+        for i in range(nu):  # the folds run from nail to nail, so the cloth stands up in diamonds
+            q = (a + i, a + i + 1, b + i + 1, b + i)
+            for f in ((q[0], q[1], q[2]), (q[0], q[2], q[3])) if (i + j) % 2 == 0 else ((q[0], q[1], q[3]), (q[1], q[2], q[3])): p.tie(f)
+    p.mat = 'brass'
+    for j in range(1, nv):
+        for i in range(1, nu):
+            if deep(i, j): nail(p, *at(i, j), z - .002, .019)
+    if studs:  # a row of nails round the edge
+        run = [at(0, j) for j in range(nv + 1)] + [at(i, nv) for i in range(1, nu + 1)] + [at(nu, j) for j in range(nv - 1, -1, -1)] + [at(i, 0) for i in range(nu - 1, 0, -1)]
+        for (a, b), (c, d) in zip(run, run[1:] + run[:1]):
+            n = max(1, round(math.dist((a, b), (c, d)) / .12))
+            for k in range(n): nail(p, a + (c - a) * k / n, b + (d - b) * k / n, z - .002, .013)
 
 
-def ooze_wall(name, seed, glow, eyes, wide=1.15, falls=6, deep=1.0):
-    m, r = lib.MATS['ooze'], random.Random(seed)
-    shapes = []
-    for k in range(falls):
-        x = -wide + 2 * wide * (k + r.uniform(.2, .8)) / falls
-        shapes.append(rope(m, x, 0 if k % 3 != 2 else r.uniform(1.2, 2.8), r.uniform(.085, .165) * deep, seed * 10 + k))
-    for k in range(6): shapes.append(ball('b', m, (-wide * .95 + 1.9 * wide * k / 5, -.34 + r.uniform(-.06, .04), 5.30 + r.uniform(-.10, .06)), (r.uniform(.22, .40), .17, r.uniform(.14, .26)), 2))
-    for x, z, q, *_ in eyes:
-        if q > .07: shapes.append(ball('e', m, (x, -.06, z), (q * 1.75, .10 + q * .55, q * 1.7), 2))
-    for k in range(4): shapes.append(ball('s', m, (-wide * .75 + 1.5 * wide * k / 3, -.055, r.uniform(3.7, 4.45)), (r.uniform(.34, .50), .085, r.uniform(.55, 1.05)), 2))
-    for k in range(4):  # threads from run to run
-        x, z = r.uniform(-wide, wide * .2), r.uniform(1.0, 4.2)
-        shapes.append(tube('t', m, curve([(x, -.09, z), (x + .35, -.12, z - r.uniform(.1, .3)), (x + r.uniform(.6, .95), -.09, z + r.uniform(-.1, .3))], 4), lambda t: .055 + .03 * math.cos(t * math.tau), 6))
-    for k in range(4): shapes.append(ball('f', m, (-wide + 2 * wide * k / 3 + r.uniform(-.1, .1), -.14, .02), (r.uniform(.30, .48), r.uniform(.24, .38), r.uniform(.08, .18)), 2))
-    p = Piece(name)
-    film(p, seed, wide + .12, 4.86, 3.6)
-    tree = pour(p, goo(shapes, .042, 800, [((0, .004, 0), (0, 1, 0)), ((0, 0, .004), (0, 0, -1)), ((0, 0, 5.56), (0, 0, 1))], 4))
-    eyes_on(p, tree, eyes, glow)
-    return p.build(.3, .45)
+def leaf(name, right):
+    """One leaf, drawn shut with its hinge at the origin, then turned to where it stands open. The side with the bolt looks at whoever
+    comes from the entrance while it is open, and at whoever has shut it behind him."""
+    p = Piece(name); p.mat = 'wood'
+    wide = CLEAR - .003
+    n = 8
+    edge = [(.004, .014), (wide, .014)] + [(x, over(CLEAR - x, .012)) for x in (wide + (.004 - wide) * k / n for k in range(n + 1))]  # x from the hinge, y up
+    with p.moved((0, THICK + .005, 0)), p.wall(rot=180):  # the side with the bolt
+        p.face([(x, y, 0) for x, y in edge], SHADE * 1.2)
+        quilt(p, .085, wide - .115, .40, .085, .004, 1.0, True)
+        p.mat = 'brass'
+        p.sweep(rect(wide - .17, .24, wide / 2 - .005, .185), [(0, 0), (0, .006, .8), (-.012, .010, 1.4)], GOLD, cap=1.0)  # kicking plate
+        for x in (.10, wide - .11):
+            for y in (.09, .28): nail(p, x, y, .010, .010, 1.2)
+        x = wide - .145 if not right else wide - .27
+        p.sweep(rect(.085, .42, x, 1.24), [(0, .02), (0, .036, .8), (-.012, .042, 1.4)], GOLD, cap=1.0)  # finger plate with a ring
+        with p.moved((x, 1.22, .045)):
+            p.turn([(.022, 0), (.018, .022, 1.3), (0, .028, 1.4)], GOLD, 7)
+            p.pipe([(.048 * math.sin(a), -.048 + .048 * math.cos(a), .016) for a in (k / 10 * math.tau for k in range(11))], .008, GOLD * 1.1, 4)
+        if right:  # guides of the bolt
+            for y in (.34, .92, 1.72): p.box((.085, .055, .012), (wide - .105, y, .010), GOLD * .8, 'D'); p.box((.062, .036, .052), (wide - .105, y, .036), GOLD, 'D')
+    p.mat = 'wood'
+    with p.moved((0, .005, 0)), p.wall():  # the side that lies against the arch
+        p.face([(-x, y, 0) for x, y in reversed(edge)], SHADE * 1.1)
+        with Within(p, Matrix.Diagonal((1, 1, 1, 1))): quilt_back(p, wide)
+    p.mat = 'wood'
+    for (a, b), (c, d) in zip(edge, edge[1:] + edge[:1]):  # the four edges
+        p.face([(-a, THICK + .005, b), (-c, THICK + .005, d), (-c, .005, d), (-a, .005, b)], TRIM * .8)
+    if right: p.box((.050, .012, SPRING + RISE - .09), (-wide + .010, -.001, (SPRING + RISE - .05) / 2), TRIM, 'B')  # covers the joint
+    p.mat = 'brass'
+    for z in (.38, 1.45, 2.45):
+        with p.moved((0, 0, z)): p.turn([(0, -.09), (.017, -.085, .8), (.017, .085, 1.1), (0, .10, 1.5)], GOLD, 7)
+        p.box((.13, .006, .10), (-.075, THICK + .008, z), GOLD * .9, 'F')
+    turn_ = Matrix.Rotation(math.radians(OPEN), 4, 'Z')
+    p.points = [turn_ @ q for q in p.points]
+    if os.environ.get('LOOK'):
+        for f in p.faces:
+            if len(set(f)) != len(f): print('ODD FACE', f)
+    return (p if right else mirror(p)).build(.35, .34)
 
 
-def ooze_skirt():
-    """Seeps out from under the skirting: a skin that climbs the panelling, a swollen heap and a lip across the boards."""
-    m, r = lib.MATS['ooze'], random.Random(8)
-    p = Piece('ooze_skirt'); p.mat = 'ooze'
-    n = 14
-    xs = [-1.45 + 2.9 * i / n for i in range(n + 1)]
-    swell = lambda i: math.sin(PI * i / n) ** .6
-    high = [.03 + swell(i) * (.40 + .06 * math.sin(i * 1.15 + .4) + .03 * math.sin(i * 2.3)) for i in range(n + 1)]
-    rows = [p.add([(x, y, h * f) for x, h in zip(xs, high)], [t] * (n + 1), False) for f, y, t in ((0, -.095, TAR), (.6, -.080, TAR * 1.6 + rgb('#4a5a86') * .12), (1, -.050, TAR * .7))]
-    for a, b in zip(rows, rows[1:]):
-        for i in range(n): p.tie((a + i, a + i + 1, b + i + 1, b + i))
-    out = [.12 + swell(i) * (.44 + .07 * math.sin(i * 1.25 + 1) + .03 * math.sin(i * 2.6)) for i in range(n + 1)]
-    rows = [p.add([(x, -.05 - d * f, z) for x, d in zip(xs, out)], [t] * (n + 1), False) for f, z, t in ((0, .075, TAR), (.86, .045, TAR * 2 + rgb('#4a5a86') * .20), (1, .012, TAR * .7))]
-    for a, b in zip(rows, rows[1:]):
-        for i in range(n): p.tie((b + i, b + i + 1, a + i + 1, a + i))
-    shapes = [ball('b', m, (x, -.07, z), q, 2) for x, z, q in ((-1.0, .02, (.34, .20, .16)), (-.62, .12, (.40, .21, .30)), (-.15, .06, (.42, .27, .22)), (.30, .16, (.36, .20, .34)), (.72, .05, (.38, .25, .20)), (1.08, .02, (.28, .18, .13)), (.10, .02, (.95, .30, .12)))]
-    tree = pour(p, goo(shapes, .035, 300, [((0, .004, 0), (0, 1, 0)), ((0, 0, .004), (0, 0, -1))], 3))
-    eyes_on(p, tree, [(-.60, .27, .10, .3, 6), (-.12, .16, .06, 0, 0), (.32, .34, .085, .3, -8), (.74, .15, .05, .3, 0)], 'glow-eye-yellow')
-    return p.build(.25, .45)
-
-
-def ooze_ceiling():
-    """A mass that has come through the coffers and spreads along the beams, dripping, with eyes that look down at whoever
-    runs under it. Origin on the coffer; the beams are .26 lower, the ribs .38."""
-    m, r = lib.MATS['ooze'], random.Random(12)
-    shapes = [ball('m', m, (-.95 + .95 * (k % 3) + r.uniform(-.12, .12), -.75 + .75 * (k // 3) + r.uniform(-.12, .12), -.14), (r.uniform(.55, .75), r.uniform(.48, .62), r.uniform(.25, .36)), 2) for k in range(9)]
-    shapes.append(ball('n', m, (0, -.30, -.34), (.55, .45, .22), 2))
-    for k in range(7):
-        x, y, z = -1.1 + k * .36 + r.uniform(-.1, .1), r.uniform(-.8, .8), r.uniform(.62, 1.10)
-        shapes.append(tube('d', m, [(x, y, -.2), (x, y, -.42), (x + .02, y, -z * .75), (x + .02, y, -z), (x + .02, y, -z - .05)], lambda t: .16 * (1 - t) ** 2 + .026 + (.030 if t > .7 else 0), 7))
-    for k in range(10):  # swellings that hug the beams all round
-        a = k / 10 * math.tau + r.uniform(-.12, .12); q = r.uniform(.92, 1.12)
-        shapes.append(ball('v', m, (1.42 * q * math.cos(a), 1.22 * q * math.sin(a), -.30), (r.uniform(.30, .46), r.uniform(.28, .42), r.uniform(.13, .19)), 2))
-    p = Piece('ooze_ceiling')
-    tree = pour(p, goo(shapes, .048, 760, [((0, 0, -.004), (0, 0, 1))], 4))
-    for x, y, q, lid in ((0, -.42, .26, .3), (-.55, -.30, .14, .3), (.52, -.45, .16, 0), (.25, .3, .10, .3), (-.95, .12, .09, 0), (.95, -.05, .08, 0), (-.25, .65, .09, .3)):
-        hit, n, _, _ = tree.ray_cast(Vector((x, y - 1.2, -2.0)), Vector((0, .52, .85)).normalized())
-        if hit is None: continue
-        n = (n.normalized() * .4 + Vector((0, -.62, -.78))).normalized()
-        eye(p, hit - n * q * .1, n, q, 'glow-eye', (0, 0), lid, r.uniform(-15, 15))
-    return p.build(.3, .45)
-
-
-def ooze_arch():
-    """Ropes of ooze grown across the corridor over a pair of pilasters, clear below 3.2 m in the middle."""
-    m, r = lib.MATS['ooze'], random.Random(21)
-    w = NARROW
-    shapes = []
-    for k, (h, y, q) in enumerate(((4.75, 0, .19), (4.45, -.16, .12), (4.95, .18, .15), (4.15, .10, .085))):
-        path = [(-w - .1, y, 1.2 + k * .3), (-w + .10, y * 1.2, 2.6 + k * .2), (-w * .72, y, h - .75), (-w * .30, y * .4, h + r.uniform(-.1, .1)), (w * .25, -y * .5, h + r.uniform(-.12, .1)), (w * .74, -y, h - .8), (w - .10, -y * 1.1, 2.5 + k * .2), (w + .1, -y, .9 + k * .3)]
-        shapes.append(tube('a', m, curve(path, 5), lambda t, q=q, k=k: q * (1 + .28 * math.sin(t * 21 + k)), 8))
-    for s in (-1, 1):
-        for k in range(3):
-            y = (-.32, .02, .34)[k]
-            shapes.append(tube('p', m, curve([(s * (w - .05), y, 5.4), (s * (w - .12), y * .9, 4.4), (s * (w - .10), y * 1.1, 3.0), (s * (w - .06), y, 1.5), (s * (w - .08), y * 1.2, 0)], 4), lambda t, k=k: .13 + .05 * math.sin(t * 15 + k * 2), 8))
-        shapes += [ball('g', m, (s * (w - .06), y, .03), (.36, .34, .16), 2) for y in (-.25, .25)]
-        shapes.append(ball('h', m, (s * (w * .62), -.05, 4.35), (.42, .30, .34), 2))
-    shapes.append(ball('c', m, (.05, -.06, 4.78), (.50, .34, .42), 3))
+def quilt_back(p, wide):
+    """The plain side: baize, two crossed bands of nails."""
+    p.mat = 'baize'
+    pts = [(-(wide - .09), .12), (-.09, .12)] + [(-x, over(CLEAR - x, .09)) for x in (.09 + (wide - .18) * k / 7 for k in range(8))]
+    p.face([(x, y, .010) for x, y in pts], [BAIZE * (.7 + .06 * (k % 3)) for k in range(len(pts))])
+    p.mat = 'brass'
     for k in range(9):
-        x = -1.75 + k * .44; top = 4.85 - .32 * (x / 1.3) ** 2; long = r.uniform(.35, 1.15)
-        shapes.append(tube('d', m, [(x, 0, top), (x, 0, top - long * .5), (x, 0, max(3.22, top - long)), (x, 0, max(3.17, top - long - .05))], lambda t: .085 * (1 - t) ** 1.5 + .026 + (.026 if t > .7 else 0), 7))
-    p = Piece('ooze_arch')
-    tree = pour(p, goo(shapes, .052, 1330, [((w + .02, 0, 0), (1, 0, 0)), ((-w - .02, 0, 0), (-1, 0, 0)), ((0, 0, .004), (0, 0, -1)), ((0, 0, 5.56), (0, 0, 1))], 4))
-    eyes_on(p, tree, [(.05, 4.80, .29, .32, -4), (-1.50, 4.38, .17, .3, 14), (1.50, 4.36, .15, .3, -14), (-.75, 4.72, .09, 0, 0), (.78, 4.70, .075, .3, 0), (-2.28, 2.3, .10, .3, 0), (2.28, 2.75, .12, .3, 0), (2.30, 1.7, .07, 0, 0), (-2.28, 3.2, .07, 0, 0)], 'glow-eye-yellow')
-    return p.build(.3, .45)
+        t = (k + .5) / 9
+        for a, b in ((.16, wide - .16), (wide - .16, .16))[:1 if k == 4 else 2]: nail(p, -(a + (b - a) * t), .5 + 2.1 * t, .010, .018)
 
 
-def puddle():
-    p = Piece('puddle'); p.mat = 'ooze'
-    for x, y, R, n, w in ((0, 0, .62, 18, 1), (.80, .20, .20, 9, 2), (-.70, -.30, .15, 8, 3)):
-        q = [1 + .16 * math.sin(2 * a + w) + .11 * math.sin(3 * a + 2 * w) + .05 * math.sin(5 * a) for a in (k / n * math.tau for k in range(n))]
-        rows = [p.add([(x + R * f * v * math.cos(k / n * math.tau), y + R * .72 * f * v * math.sin(k / n * math.tau), z) for k, v in enumerate(q)], [t] * n, False) for f, z, t in ((1, .024, TAR), (.90, .042, TAR * 2 + rgb('#4a5a80') * .22), (.72, .044, TAR * .8))[:3 if w == 1 else 2]]
-        for a, b in zip(rows, rows[1:]):
-            for k in range(n): p.tie((a + k, a + (k + 1) % n, b + (k + 1) % n, b + k))
-        p.tie([rows[-1] + k for k in range(n)])
-    return p.build(.2, .6)
+def bolt():
+    """The big brass bolt that drops into the floor. Origin at its knob; it slides straight down by BOLT_DROP."""
+    p = Piece('bolt'); p.mat = 'brass'
+    with p.wall(rot=180):
+        for a, b, w in ((-.90, .66, .034),): p.box((w, b - a, .030), (0, (a + b) / 2, 0), GOLD * 1.15, '')
+        with p.moved((0, -.90, 0), (90, 0, 0)): p.turn([(.017, 0, 1), (.010, .05, 1.2), (0, .055, 1.2)], GOLD, 6)
+        with p.moved((0, 0, .012)): p.turn([(.030, 0, .8), (.026, .012, 1.3), (.014, .020), (.014, .045), (.034, .060, 1.2), (.040, .080, 1.4), (.030, .102, 1.5), (0, .110, 1.6)], GOLD * 1.1, 10)
+        for y in (-.16, .16): p.box((.046, .024, .040), (0, y, 0), GOLD * 1.2, '')
+    turn_ = Matrix.Rotation(math.radians(OPEN), 4, 'Z')
+    p.points = [turn_ @ q for q in p.points]
+    return p.build(.12, .5)
 
+
+def crossdoor():
+    """A gilt arch across the hall, filled up to walls and ceiling, with two baize leaves folded back toward the entrance."""
+    p = Piece('crossdoor'); p.mat = 'wood'
+    n, out, top = 12, NARROW + .02, 5.2
+    arc = [(CLEAR * math.cos(k / n * PI), SPRING + RISE * math.sin(k / n * PI)) for k in range(n + 1)]  # from right to left
+    for back in (0, 1):
+        with p.moved(rot=(0, 0, 180 * back)), p.wall((0, -ARCH_DEEP, 0)):
+            p.mat = 'wood'
+            for s in (-1, 1):
+                for y0, y1, tone in ((0, 1.24, SHADE), (1.24, SPRING, PAINT * .75)): p.face(mir([(CLEAR, y0, 0), (out, y0, 0), (out, y1, 0), (CLEAR, y1, 0)], s), [tone * .8, tone * .8, tone, tone])
+                p.face(mir([(CLEAR, SPRING, 0), (out, SPRING, 0), (out, top, 0), (CLEAR, top, 0)], s), PAINT * .75)
+            for (a, b), (c, d) in zip(arc, arc[1:]): p.face([(c, d, 0), (a, b, 0), (a, top, 0), (c, top, 0)], PAINT * .75)
+            p.box((2 * out, .07, .05), (0, 4.34, .025), TRIM * 1.1, 'BLR')
+            p.box((2 * out, .10, .09), (0, 5.02, .045), CREAM * .8, 'BLR'); p.box((2 * out, .05, .05), (0, 4.90, .025), TRIM, 'BLR')
+            for s in (-1, 1):
+                p.sweep(rect(1.45, .34, s * 1.52, 4.62), RAISED[:5], PAINT, cap=1.1)
+                if back:  # panelling that goes on from the walls; in front the open leaves cover it
+                    x = s * 1.83
+                    p.sweep(rect(.74, .78, x, .675), [(0, 0), (0, .03, 1.2), (-.03, .045, 1.5), (-.055, .012, .6), (-.10, .012, .7), (-.15, .04, 1.4)], PAINT, cap=1.15)
+                    p.sweep(rect(.74, 2.62, x, 2.68), [(0, 0), (0, .02, 1.4), (-.025, .03, 1.6), (-.05, .006, .6)], TRIM, cap=False); p.face([(a, b, .006) for a, b in rect(.64, 2.52, x, 2.68)], STRIPE * .8)
+                    for k in range(3): damask(p, x, 1.92 + k * .75, .95, 1.0)
+            for y0, y1, d in ((0, .20, .024 if not back else .06), (1.15, 1.20, .024 if not back else .06)):
+                for s in (-1, 1): p.box((out - CLEAR - .17, y1 - y0, d), (s * (CLEAR + .17 + out) / 2, (y0 + y1) / 2, d / 2), SHADE * 1.2 if not y0 else TRIM * 1.2, 'BDLR')
+            p.mat = 'brass'
+            path = [(CLEAR, 0), *arc, (-CLEAR, 0)]
+            d = 1 if not back else 2.6
+            p.sweep(path, [(0, 0), (0, .020 * d, 1.0), (.03, .026 * d, 1.5), (.07, .012 * d, .8), (.11, .020 * d, 1.4), (.15, .022 * d, 1.1), (.17, 0, .8)], GOLD, False)
+            for k in range(11):  # beads round the arch
+                a = (k + .5) / 11 * PI; nail(p, (CLEAR + .07) * math.cos(a), SPRING + (RISE + .07) * math.sin(a), .012 * d, .030, 1.1)
+            p.mat = 'wood'; keyhole(p, 0, SPRING + RISE + .33, 1.15)
+    p.mat = 'brass'
+    rim = [(CLEAR, 0), *arc, (-CLEAR, 0)]
+    for (a, b), (c, d) in zip(rim, rim[1:]):  # the inside of the arch
+        toward(p, [(a, -ARCH_DEEP, b), (a, ARCH_DEEP, b), (c, ARCH_DEEP, d), (c, -ARCH_DEEP, d)], GOLD * .62, (0, 0, 1.6))
+    lip = [(CLEAR - .045, 0)] + [((CLEAR - .045) * math.cos(k / n * PI), SPRING + (RISE - .045) * math.sin(k / n * PI)) for k in range(n + 1)] + [(-CLEAR + .045, 0)]
+    for (a, b), (c, d), (a2, b2), (c2, d2) in zip(rim, rim[1:], lip, lip[1:]):  # the edge the shut leaves lie against
+        p.face([(a, -.125, b), (c, -.125, d), (c2, -.125, d2), (a2, -.125, b2)], GOLD * .5)
+        p.face([(a2, .06, b2), (c2, .06, d2), (c, .06, d), (a, .06, b)], GOLD * .5)
+        toward(p, [(a2, -.125, b2), (a2, .06, b2), (c2, .06, d2), (c2, -.125, d2)], GOLD * .8, (0, 0, 1.6))
+    p.box((2 * CLEAR, .20, .026), (0, -.10, .015), GOLD * .8, 'DLR')  # threshold
+    arch_ = p.build(.35, .34)
+    parts_ = {'crossdoor': arch_, 'leaf_left': leaf('leaf_left', False), 'leaf_right': leaf('leaf_right', True), 'bolt': bolt()}
+    for name, s in (('leaf_left', -1), ('leaf_right', 1)): parts_[name].parent, parts_[name].location = arch_, (s * CLEAR, PIN, 0)
+    knob = Matrix.Rotation(math.radians(OPEN), 4, 'Z') @ Vector((-(CLEAR - .003 - .105), THICK + .005 + .040, 1.12))
+    parts_['bolt'].parent, parts_['bolt'].location = parts_['leaf_right'], knob
+    return parts_
+
+
+def keyboard():
+    """The porter's key board, 1.6 x 1.1: forty hooks, all of them empty, and the master key in the middle. Origin in the middle of its back."""
+    p = Piece('keyboard'); p.mat = 'wood'
+    with p.wall():
+        p.sweep(rect(1.6, 1.1), [(0, 0, .8), (0, .035, 1.0), (-.015, .055, 1.5), (-.045, .060, 1.2), (-.065, .040, .8), (-.080, .030, 1.4), (-.085, .016, .6)], WOOD * 1.1)
+        p.mat = 'baize'; p.face([(x, y, .016) for x, y in rect(1.432, .932)], [BAIZE * .62, BAIZE * .62, BAIZE * .85, BAIZE * .85])
+        for s in (-1, 1):
+            for row in range(4):
+                y = .355 - row * .225
+                p.mat = 'wood'; p.box((.590, .050, .016), (s * .425, y, .024), EDGE * .9, 'B')
+                p.mat = 'brass'
+                for col in range(5):
+                    x = s * (.200 + .1125 * col)
+                    p.face([(x + .021 * math.cos(a), y + .052 + .021 * math.sin(a), .020) for a in (k / 6 * math.tau for k in range(6))], GOLD * (1.2 if (row + col) % 3 else .9), False)  # number disc, left blank
+                    p.pipe([(x, y + .004, .030), (x, y - .004, .058), (x, y - .034, .064), (x, y - .038, .082), (x, y - .020, .090)], .0055, GOLD * 1.15, 3)
+        p.mat = 'brass'
+        p.sweep([(a * 1.35, b * 1.06 - .02) for a, b in ((0, -.36), (.075, -.24), (.105, .02), (.085, .26), (.045, .36), (0, .42), (-.045, .36), (-.085, .26), (-.105, .02), (-.075, -.24))], [(0, .016), (0, .024, .8), (-.012, .030, 1.5), (-.024, .022, .7)], GOLD * .9)
+        p.mat = 'baize'; p.face([(a * 1.16, b * .99 - .02, .0225) for a, b in ((0, -.36), (.075, -.24), (.105, .02), (.085, .26), (.045, .36), (0, .42), (-.045, .36), (-.085, .26), (-.105, .02), (-.075, -.24))], rgb('#12140e')); p.mat = 'brass'
+        p.pipe([(0, .262, .020), (0, .258, .075), (0, .235, .098), (0, .250, .122), (0, .275, .124)], .011, GOLD * 1.2, 5)  # the big hook
+        with p.moved((0, .30, .022)): p.turn([(.040, 0), (.034, .010, 1.4), (0, .014, 1.2)], GOLD, 9)
+        # A brass lamp over the board.
+        for x in (-.26, .26): p.pipe(curve([(x, .545, .020), (x, .62, .045), (x, .665, .12), (x, .635, .19)], 2), .010, GOLD, 4)
+        p.pipe([(-.36, .640, .185), (.36, .640, .185)], .034, GOLD * .9, 7)
+        p.mat = 'glow-guide'; p.box((.62, .012, .036), (0, .606, .185), MARBLE, 'T')
+    board = p.build(.16, .4, lamps=[((0, -.30, .60), np.array([1.5, 1.0, .5]), .9, 1.3)])
+    k = Piece('master'); k.mat = 'brass'
+    with k.wall():  # hangs from its bow; the origin is where the bow lies on the hook
+        k.pipe([(.062 * math.cos(a), -.064 + .070 * math.sin(a), 0) for a in (q / 14 * math.tau for q in range(15))], .0125, GOLD * 1.2, 6)
+        for a in (210, 330): k.pipe([(.060 * math.cos(math.radians(a)), -.064 + .068 * math.sin(math.radians(a)), 0), (0, -.064, 0)], .008, GOLD * 1.1, 4)
+        k.pipe([(0, -.134, 0), (0, -.064, 0)], .009, GOLD * 1.1, 4)
+        with k.moved((0, -.064, -.006)): k.turn([(.022, 0), (.020, .014, 1.4), (0, .018, 1.5)], GOLD, 8)
+        with k.moved((0, -.140, 0), (90, 0, 0)):  # shank, pointing down
+            k.turn([(.016, 0), (.026, .008, 1.4), (.026, .022, 1.1), (.016, .030), (.022, .042, 1.4), (.013, .052), (.012, .270), (.019, .276, 1.4), (.019, .290), (.012, .296), (.012, .335), (0, .345, 1.2)], GOLD * 1.1, 9)
+        bit = [(.008, -.352), (.074, -.352), (.074, -.374), (.052, -.374), (.052, -.388), (.090, -.388), (.090, -.408), (.052, -.408), (.052, -.422), (.080, -.422), (.080, -.446), (.008, -.446)]
+        with k.moved((0, 0, -.007)): k.plate(bit, .014, GOLD * 1.1, True)
+    master = k.build(.05, .5)
+    master.parent, master.location = board, (0, -.110, .262)
+    return {'keyboard': board, 'master': master}
+
+
+def ringer(p, s=1.0, n=10):
+    """A servants' bell on its coiled spring. Drawn on the wall: x right, y up, z out; hangs from (0, 0, 0)."""
+    p.mat = 'brass'
+    p.sweep([(a * s, b * s) for a, b in ((0, -.10), (.045, -.05), (.05, .05), (0, .10), (-.05, .05), (-.045, -.05))], [(0, 0), (0, .012 * s, .9), (-.008 * s, .018 * s, 1.4)], GOLD * .9, cap=1.0)
+    coil = []
+    for k in range(13):  # flat spring: out of the plate, once round itself, and down to the bell
+        t = k / 12; a = math.radians(-90 + 400 * t); r = .030 + .070 * t
+        coil.append((0, (.085 + r * math.sin(a)) * s, (.085 + r * math.cos(a)) * s))
+    end = coil[-1]
+    path = [(0, .02 * s, .012 * s), (0, .035 * s, .06 * s), *coil, (0, .035 * s, .215 * s), (0, -.03 * s, .225 * s)]
+    p.pipe(path, .0085 * s, rgb('#6a5a3a'), 4)
+    with p.moved((0, -.03 * s, .225 * s), (-90, 0, 0)):
+        p.turn([(.012 * s, .16 * s, .6), (.085 * s, .185 * s, .5), (.102 * s, .20 * s, 1.4), (.100 * s, .182 * s, 1.2), (.074 * s, .135 * s, 1.0), (.060 * s, .070 * s, 1.1), (.040 * s, .022 * s, 1.3), (.014 * s, .004 * s, 1.5), (.012 * s, -.02 * s, 1.2), (0, -.024 * s)][::-1], GOLD * 1.05, n)
+        p.turn([(0, .235 * s, .8), (.020 * s, .222 * s, .9), (.020 * s, .205 * s, 1.0), (0, .19 * s)][::-1], rgb('#4a3a22'), 6)
+
+
+def bell():
+    p = Piece('bell'); p.mat = 'wood'
+    with p.wall():
+        p.sweep(rect(.26, .34), [(0, 0), (0, .02, 1.0), (-.015, .03, 1.5)], WOOD, cap=1.1)
+        with p.moved((0, .03, .03)): ringer(p, 1.35, 12)
+    return p.build(.2, .4)
+
+
+def bellboard():
+    """Seven bells in a row, one for each floor of rooms; below each its little plate, left blank."""
+    p = Piece('bellboard'); p.mat = 'wood'
+    with p.wall((0, 0, 3.32)):
+        p.sweep(rect(2.10, .30), [(0, 0), (0, .03, 1.0), (-.02, .045, 1.5), (-.035, .035, .8)], WOOD, cap=1.1)
+        for k in range(7):
+            x = -.87 + .29 * k
+            with p.moved((x, .06, .035), (0, 0, (-7, 4, 0, 11, -3, 6, -9)[k])): ringer(p, .78, 8)
+            p.mat = 'brass'; p.box((.15, .045, .006), (x, -.105, .040), GOLD * .8, 'B')
+    return p.build(.2, .4)
+
+
+def whole(obj):
+    """A piece with its parts in one mesh, for the checks."""
+    points, faces = [], []
+    def take(o, m):
+        first = len(points); points.extend(m @ v.co for v in o.data.vertices); faces.extend([[i + first for i in f.vertices] for f in o.data.polygons])
+        for c in o.children: take(c, m @ Matrix.Translation(c.location))
+    take(obj, Matrix())
+    mesh = bpy.data.meshes.new(obj.name + '_whole'); mesh.from_pydata([tuple(q) for q in points], [], faces); mesh.update()
+    return bpy.data.objects.new(obj.name + '_whole', mesh)
+
+
+def stand(obj, matrix, tail, parent=None):
+    """Sets a piece with its parts into the scene that is saved."""
+    twin = bpy.data.objects.new(obj.name + tail, obj.data); bpy.context.scene.collection.objects.link(twin)
+    if parent: twin.parent, twin.location = parent, obj.location
+    else: twin.matrix_world = matrix
+    for c in obj.children: stand(c, None, tail, twin)
+
+
+def pack(path_):
+    """Rewrites the vertex colours with 8 bits a channel, as items.py does: a tenth of the file, and nothing to see."""
+    data = open(path_, 'rb').read(); size = struct.unpack('<I', data[12:16])[0]; doc, blob = json.loads(data[20:20 + size]), data[28 + size:]
+    colours = {q['attributes']['COLOR_0'] for m in doc['meshes'] for q in m['primitives']}; faces = {q['indices'] for m in doc['meshes'] for q in m['primitives']}
+    shared = [bytearray(), bytearray(), bytearray()]  # floats, colours, indices
+    for i, a in enumerate(doc['accessors']):
+        first = doc['bufferViews'][a['bufferView']].get('byteOffset', 0) + a.get('byteOffset', 0); wide = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]
+        kind = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']]; values = np.frombuffer(blob, kind, a['count'] * wide, first)
+        if i in colours and kind != 'u1':
+            values = np.round(np.clip(values / (65535 if kind == '<u2' else 1), 0, 1) * 255).astype('u1'); a['componentType'], a['normalized'] = 5121, True
+        k = 2 if i in faces else 1 if i in colours else 0
+        if k == 2 and kind == 'u1': values, a['componentType'] = values.astype('<u2'), 5123
+        a['bufferView'], a['byteOffset'] = k, len(shared[k]); raw = values.tobytes(); shared[k] += raw + bytes(-len(raw) % 4)
+    out, doc['bufferViews'] = bytearray(), []
+    for part, target in zip(shared, (34962, 34962, 34963)): doc['bufferViews'].append({'buffer': 0, 'byteOffset': len(out), 'byteLength': len(part), 'target': target}); out += part
+    doc['buffers'] = [{'byteLength': len(out)}]; text = json.dumps(doc, separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4)
+    with open(path_, 'wb') as f: f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(text) + len(out)) + struct.pack('<II', len(text), 0x4E4F534A) + text + struct.pack('<II', len(out), 0x004E4942) + bytes(out))
 
 # ---------------------------------------------------------------- obstacles (front toward the runner)
 def graft(p, obj, matrix):
@@ -987,7 +1063,7 @@ def trolley():
     trunk((.92, .52, .46), (.80, -.10, .015), (0, 0, -14), rgb('#5c3a26'))
     trunk((.66, .40, .26), (.74, -.06, .49), (4, -5, 16), rgb('#2c4640'))
     trunk((.60, .24, .42), (-.20, -.42, .02), (-20, 0, 9), rgb('#7a5030'))
-    with p.moved((.10, .32, .02), (0, 0, 30)): p.turn([(.20, 0, .8), (.20, .16, 1), (.22, .165, 1.4), (.22, .20, 1.4), (0, .21, 1.1)], rgb('#6a2630'), 12)  # hat box
+    with p.moved((.10, .32, .02), (0, 0, 30)): p.turn([(.20, 0, .8), (.20, .16, 1), (.22, .165, 1.4), (.22, .20, 1.4), (0, .21, 1.1)], rgb('#6a5a30'), 12)  # hat box
     for x, y, a, tone in ((.18, -.50, 20, LINEN * .8), (.42, -.58, -35, WINE)):  # clothes
         q = [(x + .24 * math.cos(math.radians(a + k * 45)) * (1.2 if k % 2 else .8), y + .14 * math.sin(math.radians(a + k * 45)), .03 + .05 * (k % 3)) for k in range(8)]
         for k in range(8): p.face([q[k], q[(k + 1) % 8], (x, y, .12)], tone * (.6 + .15 * (k % 4)))
@@ -1032,7 +1108,7 @@ def clock_fallen():
     r = random.Random(9)
     for k in range(12):
         x, y, s, a = r.uniform(-1.2, .5), r.uniform(-.62, -.30), r.uniform(.03, .09), r.uniform(0, 6)
-        p.face([(x + s * math.cos(a + q), y + s * math.sin(a + q), .022 + .025 * (q > 1)) for q in (0, 2.0, 3.9)], rgb('#a9bccb'), False)
+        p.face([(x + s * math.cos(a + q), y + s * math.sin(a + q), .022 + .025 * (q > 1)) for q in (0, 2.0, 3.9)], rgb('#b4bca8'), False)
     return p.build(.35, .3)
 
 
@@ -1054,7 +1130,7 @@ def chandelier_down():
                     p.turn([(.02, .02), (.078, .06, 1.4), (.03, .065, .6)], GOLD, 5)
                     if k % 3 != 1: p.turn([(.024, .06, .9), (.022, r.uniform(.12, .22), 1.1), (0, .23, .5)], LINEN * 1.2, 4)
                 # Crystal drops.
-                with p.moved(q - Vector((0, 0, .06))): p.turn([(0, -.17, 1.6), (.028, -.10, .9), (0, 0, 1.4)], rgb('#a8c4d8'), 4)
+                with p.moved(q - Vector((0, 0, .06))): p.turn([(0, -.17, 1.6), (.028, -.10, .9), (0, 0, 1.4)], rgb('#d2c9a2'), 4)
     chain = curve([(.10, .02, 1.22), (.35, .10, .95), (.62, .42, .42), (.95, .72, .06), (1.25, .60, .05), (1.32, .25, .05)], 5)
     for k, (a, b) in enumerate(zip(chain, chain[1:])):
         c = Vector(a).lerp(Vector(b), .5); way = (Vector(b) - Vector(a)).to_track_quat('X', 'Z').to_matrix().to_4x4()
@@ -1062,7 +1138,7 @@ def chandelier_down():
     for k in range(26):
         a, q, s = r.uniform(0, 6.3), r.uniform(.3, 1.3), r.uniform(.03, .08)
         x, y, z = q * math.cos(a), q * math.sin(a), .03
-        p.face([(x + s * math.cos(a + t), y + s * math.sin(a + t), z + (.03 if t > 3 else 0)) for t in (0, 2.1, 4.0)], rgb('#a8c4d8'), False)
+        p.face([(x + s * math.cos(a + t), y + s * math.sin(a + t), z + (.03 if t > 3 else 0)) for t in (0, 2.1, 4.0)], rgb('#d2c9a2'), False)
     return p.build(.3, .35)
 
 
@@ -1079,7 +1155,7 @@ def litter():
         p.face(q, STRIPE * r.uniform(.7, 1.2) if k % 2 else PAGE * .9, False)
     for k in range(14):
         x, y, s, a = r.gauss(0, .55), r.gauss(0, .4), r.uniform(.03, .08), r.uniform(0, 6)
-        p.face([(x + s * math.cos(a + q), y + s * math.sin(a + q), .02 + .02 * (q > 1)) for q in (0, 2.0, 3.9)], rgb('#a9bccb'), False)
+        p.face([(x + s * math.cos(a + q), y + s * math.sin(a + q), .02 + .02 * (q > 1)) for q in (0, 2.0, 3.9)], rgb('#b4bca8'), False)
     return p.build(.15, .5)
 
 
@@ -1087,14 +1163,15 @@ def litter():
 # Obstacles: piece, middle s, side (+1 = stands on the right, the gap is left), half width, half depth in front, half depth behind, distance from its wall.
 SIZE = {'trolley': (1.32, .66, .74), 'table_over': (1.27, .66, .66), 'clock_fallen': (1.32, .66, .66), 'bookcase_fallen': (1.47, .80, .50), 'chandelier_down': (1.38, 1.30, 1.25)}
 FEATURES = {
-    ('start', -1): ['portrait', 'window', 'ooze_wall_b'], ('start', 1): ['window', 'landscape', 'window'],
-    ('leg1', -1): ['ooze_wall_a', 'torn'], ('leg1', 1): ['window', 'ooze_wall_c'],
-    ('side_r', -1): ['ooze_wall_b', 'torn'], ('side_r', 1): ['window_broken', 'window'],
-    ('gallery', -1): ['portrait', 'window', 'ooze_wall_b', 'window_broken', 'torn'], ('gallery', 1): ['ooze_wall_a', 'window', 'landscape', 'ooze_wall_c', 'window_broken'],
-    ('side_l', -1): ['window_broken', 'ooze_wall_a'], ('side_l', 1): ['ooze_wall_c', 'torn'],
-    ('leg3', -1): ['ooze_wall_a', 'window_broken'], ('leg3', 1): ['torn', 'ooze_wall_b'],
-    ('last', -1): ['ooze_wall_b', 'window_broken', 'ooze_wall_a', 'portrait'], ('last', 1): ['torn', 'ooze_wall_c', 'landscape', 'window']}
-HANDS = [('leg1', 0, -1), ('side_r', 0, -1), ('gallery', 0, 1), ('gallery', 2, -1), ('gallery', 3, 1), ('bend4', 1, -1), ('side_l', 0, 1), ('leg3', 0, -1), ('bend6', 1, 1), ('last', 0, -1)]
+    ('start', -1): ['portrait', 'window', 'keyboard'], ('start', 1): ['window', 'landscape', 'window'],
+    ('leg1', -1): ['bellboard', 'torn'], ('leg1', 1): ['window', 'portrait'],
+    ('side_r', -1): ['landscape', 'torn'], ('side_r', 1): ['torn', 'window'],  # flat things only where the leaves of a crossdoor lie
+    ('gallery', -1): ['portrait', 'window', 'bellboard', 'window_broken', 'torn'], ('gallery', 1): ['torn', 'window', 'landscape', 'portrait', 'window_broken'],
+    ('side_l', -1): ['portrait', 'window_broken'], ('side_l', 1): ['torn', 'landscape'],
+    ('leg3', -1): ['torn', 'window_broken'], ('leg3', 1): ['landscape', 'torn'],
+    ('last', -1): ['landscape', 'window_broken', 'torn', 'portrait'], ('last', 1): ['torn', 'bellboard', 'landscape', 'window']}
+DOOR_LEGS = ('side_r', 'side_l', 'leg3')  # a crossdoor stands in the middle of each
+KEYS_AT, KEYS_HIGH = 8.12, 1.86  # the key board: metres along the hall, on the left; height of its middle
 
 
 def plan():
@@ -1133,12 +1210,16 @@ def plan():
         if b['turn']: guide.append((middle(b), outer(b)))
     a0, b0 = SPAN['gallery']
     OB = [('trolley', 6.55, -1, .04), ('table_over', SPAN['leg1'][0] + 5.75, 1, .04), ('clock_fallen', SPAN['side_r'][0] + 5.75, -1, .04), ('bookcase_fallen', a0 + 5.90, 1, .30), ('chandelier_down', b0 - 1.75, -1, .45),
-          ('table_over', SPAN['side_l'][0] + 5.75, 1, .04), ('trolley', SPAN['leg3'][0] + 5.75, -1, .04), ('bookcase_fallen', SPAN['last'][0] + 6.10, 1, .04)]
+          ('table_over', SPAN['side_l'][0] + 5.75, 1, .04), ('trolley', SPAN['leg3'][0] + 6.05, -1, .04), ('bookcase_fallen', SPAN['last'][0] + 6.10, 1, .04)]
     for name, s, side, _ in OB: guide.append((s + .55, -side))
     for s, side in guide:
         x, d, a = on_wall(s, side); n = Vector((math.sin(math.radians(a)), -math.cos(math.radians(a)), 0))
         LAMPS.append(Vector((x, d, 2.85)) + n * .46); put('guide_lamp', x, d, a)
     for x in (-2.12, 2.12): put('guide_lamp', x, L - .12, 0); LAMPS.append(Vector((x, L - .6, 2.85)))
+
+    x, d, a = on_wall(KEYS_AT, -1); n = Vector((math.sin(math.radians(a)), -math.cos(math.radians(a)), 0)); LAMPS.append(Vector((x, d, 2.62)) + n * .30)
+    keyboard_at = {'x': round(x + n.x * .012, 3), 'y': KEYS_HIGH, 'z': round(-(d + n.y * .012), 3), 'rotY': round(math.radians(a), 5)}
+    doors_at = [bay(part, 1)['s0'] for part in DOOR_LEGS]
 
     # Shell and the two end walls.
     for name in ('hall_floor', 'hall_walls', 'hall_ceiling'): put(name, 0, 0)
@@ -1149,7 +1230,7 @@ def plan():
         mid = 0 < i < len(BAYS) and BAYS[i]['turn'] and BAYS[i]['part'] == BAYS[i - 1]['part']
         for side in (-1, 1):
             if mid and side != outer(BAYS[i]): continue
-            if i in (0, len(STATIONS) - 1): continue
+            if i in (0, len(STATIONS) - 1) or any(abs(s - q) < .01 for q in doors_at): continue
             c, t, rr = frame(s); q = spot(s, side * half(s))
             put('pilaster', q.x, q.y, math.degrees(math.atan2(-rr.x * side, rr.y * side)))
 
@@ -1170,9 +1251,9 @@ def plan():
                 bad = r.random() < .04 + .34 * rot(m)
                 put('wainscot_broken' if bad else 'wainscot', px, pd, pa)
                 if kind.startswith('window') and abs(slide) < 1.1: continue
-                tear = kind == 'torn' and k != 1 or (kind == 'lamp' and r.random() < .4 * rot(m)) or (kind.startswith('ooze') and k == 0)
-                put('paper_torn' if tear else 'paper_rotten' if r.random() < 1.15 * rot(m) - .22 else 'paper', px, pd, pa)
-            if kind.startswith(('window', 'ooze', 'portrait', 'landscape')): put(kind, x, d, a)
+                tear = kind == 'torn' and k != 1 or (kind == 'lamp' and r.random() < .4 * rot(m))
+                put('paper_torn' if tear else 'paper_damp' if r.random() < 1.15 * rot(m) - .22 else 'paper', px, pd, pa)
+            if kind.startswith(('window', 'portrait', 'landscape', 'bellboard')): put(kind, x, d, a)
     for i in range(1, 7):
         b = bay(f'bend{i}', 1); side = -outer(b); m = middle(b); c, t, rr = frame(m); q = spot(m, side * half(m))
         put('corner_in', q.x, q.y, math.degrees(math.atan2(-rr.x * side, rr.y * side)))
@@ -1181,17 +1262,8 @@ def plan():
                                     ('frame_fallen', middle(bay('gallery', 1)), -1, .8, .36), ('bust', TOTAL - .75, -1, .26, .50), ('bust', TOTAL - .75, 1, .26, .50), ('frame_fallen', middle(bay('last', 0)) + .2, 1, .8, .36)):
         x, d, a = on_wall(s, side); put(name, x, d, a)
         h = half(s); slab(s - hw, s + hw, *sorted((side * (h - deep), side * (h + .1))))
-    # Ooze that is not bound to a bay.
-    for part, k, side in (('leg1', 1, -1), ('side_r', 1, 1), ('gallery', 0, -1), ('gallery', 1, 1), ('gallery', 3, -1), ('gallery', 4, 1), ('side_l', 0, -1), ('leg3', 0, 1), ('leg3', 1, -1), ('last', 1, -1), ('last', 2, 1)):
-        put('ooze_skirt', *on_wall(middle(bay(part, k)) - .01, side))
-    for b in BAYS:
-        if b['turn'] and b['k'] == 1 and b['part'] not in ('bend1', 'bend4'): put('ooze_skirt', *on_wall(b['s0'] + .4 * (b['s1'] - b['s0']), outer(b)))
-    for part, k, a in (('leg1', 1, 0), ('gallery', 0, 0), ('gallery', 1, 170), ('gallery', 4, 20), ('leg3', 1, 0), ('last', 2, 180)):
-        b = bay(part, k); c, t, rr = frame(middle(b)); put('ooze_ceiling', c.x, c.y, math.degrees(math.atan2(-t.x, t.y)) + a, 5.56)
-    for part in ('side_r', 'side_l', 'leg3'):
-        s = bay(part, 1)['s0']; c, t, rr = frame(s); put('ooze_arch', c.x, c.y, math.degrees(math.atan2(-t.x, t.y)))
-    for s, u, a in ((10.2, 1.5, 0), (16.6, -1.2, 40), (22.6, .9, 100), (27.6, 1.0, 10), (33.0, -.9, 200), (38.2, -1.7, 60), (43.9, 1.6, 300), (47.2, .5, 20), (53.6, .8, 130), (57.0, -.9, 220), (64.0, -.6, 80), (67.6, .9, 10), (75.0, -1.0, 160), (79.4, 1.1, 250), (84.0, -1.7, 30)):
-        q = spot(s, u); put('puddle', q.x, q.y, a)
+    for b in BAYS:  # a servants' bell over every bend, above the lamp you run toward
+        if b['turn'] and b['k'] == 1: put('bell', *on_wall(middle(b) - .01, outer(b)), 4.12)
     for s, u, a in ((8.6, -1.6, 0), (17.0, -1.7, 50), (20.4, 1.3, 90), (26.0, 1.2, 20), (31.8, -1.2, 140), (36.0, 2.0, 70), (45.6, -2.2, 30), (47.6, -2.0, 200), (56.6, -1.1, 0), (59.0, 1.3, 120), (66.4, 1.5, 60), (72.6, -1.3, 10), (78.4, 1.8, 300), (81.0, -1.9, 150)):
         q = spot(s, u); put('litter', q.x, q.y, a)
 
@@ -1202,6 +1274,16 @@ def plan():
         inner = u - side * hw
         boxes = slab(s - front, s + back, *sorted((inner, side * (h + .1))))
         blocks.append({'piece': name, 's': s, 's0': s - front, 's1': s + back, 'side': side, 'edge': inner, 'gap': (inner - side * h) / 2, 'boxes': boxes})
+
+    # The crossdoors: the wall pieces beside them always stand there; the boxes of the shut leaves are only listed.
+    crossdoors = []
+    for s in doors_at:
+        c, t, rr = frame(s); h = half(s)
+        beside = [q for side in (-1, 1) for q in slab(s - LEAF_OUT, s + ARCH_DEEP + .01, *sorted((side * (CLEAR + .02), side * (h + .1))), .12)]
+        before = len(solid); shut = slab(s + PIN - .01, s + ARCH_DEEP + .01, -CLEAR - .06, CLEAR + .06, .12)
+        del solid[before:]
+        crossdoors.append({'x': round(c.x, 3), 'z': round(-c.y, 3), 'rotY': round(math.atan2(-t.x, t.y) + 0.0, 5), 'halfWidth': CLEAR, 'wallToWall': round(2 * h, 3), 'out': {'x': round(-t.x + 0.0, 5), 'z': round(t.y, 5)},
+                           'shut': {'leaf_left': round(math.radians(OPEN), 5), 'leaf_right': round(-math.radians(OPEN), 5), 'bolt': -BOLT_DROP}, 'colliders': shut, 'beside': beside, 's': s})
 
     # Walls: straight ones as one box, slanted ones as a fine staircase behind the wall line.
     for side in (-1, 1):
@@ -1237,32 +1319,27 @@ def plan():
 
     # The way through: the middle line, drawn toward each gap.
     marks = [(0, 0)]
-    for o in blocks: marks += [(o['s0'] - 2.6, 0), (o['s0'] - .15, o['gap']), (o['s1'] + .15, o['gap']), (o['s1'] + 2.6, 0)]
+    for q in doors_at:  # through the door already a little toward the next gap
+        ahead = next((o for o in blocks if q < o['s0'] < q + 3), None); lean = math.copysign(.20, ahead['gap']) if ahead else 0
+        marks += [(q - .5, lean * .8), (q + .2, lean)]
+    for o in blocks: marks += [(o['s0'] - 2.6, 0)] * (not any(q < o['s0'] < q + 3 for q in doors_at)) + [ (o['s0'] - .15, o['gap']), (o['s1'] + .15, o['gap']), (o['s1'] + 2.6, 0)]
     marks.append((TOTAL, 0)); marks.sort()
     def way_u(s):
         for (a, ua), (b, ub) in zip(marks, marks[1:]):
             if a <= s <= b:
                 f = (s - a) / max(1e-6, b - a); return ua + (ub - ua) * (f * f * (3 - 2 * f))
         return 0.0
-    stops = [1.5]
-    while stops[-1] < TOTAL - 1.5 - 1.9: stops.append(stops[-1] + 1.3)
-    stops.append(TOTAL - 1.5)
+    stops, fixed = [1.5], [q + .3 for q in doors_at] + [TOTAL - 1.5]  # one stop right behind every door, so the way never cuts its corner
+    for a, b in zip([1.5] + fixed, fixed):
+        n = round((b - a) / 1.3); stops += [a + (b - a) * (k + 1) / n for k in range(n)]
     route = [spot(s, way_u(s)) for s in stops]
 
-    hands = []
-    for part, k, side in HANDS:
-        b = bay(part, k); s = middle(b) - .01 if not b['turn'] else b['s0'] + .3 * (b['s1'] - b['s0'])
-        x, d, a = on_wall(s, side); hands.append({'x': round(x, 3), 'z': round(-d, 3), 'rotY': round(math.radians(a), 5), 's': s, 'side': side})
-    hooks = []
-    for s, y in ((middle(bay('bend1', 1)), 5.56), (middle(bay('bend2', 1)), 5.56), (bay('gallery', 3)['s0'], 5.18), (middle(bay('bend5', 1)), 5.56), (bay('last', 1)['s0'], 5.18)):
-        q = spot(s, way_u(s)); hooks.append({'x': round(q.x, 3), 'y': y, 'z': round(-q.y, 3)})
-
     def lamp_at(s, u, y, color, intensity, distance): q = spot(s, u); return {'x': round(q.x, 3), 'y': y, 'z': round(-q.y, 3), 'color': color, 'intensity': intensity, 'distance': distance}
-    lights = [lamp_at(4.4, 0, 4.0, '#ff5a3c', 1.25, 14), lamp_at(middle(bay('bend1', 1)), -1.2, 3.1, '#a9ccff', 1.5, 14), lamp_at(middle(bay('bend2', 1)) + 1.0, 1.0, 3.1, '#a9ccff', 1.5, 15), lamp_at(middle(bay('gallery', 1)) + 1, 0, 4.0, '#ff3a34', 1.55, 17),
-              lamp_at(middle(bay('bend4', 1)) - .8, -1.0, 3.1, '#a9ccff', 1.6, 16), lamp_at(middle(bay('side_l', 1)) + 1.6, 0, 3.8, '#ff3a34', 1.2, 13), lamp_at(middle(bay('bend6', 1)) - .6, 1.0, 3.1, '#b4d4ff', 1.6, 15), lamp_at(TOTAL - 3.6, 0, 3.4, '#b8dcff', 2.6, 20)]
+    lights = [lamp_at(5.6, 0, 3.8, '#ffc27a', 1.30, 14), lamp_at(middle(bay('bend1', 1)), -1.2, 3.1, '#ffb45a', 1.5, 14), lamp_at(middle(bay('bend2', 1)) + 1.0, 1.0, 3.1, '#ffb45a', 1.5, 15), lamp_at(middle(bay('gallery', 1)) + 1, 0, 4.0, '#b9c27a', 1.35, 17),
+              lamp_at(middle(bay('bend4', 1)) - .8, -1.0, 3.1, '#ffb45a', 1.6, 16), lamp_at(middle(bay('side_l', 1)) + 1.6, 0, 3.8, '#b9c27a', 1.15, 13), lamp_at(middle(bay('bend6', 1)) - .6, 1.0, 3.1, '#ffb45a', 1.6, 15), lamp_at(TOTAL - 3.6, 0, 3.4, '#ffb45a', 2.6, 20)]
     layout = {'size': {'width': int(W), 'length': int(L), 'height': H}, 'placements': placed, 'colliders': solid, 'route': [{'x': round(q.x, 3), 'z': round(-q.y, 3)} for q in route],
-              'hands': [{k: h[k] for k in ('x', 'z', 'rotY')} for h in hands], 'chandeliers': hooks, 'wardrobes': [], 'dressers': [], 'lights': lights}
-    return layout, blocks, hands, way_u
+              'keyboard': keyboard_at, 'crossdoors': [{k: v for k, v in q.items() if k != 's'} for q in crossdoors], 'wardrobes': [], 'dressers': [], 'lights': lights}
+    return layout, blocks, crossdoors, way_u
 
 
 # ---------------------------------------------------------------- checks
@@ -1272,7 +1349,7 @@ def nearest_s(x, d, _cache={}):
     k = np.hypot(*(_cache['p'] - (x, d)).T); i = int(k.argmin()); return float(_cache['s'][i]), float(k[i])
 
 
-def check_plan(layout, blocks, hands, way_u):
+def check_plan(layout, blocks, doors, way_u):
     boxes = layout['colliders']
     room = lib.grid(boxes)
     seen = flood(room >= .4, lib.cell(0, -1))
@@ -1329,18 +1406,39 @@ def check_plan(layout, blocks, hands, way_u):
     over = lambda b, z: min(b['maxX'], z[1]) - max(b['minX'], z[0]) > .001 and min(b['maxZ'], z[3]) - max(b['minZ'], z[2]) > .001
     zones = [(-1.8, 1.8, -5, 0), (-1.8, 1.8, -64, -59)]
     report['colliders in the door zones'] = sum(over(b, z) for b in boxes for z in zones)
-    facing = [(a['s'], b['s']) for a in hands for b in hands if a['side'] < b['side'] and abs(a['s'] - b['s']) < 2.5]
-    report['hands'] = len(hands); report['hands facing each other'] = facing or 'none'
-    room_left = []
-    for h in hands:
-        tip = 2.6; w = Vector((math.sin(h['rotY']), -math.cos(h['rotY']))); u = np.arange(tip, 7, .02)
-        free = clearance(h['x'] + w.x * u, h['z'] - w.y * u, boxes) > .001
-        room_left.append(round((int(np.argmin(free)) if not free.all() else len(u)) * .02, 2))
-    report['room left beyond the hands (m)'] = room_left
-    report['nearest obstacle to a hand (m)'] = round(min(max(o['s0'] - h['s'], h['s'] - o['s1']) for o in blocks for h in hands), 2)
+    report['crossdoors'] = check_doors(layout, doors, way_u)
+    key = layout['keyboard']; free = np.argwhere(seen); far = min(math.dist(lib.spot_of(c), (key['x'], key['z'])) for c in free)
+    report['nearest standing place to the master key (m)'] = round(far, 2); must(far <= 1.5, 'the key board is out of reach')
     must(report['exit reached'], 'exit not reached'); must(not out, 'the flood leaves the hall'); must(min(lows) >= .8, f'route clearance {min(lows):.2f}'); must(min(gaps) >= 1.9, 'a gap is too narrow'); must(min(report['obstacle distance after a bend or door']) >= 4.99, 'obstacle too close after a bend')
-    must(report['last obstacle to exit'] >= 5, 'obstacle at the exit'); must(not report['colliders in the door zones'], 'collider in a door zone'); must(not facing and min(room_left) >= 1.7, 'hands'); must(85 <= TOTAL <= 95, 'length'); must(max(steps) <= 4 and min(steps) >= .95, 'route steps')
+    must(report['last obstacle to exit'] >= 5, 'obstacle at the exit'); must(not report['colliders in the door zones'], 'collider in a door zone'); must(85 <= TOTAL <= 95, 'length'); must(max(steps) <= 4 and min(steps) >= .95, 'route steps')
     print('CHECK plan', json.dumps(report, indent=1))
+
+
+def check_doors(layout, doors, way_u):
+    """Open, a crossdoor leaves its lane free; shut, it closes the hall from wall to wall."""
+    out, boxes = [], layout['colliders']
+    for i, o in enumerate(doors):
+        s, h = o['s'], half(o['s'])
+        lane = 9
+        for q in np.arange(s - LEAF_OUT - .2, s + .5, .05):  # free width along the whole depth of arch and leaves
+            u = np.arange(-h - .2, h + .2, .01); at = [spot(q, v) for v in u]
+            free = clearance([v.x for v in at], [-v.y for v in at], boxes) > .001
+            a = b = int(np.argmin(abs(u)))
+            while a > 0 and free[a - 1]: a -= 1
+            while b < len(u) - 1 and free[b + 1]: b += 1
+            lane = min(lane, (b - a) * .01)
+        shut = boxes + o['colliders']
+        room = lib.grid(shut)
+        thin = room > .001  # even something without any width must not slip through
+        ahead, back = spot(s - 1.2), spot(s + 1.2)
+        one, two = flood(thin, lib.cell(ahead.x, -ahead.y)), flood(thin, lib.cell(back.x, -back.y))
+        slit = 0
+        for v in np.arange(-h + .005, h, .01):  # look straight along the hall, line by line, 1 cm apart
+            a, b = spot(s - .9, v), spot(s + .5, v); slit += line_clear((a.x, -a.y), (b.x, -b.y), shut) > .0005
+        must(lane >= 2.3, f'crossdoor {i}: lane {lane:.2f}'); must(one[lib.cell(ahead.x, -ahead.y)] and two[lib.cell(back.x, -back.y)], f'crossdoor {i}: check started inside a box')
+        must(not (one & two).any() and not slit, f'crossdoor {i} does not close the hall'); must(o['wallToWall'] >= 2 * h - .001, 'wall to wall')
+        out.append(f"s {s:.2f}: hall {2 * h:.2f} m wide, lane when open {lane:.2f} m, route passes {way_u(s):.2f} m from its middle, shut: ways round it {int((one & two).any())}, slits {slit}")
+    return out
 
 
 def spin(s): return Matrix.Translation((s['x'], -s['z'], s['y'])) @ Matrix.Rotation(s['rotY'], 4, 'Z')
@@ -1349,7 +1447,8 @@ def spin(s): return Matrix.Translation((s['x'], -s['z'], s['y'])) @ Matrix.Rotat
 def check_world(layout, by_name):
     """Everything placed as the game does it: bounds, door zones, holes."""
     pts, tris, owner, outside, count = [], [], [], {}, 0
-    for s in layout['placements']:
+    movable = [{'piece': 'crossdoor*', 'y': 0, **{k: q[k] for k in ('x', 'z', 'rotY')}} for q in layout['crossdoors']] + [{'piece': 'keyboard*', **layout['keyboard']}]
+    for s in layout['placements'] + movable:
         mesh = by_name[s['piece']].data; m = np.array(spin(s)); co = np.empty(len(mesh.vertices) * 3); mesh.vertices.foreach_get('co', co)
         q = co.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]; low, high = q.min(0), q.max(0)
         if low[0] < -13.001 or high[0] > 13.001 or low[1] < -.001 or high[1] > 64.001 or low[2] < -.02 or high[2] > 5.601: outside.setdefault(s['piece'], []).append((low.round(2).tolist(), high.round(2).tolist()))
@@ -1382,52 +1481,97 @@ def check_world(layout, by_name):
     must(not leaks, f'{len(leaks)} holes'); print('CHECK rays that leave the hall:', len(leaks), 'of', total, leaks[:6])
 
 
+FAMILY = {'crossdoor': None, 'leaf_left': 'crossdoor', 'leaf_right': 'crossdoor', 'bolt': 'leaf_right', 'keyboard': None, 'master': 'keyboard'}
 def check_file(path_, layout):
     raw = open(path_, 'rb').read(); size = struct.unpack('<I', raw[12:16])[0]; head = json.loads(raw[20:20 + size]); nodes = head['nodes']
-    top = {nodes[i]['name'] for i in head['scenes'][0]['nodes']}; need = {s['piece'] for s in layout['placements']}
-    odd = [n['name'] for n in nodes if any(k in n for k in ('rotation', 'scale', 'matrix', 'translation', 'children'))]
-    print('CHECK file: pieces missing', need - top or 'none', '| not used', top - need or 'none', '| moved, turned, scaled or nested', odd or 'none', '| images, animations:', len(head.get('images', [])), len(head.get('animations', [])), '| extensions', head.get('extensionsUsed', []), '| corners', sum(head['accessors'][q['attributes']['POSITION']]['count'] for m in head['meshes'] for q in m['primitives']))
-    must(need == top and not odd, 'file nodes')
+    top = {nodes[i]['name'] for i in head['scenes'][0]['nodes']}; need = {s['piece'] for s in layout['placements']} | {'crossdoor', 'keyboard'}
+    parent = {nodes[c]['name']: n['name'] for n in nodes for c in n.get('children', [])}
+    odd = [n['name'] for n in nodes if any(k in n for k in ('rotation', 'scale', 'matrix')) or n['name'] not in FAMILY and any(k in n for k in ('translation', 'children')) or n['name'] in top and 'translation' in n]
+    print('CHECK file: pieces missing', need - top or 'none', '| not used', top - need or 'none', '| moved, turned, scaled or nested where they should not be', odd or 'none', '| images, animations:', len(head.get('images', [])), len(head.get('animations', [])), '| extensions', head.get('extensionsUsed', []), '| corners', sum(head['accessors'][q['attributes']['POSITION']]['count'] for m in head['meshes'] for q in m['primitives']))
+    for n in nodes:
+        if n['name'] in FAMILY: print('  NODE', n['name'], 'in', parent.get(n['name'], 'the file'), 'pivot', [round(v, 4) for v in n.get('translation', (0, 0, 0))])
+    must(need == top and not odd, 'file nodes'); must(all(parent.get(k) == v for k, v in FAMILY.items()), 'nodes of the doors or the key board')
+    must(b'Users' not in raw, 'a folder name in the file')
+    return head
+
+
+def check_leaves(parts):
+    """The leaves lie clear of the lane when open and meet in the middle when shut."""
+    points = lambda o: np.array([v.co for v in o.data.vertices])
+    for name, side in (('leaf_left', -1), ('leaf_right', 1)):
+        leaf = parts[name]; pin = np.array(leaf.location); q = points(leaf)
+        if side > 0: q = np.concatenate([q, points(parts['bolt']) + np.array(parts['bolt'].location)])
+        inside = (q[:, 0] + pin[0]) * side
+        wall = NARROW - inside.max()
+        a = math.radians(-OPEN * side); turned = np.stack([q[:, 0] * math.cos(a) - q[:, 1] * math.sin(a), q[:, 0] * math.sin(a) + q[:, 1] * math.cos(a), q[:, 2]], 1) + pin
+        far = (turned[:, 0] * side).min()
+        print(f'CHECK {name}: open it keeps {inside.min():.3f} m from the middle, {wall:.3f} m from the wall line, stands {-(q[:, 1] + pin[1]).min():.3f} m before the arch; shut it spans {far:.3f} to {(turned[:, 0] * side).max():.3f}, depth {turned[:, 1].min():.3f} to {turned[:, 1].max():.3f}, height {q[:, 2].min():.3f} to {q[:, 2].max():.3f}')
+        must(inside.min() >= CLEAR - .03, name + ' stands in the lane'); must(wall >= .085, name + ' cuts into the wall'); must(far <= .006 and turned[:, 0].max() <= CLEAR + .03 or side < 0, name + ' does not reach the middle')
+        must(-(q[:, 1] + pin[1]).min() <= LEAF_OUT, name + ' reaches out of its collider')
+
+
+def look_through(layout, by_name, parts, doors):
+    """Lines straight through every shut door: each must meet a leaf, the arch or the hall itself."""
+    tree_pts, tris, count = [], [], 0
+    def take(mesh, m):
+        nonlocal count
+        co = np.empty(len(mesh.vertices) * 3); mesh.vertices.foreach_get('co', co); m = np.array(m)
+        mesh.calc_loop_triangles(); t = np.empty(len(mesh.loop_triangles) * 3, int); mesh.loop_triangles.foreach_get('vertices', t)
+        tree_pts.append(co.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]); tris.append(t.reshape(-1, 3) + count); count += len(mesh.vertices)
+    for name in ('hall_walls', 'hall_floor', 'hall_ceiling'): take(by_name[name].data, Matrix())
+    for q in layout['crossdoors']:
+        m = spin({**q, 'y': 0}); take(parts['crossdoor'].data, m)
+        for name, side in (('leaf_left', -1), ('leaf_right', 1)): take(parts[name].data, m @ Matrix.Translation(parts[name].location) @ Matrix.Rotation(math.radians(-OPEN * side), 4, 'Z'))
+    tree = BVHTree.FromPolygons(np.concatenate(tree_pts).tolist(), np.concatenate(tris).tolist())
+    for i, o in enumerate(doors):
+        c, t, rr = frame(o['s']); gaps = []
+        for u in np.arange(-NARROW + .02, NARROW, .02):
+            for z in np.arange(.03, 5.17, .05):
+                at = spot(o['s'] - .5, u, z)
+                if tree.ray_cast(at, Vector((t.x, t.y, 0)), 1.0)[0] is None: gaps.append((round(float(u), 2), round(float(z), 2)))
+        print(f'CHECK looking through shut crossdoor {i}: {len(gaps)} open lines', gaps[:8]); must(len(gaps) == 0, f'crossdoor {i} has gaps')
 
 
 def main():
     start(35)
-    layout, blocks, hands, way_u = plan()
-    check_plan(layout, blocks, hands, way_u)
+    layout, blocks, doors, way_u = plan()
+    check_plan(layout, blocks, doors, way_u)
     if os.environ.get('PLAN_ONLY'): return
     white = '#ffffff'
-    lib.MATS = {'wood': material('wood', white, .66), 'walnut': material('walnut', white, .66), 'brass': material('brass', white, .34, .45), 'ooze': material('ooze', white, .10, .25), 'glow-moon': material('glow-moon', '#5f86c4', .3, emit='#4f7cc6'),
-                'glow-eye': material('glow-eye', '#f2f4ee', .3, emit='#eef2ff'), 'glow-eye-yellow': material('glow-eye-yellow', '#f0dc8c', .3, emit='#f2da84'), 'glow-guide': material('glow-guide', '#8cc6ff', .3, emit='#6fb6ff')}
+    lib.MATS = {'wood': material('wood', white, .66), 'walnut': material('walnut', white, .66), 'brass': material('brass', white, .34, .45), 'baize': material('baize', white, .95), 'glow-moon': material('glow-moon', '#8fa58c', .3, emit='#6f8a70'),
+                'glow-guide': material('glow-guide', '#ffb45a', .3, emit='#ffb45a')}
     long = [hall_floor().build(.5, .45), hall_walls().build(.4, .35), hall_ceiling().build(.5, .35)]
-    big = [(-.45, 3.55, .30, .32, 8), (.48, 2.55, .19, .3, -10), (-.35, 2.30, .11, 0, 0), (.62, 3.85, .10, .3, 0), (-.95, 2.75, .085, 0, 0), (.10, 1.70, .13, .32, 12), (.95, 1.95, .065, 0, 0), (-.78, 1.30, .07, .3, 0), (.30, 4.45, .09, 0, 0), (-1.0, 4.1, .06, 0, 0)]
-    many = [(-.7, 3.9, .12, .3, 0), (-.35, 3.45, .15, .3, 10), (.15, 3.75, .09, 0, 0), (.6, 3.35, .17, .32, -8), (-.05, 2.95, .20, .3, 4), (-.75, 2.65, .10, 0, 0), (.45, 2.55, .11, .3, 0), (.95, 2.75, .07, 0, 0), (-.3, 2.05, .09, .3, 0), (.2, 1.55, .13, .3, -14), (-.9, 1.75, .06, 0, 0), (.8, 1.35, .06, 0, 0), (-.5, .75, .08, .3, 0)]
-    few = [(.35, 3.0, .24, .34, -12), (-.55, 2.1, .14, .3, 10), (-.2, 3.75, .10, 0, 0), (.75, 1.75, .09, .3, 0), (-.85, 3.3, .075, 0, 0)]
-    pieces = long + [endwall(), crown(), pilaster(), wainscot('wainscot'), wainscot('wainscot_broken', True), paper('paper'), paper('paper_torn', True), paper('paper_rotten', rotten=True), corner_in(), window('window'), window('window_broken', True), portrait(), landscape(), frame_fallen(), console(), bust(), bust_fallen(), guide_lamp(),
-                     ooze_wall('ooze_wall_a', 3, 'glow-eye', big), ooze_wall('ooze_wall_b', 11, 'glow-eye-yellow', few, 1.1, 7, .85), ooze_wall('ooze_wall_c', 27, 'glow-eye', many, 1.2, 6, 1.1), ooze_skirt(), ooze_ceiling(), ooze_arch(), puddle(),
-                     table_over(), bookcase_fallen(), trolley(), clock_fallen(), chandelier_down(), litter()]
-    keep = {o.name for o in pieces}
+    pieces = long + [endwall(), crown(), pilaster(), wainscot('wainscot'), wainscot('wainscot_broken', True), paper('paper'), paper('paper_torn', True), paper('paper_damp', damp=True), corner_in(), window('window'), window('window_broken', True), portrait(), landscape(), frame_fallen(), console(), bust(), bust_fallen(), guide_lamp(),
+                     bell(), bellboard(), table_over(), bookcase_fallen(), trolley(), clock_fallen(), chandelier_down(), litter()]
+    parts = {**crossdoor(), **keyboard()}
+    pieces += [parts['crossdoor'], parts['keyboard']]
+    keep = {o.name for o in pieces} | set(parts)
     for obj in list(bpy.data.objects):
         if obj.name not in keep: bpy.data.objects.remove(obj)
-    for o in pieces: weld(o, *((0, .03) if o.name.startswith('hall_') else ()), floor=o.name in SIZE or o.name == 'bust_fallen')
+    for o in pieces + [q for q in parts.values() if q.parent]: weld(o, *((0, .03) if o.name.startswith('hall_') else (.35,) if o.name in FAMILY else ()), floor=o.name in SIZE or o.name == 'bust_fallen')
     os.makedirs(ROOMS, exist_ok=True)
     out = os.path.join(ROOMS, 'seek.glb')
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, export_apply=True, export_animations=False, export_vertex_color='ACTIVE', export_normals=True, export_texcoords=False,
                               export_tangents=False, export_skins=False, export_morph=False, export_extras=False, export_cameras=False, export_lights=False)
+    pack(out)
     with open(os.path.join(ROOMS, 'seek-layout.json'), 'w') as f: json.dump(layout, f, indent=1)
     used = [s['piece'] for s in layout['placements']]
     total = calls = 0
-    for o in pieces:
-        t, n, mats = sum(len(f.vertices) - 2 for f in o.data.polygons), used.count(o.name), [m.name for m in o.data.materials]
+    for o in pieces + [q for q in parts.values() if q.parent]:
+        t, n, mats = sum(len(f.vertices) - 2 for f in o.data.polygons), used.count(o.name) or (3 if o.name in ('crossdoor', 'leaf_left', 'leaf_right', 'bolt') else 1), [m.name for m in o.data.materials]
         total += t * n; calls += len(mats); print(f'PIECE {o.name}: {t} triangles x {n} = {t * n}, {len(o.data.vertices)} corners, {"+".join(mats)}')
     mb = os.path.getsize(out) / 1e6
     print(f'TOTAL {total} triangles, {calls} draw calls, {mb:.3f} MB, {len(pieces)} pieces')
-    must(total <= 122000, f'{total} triangles'); must(calls <= 46, f'{calls} draw calls'); must(mb < 1.3, f'{mb:.2f} MB')
+    must(total <= 122000, f'{total} triangles'); must(calls <= 52, f'{calls} draw calls'); must(mb < 1.2, f'{mb:.2f} MB')
     by_name = {o.name: o for o in pieces}
-    check_file(out, layout); check_world(layout, by_name)
+    by_name['crossdoor*'], by_name['keyboard*'] = whole(parts['crossdoor']), whole(parts['keyboard'])
+    check_file(out, layout); check_leaves(parts); check_world(layout, by_name); look_through(layout, by_name, parts, doors)
     print('RESULT', 'PROBLEMS: ' + '; '.join(BAD) if BAD else 'all checks passed')
     for i, s in enumerate(layout['placements']):
         obj = bpy.data.objects.new(f"{s['piece']}.{i:03d}", by_name[s['piece']].data); obj.matrix_world = spin(s); bpy.context.scene.collection.objects.link(obj)
-    for o in pieces: bpy.data.objects.remove(o)
+    for i, q in enumerate(layout['crossdoors']): stand(parts['crossdoor'], spin({**q, 'y': 0}), f'.{i}')
+    stand(parts['keyboard'], spin(layout['keyboard']), '.0')
+    for o in [*by_name.values(), *[q for q in parts.values() if q.parent]]: bpy.data.objects.remove(o)
     os.makedirs(os.path.join(HERE, 'scenes'), exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'scenes', 'seek-hall.blend'), compress=True)

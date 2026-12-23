@@ -35,21 +35,21 @@ OLIVE, OXBLOOD, PRUSSIAN, UMBER, AUBERGINE = '#58532f', '#63302a', '#30475a', '#
 # face: the mesh the brush works finely on; spot: where its middle sits in the picture (from the left, from the top)
 # tall: metres from the lower to the upper edge; turn, rise: where the painter stands; gain: exposure
 SITTERS = {
-    'rush': dict(file='rosace', clip='scream', at=0.45, face='head_mesh', spot=(0.49, 0.45), tall=3.7, turn=-20, rise=-3, cloth=PRUSSIAN),
+    'rush': dict(file='rosace', clip='scream', at=0.37, face='rose_mesh', spot=(0.50, 0.48), tall=3.20, turn=-24, rise=-5, cloth=PRUSSIAN, light=(40, 26, 4)),
     'ambush': dict(file='girandole', clip='scream', at=0.45, face='head_mesh', spot=(0.51, 0.42), tall=4.0, turn=18, rise=-3, cloth=OXBLOOD),
-    'screech': dict(file='latchling', clip='whisper', at=0.35, face='head_mesh', spot=(0.50, 0.50), tall=1.22, turn=10, rise=2, cloth=UMBER),
+    'screech': dict(file='latchling', clip='swing', at=0.06, face='head_mesh', spot=(0.50, 0.42), tall=0.50, turn=-13, rise=2, cloth=OXBLOOD, samples=10),
     'eyes': dict(file='eyes', clip='hang', at=0.2, face='eye_0_mesh', spot=(0.48, 0.49), tall=2.75, turn=-14, rise=0, cloth=OLIVE),
     'figure': dict(file='figure', clip='listen', at=0.3, face='head_mesh', spot=(0.48, 0.35), tall=2.6, turn=-46, rise=-3, cloth=AUBERGINE),
-    'seek': dict(file='latchkey', clip='rise', at=1.0, face='head_mesh', spot=(0.48, 0.32), tall=2.1, turn=-20, rise=0, cloth=UMBER),
+    'seek': dict(file='latchkey', clip='rattle', at=0.86, face='plate_mesh', spot=(0.49, 0.50), tall=3.30, turn=-55, rise=3, cloth=PRUSSIAN),
     'gloam': dict(file='gloam', clip='roll', at=0.3, face='moth_1_mesh', spot=(0.45, 0.35), tall=9.4, samples=14, gain=1.15, window=(-1.0, 0.25, 0.55), turn=-10, rise=7, cloth=AUBERGINE, lens=26, reach=0.48, light=(80, 24, 5), air=0.07),
     'porter': dict(file='porter', clip='notice', at=0.05, face='head_mesh', spot=(0.51, 0.29), tall=1.55, turn=-24, rise=0, cloth=PRUSSIAN),
     'linen': dict(file='linen', clip='listen', at=0.14, face='head_mesh', spot=(0.51, 0.41), tall=1.32, turn=-4, rise=-10, cloth=OLIVE, glow=1.3, samples=24, window=(-0.8, 0.10, 1.0)),
     'sitter': dict(file='sitter', clip='pose_3', at=0.4, face='head_mesh', spot=(0.54, 0.31), tall=1.4, turn=-16, rise=0, cloth=OXBLOOD),
-    'timothy': dict(file='timothy', clip='sit', at=0.3, face='head_mesh', spot=(0.49, 0.45), tall=0.222, turn=-7, rise=24, light=(36, 5, 4), cloth=PRUSSIAN, lens=32, tweak={'head': (-26, 0, 0), 'left1Leg': (-52, 0, 0), 'right1Leg': (-46, 0, 0)}),
-    'dupe': dict(file='dupe', clip='bite', at=0.3, face='gullet_mesh', spot=(0.52, 0.52), tall=4.0, turn=-11, rise=0, cloth=UMBER, samples=20, window=(-0.55, 0.45, 1.2), gain=1.35, air=0.2),
-    'hide': dict(file='hide', clip='creep', at=0.95, face='face_mesh', spot=(0.50, 0.46), tall=1.75, turn=-10, rise=0, cloth=OLIVE),
+    'timothy': dict(file='timothy', clip='tick', at=0.05, face='body_mesh', spot=(0.45, 0.53), tall=0.180, turn=-20, rise=9, light=(36, 14, 4), cloth=OLIVE, lens=42, samples=10),
+    'dupe': dict(file='dupe', clip='wait', at=0.0, face='door_3_mesh', spot=(0.50, 0.60), tall=4.0, turn=-9, rise=0, cloth=UMBER, samples=10, window=(-0.55, 0.45, 1.2), gain=1.35, air=0.2),
+    'hide': dict(file='hide', clip='ask', at=0.05, face='hand_right_mesh', spot=(0.45, 0.63), tall=0.98, turn=-5, rise=4, cloth=UMBER, samples=10, without=['post_mesh', 'arm_left_mesh', 'fore_left_mesh', 'hand_left_mesh', 'fingers_left_mesh', 'tips_left_mesh']),
     'concierge': dict(file='concierge', clip='glide', at=0.25, face='dome_mesh', spot=(0.56, 0.270), tall=1.54, turn=-12, rise=-4, cloth=PRUSSIAN, glow=4.0, window=(-1.0, -0.50, 0.42), light=(34, 26, 3), tweak={'leftArm': (-14, 0, 0), 'lantern': (14, 0, 0), 'head': (3, 5, -6)}),
-    'clatter': dict(file='clatter', clip='scream', at=0.45, face='head_mesh', spot=(0.50, 0.46), tall=3.5, turn=-22, rise=-2, cloth=UMBER),
+    'clatter': dict(file='clatter', clip='fly', at=0.045, face='stack_mesh', spot=(0.50, 0.50), tall=3.80, turn=27, rise=5, cloth=UMBER, light=(40, 24, 5), glow=1.6),
     'drip': dict(file='drip', clip='twitch', at=0.7, face='head_mesh', spot=(0.50, 0.46), tall=0.98, turn=-10, rise=-14, cloth=PRUSSIAN),
     'stoker': dict(file='stoker', clip='listen', at=0.3, face='cowl_mesh', spot=(0.50, 0.30), tall=2.5, turn=-28, rise=-3, cloth=OXBLOOD, glow=2.6),
 }
@@ -253,9 +253,17 @@ def coat(x, y, top, wide, color, seed, long=1.9, trim=None):
 
 def surroundings(name, parts):
     name = name.split('-')[0]
-    if name == 'timothy':
-        low = min((o.matrix_world @ Vector(c)).z for o in parts.values() if o.type == 'MESH' for c in o.bound_box)
-        cushion(low + 0.012)
+    if name == 'timothy':  # on the sewing table, beside the reel his thread came from
+        box('table', (0, 0.0, -0.011), (2, 0.50, 0.022), principled('table', hexa('#5a3520'), rough=0.45))
+        wood, thread = principled('reel', hexa('#b98a55'), rough=0.5), principled('silk', hexa('#a8262a'), rough=0.6, sheen=0.3)
+        def reel(u, v):
+            r = 0.0165 if v < 0.10 or v > 0.90 else 0.0128 + 0.0006 * math.sin(v * 190)
+            return (0.062 + r * math.cos(u * math.tau), 0.035 + r * math.sin(u * math.tau), 0.042 * (1 - v))
+        o = sheet_of('reel', 40, 90, reel, thread)
+        o.data.materials.append(wood)
+        for f in o.data.polygons:
+            f.material_index = int(f.center.z < 0.0045 or f.center.z > 0.0375)
+        top = sheet_of('reel top', 40, 6, lambda u, v: (0.062 + 0.0165 * v * math.cos(u * math.tau), 0.035 + 0.0165 * v * math.sin(u * math.tau), 0.042), wood)
     elif name == 'gloam':
         wall, floor = principled('old wall', hexa('#4a4430'), rough=0.9), principled('floor', hexa('#4a2f1c'), rough=0.42)
         trim, dark = principled('panelling', hexa('#3a2216'), rough=0.5), principled('seam', hexa('#120a06'), rough=0.9)
@@ -295,18 +303,6 @@ def surroundings(name, parts):
         box('cornice', (0, -0.1, 3.24), (2.86, 0.3, 0.09), wood)
         box('plate', (0, -0.15, 3.045), (0.42, 0.03, 0.15), gilt)
         box('floor', (0, -1.2, -0.06), (9, 2.5, 0.1), principled('floor', hexa('#3a2416'), rough=0.5))
-    elif name == 'hide':
-        rail = principled('rail', hexa('#b98a3c'), rough=0.3, metal=1.0)
-        middle = parts['face_mesh'].matrix_world @ Vector(parts['face_mesh'].bound_box[0])
-        y = middle.y
-        box('rail', (0, y + 0.18, 0.78), (4, 0.03, 0.03), rail)
-        coat(-0.70, y + 0.10, 0.70, 0.26, '#26405a', 3, trim='#1a2a3a')
-        coat(0.72, y + 0.14, 0.72, 0.27, '#5c5638', 8, trim='#3d3823')
-        coat(0.0, y + 0.42, 0.55, 0.42, '#3a2c22', 9, long=2.2)
-        coat(-0.36, y + 0.46, 0.55, 0.36, '#33301f', 10, long=2.2)
-        coat(0.38, y + 0.46, 0.55, 0.36, '#3c2424', 11, long=2.2)
-        coat(-1.08, y + 0.34, 0.70, 0.27, '#5a4630', 5)
-        coat(1.10, y + 0.38, 0.70, 0.27, '#5a2230', 6)
 
 
 # ---- a sitting: the model, the painter's place and the window

@@ -50,6 +50,12 @@ export function tone(ctx, out, at, { type = 'sine', from, to = from, level, atta
   osc.stop(at + length + 0.02);
 }
 
+/** Thunder that rolls for four seconds. */
+export function thunder(ctx, out, at, level) {
+  puff(ctx, out, at, { from: 300, to: 60, level: 2 * level, attack: 0.25, length: 3.4 });
+  puff(ctx, out, at + 0.6, { from: 170, to: 45, level: 1.7 * level, attack: 0.5, length: 3.8 });
+}
+
 /** What the floor of each kind of room is made of. */
 export const floorOf = (roomType) => ({ courtyard: 'stone', finale: 'metal', library: 'carpet', seek: 'wood' }[roomType] ?? SPECIAL_ROOMS[roomType]?.floor ?? 'carpet');
 
@@ -101,20 +107,33 @@ function pad(ctx, out, at, mood, steps) {
   }));
 }
 
-/** One bar of the chase: a racing heart, a low string figure and, every other bar, a scream of violins. */
+/** One bar of the chase, in rolling threes like a hoop on boards: a wooden thump on every turn, low brass that leans into the next one, and keys between the beats. */
+export const CHASE_BAR = 60 / 132 * 4;
+const PUSH = [0, 0, 0, 0, 0, 3, 0, 0, 0, 5, 3, 1];
+/** Our own chase theme (chaseTheme.js) is made at this rate. Until it is ready, the bars above play. */
 const THEME_RATE = 22050;
-export const CHASE_BAR = 60 / 148 * 4;
 function chaseBar(ctx, out, at, bar) {
   const beat = CHASE_BAR / 4;
-  const root = [55, 55, 58.27, 51.91][bar % 4];
+  const third = beat / 3;
+  const root = [49, 49, 58.27, 43.65][bar % 4];
   for (let i = 0; i < 4; i++) {
-    tone(ctx, out, at + i * beat, { from: 128, to: 40, level: 0.4, length: 0.2 });
-    tone(ctx, out, at + i * beat + beat * 0.28, { from: 96, to: 38, level: 0.2, length: 0.15 });
+    tone(ctx, out, at + i * beat, { type: 'triangle', from: 112, to: 43, level: 0.36, length: 0.19 });
+    puff(ctx, out, at + i * beat, { type: 'bandpass', from: 520, to: 210, q: 1.6, level: 0.15, length: 0.09 });
+    puff(ctx, out, at + i * beat + third * 2, { type: 'bandpass', from: 380, to: 170, q: 1.6, level: 0.09, length: 0.07 });
   }
-  [0, 0, 12, 0, 1, 0, 12, 3].forEach((step, i) => tone(ctx, out, at + i * beat / 2, { type: 'sawtooth', from: semitone(root * 2, step), level: 0.075, length: beat * 0.42 }));
-  puff(ctx, out, at + beat * 1.5, { type: 'highpass', from: 5200, level: 0.05, length: 0.06 });
-  puff(ctx, out, at + beat * 3.5, { type: 'highpass', from: 5200, level: 0.05, length: 0.06 });
-  if (bar % 2) [24, 25, 30].forEach((step, i) => tone(ctx, out, at + beat * 2, { type: 'sawtooth', from: semitone(root * 2, step), to: semitone(root * 2, step + 1), level: 0.022, attack: 0.3, length: beat * 1.9, detune: i * 7 }));
+  const brass = ctx.createBiquadFilter(); // it opens a little more with every bar of four
+  brass.type = 'lowpass';
+  brass.Q.value = 2.2;
+  brass.frequency.setValueAtTime(420 + (bar % 4) * 170, at);
+  brass.frequency.linearRampToValueAtTime(760 + (bar % 4) * 260, at + CHASE_BAR);
+  brass.connect(out);
+  PUSH.forEach((step, i) => tone(ctx, brass, at + i * third, { type: 'sawtooth', from: semitone(root * 2, step), level: [0.1, 0.055, 0.12][i % 3], attack: 0.014, length: third * 0.92 }));
+  [1, 4, 5, 7, 10, 11].forEach((i) => { // two keys that strike each other
+    const pitch = 2150 + ((i * 5 + bar * 3) % 7) * 190;
+    tone(ctx, out, at + i * third, { type: 'triangle', from: pitch, level: 0.026, length: 0.12 });
+    tone(ctx, out, at + i * third + 0.012, { from: pitch * 1.47, level: 0.018, length: 0.17 });
+  });
+  if (bar % 4 === 3) [0, 7, 10].forEach((step, i) => tone(ctx, brass, at + beat * 2, { type: 'sawtooth', from: semitone(root * 4, step), level: 0.05, attack: beat * 1.3, length: beat * 1.95, detune: i * 6 - 6 })); // horns, once in four
 }
 
 export const hotelSounds = {
@@ -181,14 +200,14 @@ export const hotelSounds = {
     [0, 0.07, 0.12].forEach((later) => puff(this.ctx, this.masterGain, at + later, { type: 'highpass', from: 2400, to: 3600, level: 0.1 * volume, attack: 0.02, length: 0.09 }));
   },
 
-  /** A small brass click: a wheel of the padlock, a fuse in its socket. */
+  /** A small brass click: a latch, a bolt, a hook. */
   playLockClick(level = 1) {
     if (!this.ctx) return;
     const at = this.now();
     puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 2600, to: 1500, q: 2.2, level: 0.16 * level, attack: 0.002, length: 0.05 });
     tone(this.ctx, this.masterGain, at, { type: 'triangle', from: 1180 + Math.random() * 120, level: 0.05 * level, length: 0.06 });
   },
-  /** The padlock springs open and falls. */
+  /** A lock springs open, and a bolt falls back. */
   playUnlock() {
     if (!this.ctx) return;
     const at = this.now();
@@ -196,6 +215,67 @@ export const hotelSounds = {
     puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 1900, to: 700, q: 1.6, level: 0.26, length: 0.12 });
     puff(this.ctx, this.masterGain, at + 0.92, { from: 900, to: 160, level: 0.3, length: 0.24 });
     tone(this.ctx, this.masterGain, at + 0.92, { type: 'triangle', from: 410, to: 300, level: 0.12, length: 0.35 });
+  },
+  /** A guest door is locked from inside: the key turns, and the bolt falls into the frame. */
+  playKeyTurn(level = 1) {
+    if (!this.ctx) return;
+    const { ctx, masterGain: out } = this;
+    const at = this.now() + Math.random() * 0.12;
+    for (let i = 0; i < 3; i++) puff(ctx, out, at + i * 0.055, { type: 'bandpass', from: 3100 - i * 260, q: 4, level: 0.09 * level, attack: 0.001, length: 0.022 });
+    puff(ctx, out, at + 0.24, { type: 'bandpass', from: 1500, to: 620, q: 2, level: 0.24 * level, attack: 0.001, length: 0.06 });
+    tone(ctx, out, at + 0.24, { type: 'triangle', from: 196, to: 92, level: 0.17 * level, length: 0.1 });
+  },
+  /** The Latchkey wakes: from all along the hall keys fly to it and thread themselves on, more and more of them, for so many seconds. */
+  playKeysGather(seconds = 3.2) {
+    if (!this.ctx || !(seconds > 0.3)) return;
+    const { ctx, masterGain: out } = this;
+    const at = this.now();
+    puff(ctx, out, at, { type: 'bandpass', from: 900, to: 2600, q: 1.2, level: 0.16, attack: seconds * 0.7, length: seconds });
+    for (let i = 0; i < 26; i++) {
+      const when = at + seconds * Math.sqrt((i + 0.6) / 26) * 0.97; // the last ones come fastest
+      const pitch = 1650 + ((i * 7) % 11) * 170 + i * 14;
+      tone(ctx, out, when, { type: 'triangle', from: pitch, level: 0.09 + i * 0.003, attack: 0.002, length: 0.2 });
+      tone(ctx, out, when + 0.008, { from: pitch * 1.53, level: 0.045, length: 0.26 });
+    }
+  },
+  /** The ring stands up and falls into its first turn. */
+  playHoopDrop() {
+    if (!this.ctx) return;
+    const { ctx, masterGain: out } = this;
+    const at = this.now();
+    tone(ctx, out, at, { type: 'triangle', from: 140, to: 40, level: 0.42, length: 0.34 });
+    puff(ctx, out, at, { from: 900, to: 120, level: 0.4, attack: 0.002, length: 0.26 });
+    [523, 791, 1187, 1733].forEach((pitch, i) => tone(ctx, out, at + 0.01 * i, { type: 'triangle', from: pitch, to: pitch * 0.985, level: 0.055, length: 0.9 - i * 0.12 }));
+  },
+  /** Two leaves fall together, and a brass bolt goes home. `level` is less when it happens far away. */
+  playBolt(level = 1) {
+    if (!this.ctx) return;
+    const { ctx, masterGain: out } = this;
+    const at = this.now();
+    puff(ctx, out, at + 0.24, { from: 1000, to: 90, level: 0.5 * level, attack: 0.002, length: 0.24 });
+    tone(ctx, out, at + 0.24, { type: 'triangle', from: 124, to: 46, level: 0.3 * level, length: 0.24 });
+    puff(ctx, out, at + 0.36, { type: 'bandpass', from: 2300, to: 1500, q: 3, level: 0.26 * level, attack: 0.001, length: 0.06 });
+    tone(ctx, out, at + 0.42, { type: 'triangle', from: 940, to: 880, level: 0.12 * level, length: 0.24 });
+  },
+  /** One of the keys fits: the bolt springs back and both leaves fly open. */
+  playBoltGives(level = 1) {
+    if (!this.ctx) return;
+    const { ctx, masterGain: out } = this;
+    const at = this.now();
+    tone(ctx, out, at, { type: 'triangle', from: 1320, to: 1180, level: 0.13 * level, length: 0.12 });
+    puff(ctx, out, at + 0.05, { type: 'bandpass', from: 1700, to: 500, q: 1.4, level: 0.42 * level, attack: 0.001, length: 0.12 });
+    puff(ctx, out, at + 0.12, { from: 760, to: 80, level: 0.6 * level, attack: 0.002, length: 0.34 });
+    tone(ctx, out, at + 0.12, { type: 'triangle', from: 150, to: 44, level: 0.3 * level, length: 0.26 });
+  },
+  /** Knuckles on a door, quick and frightened. */
+  playKnocking() {
+    if (!this.ctx) return;
+    const { ctx, masterGain: out } = this;
+    const at = this.now();
+    for (let i = 0; i < 4; i++) {
+      tone(ctx, out, at + i * 0.13, { type: 'triangle', from: 210, to: 96, level: 0.26, length: 0.09 });
+      puff(ctx, out, at + i * 0.13, { type: 'bandpass', from: 820, to: 420, q: 1.8, level: 0.2, attack: 0.001, length: 0.05 });
+    }
   },
   /** A lever, then a heavy gate going up tooth by tooth. */
   playGate() {
@@ -261,7 +341,30 @@ export const hotelSounds = {
     for (let i = 0; i < 6; i++) puff(this.ctx, this.masterGain, at + 0.05 + i * 0.055, { type: 'bandpass', from: 2200 - i * 180, to: 900, q: 3, level: 0.2 - i * 0.025, length: 0.12 });
     tone(this.ctx, this.masterGain, at + 0.12, { type: 'sawtooth', from: 210, to: 70, level: 0.14, attack: 0.05, length: 0.9 });
   },
-  /** One heavy footfall of the Figure or the Stoker; `level` is 0 far off to 1 right beside you. */
+  /** A silver cover on its dish. */
+  playSilver() {
+    if (!this.ctx) return;
+    const at = this.now();
+    [[1480, 0.09, 0.5], [2217, 0.05, 0.42], [3729, 0.025, 0.3]].forEach(([pitch, level, length]) => tone(this.ctx, this.masterGain, at, { from: pitch, level, length }));
+    puff(this.ctx, this.masterGain, at, { type: 'highpass', from: 3400, level: 0.07, attack: 0.001, length: 0.04 });
+  },
+  /** A shovel rings against iron. */
+  playShovel() {
+    if (!this.ctx) return;
+    const at = this.now();
+    [0, 0.11].forEach((late, i) => {
+      [[612, 0.13], [1433, 0.07], [2390, 0.03]].forEach(([pitch, level]) => tone(this.ctx, this.masterGain, at + late, { type: 'triangle', from: pitch * (1 + i * 0.03), level: level * (1 - i * 0.45), length: 0.5 }));
+      puff(this.ctx, this.masterGain, at + late, { type: 'bandpass', from: 2100, to: 900, q: 1.6, level: 0.14 * (1 - i * 0.5), attack: 0.001, length: 0.06 });
+    });
+  },
+  /** A sack of coal: the thud, and lumps that settle. */
+  playSack() {
+    if (!this.ctx) return;
+    const at = this.now();
+    puff(this.ctx, this.masterGain, at, { from: 520, to: 90, level: 0.42, attack: 0.004, length: 0.22 });
+    for (let i = 0; i < 6; i++) puff(this.ctx, this.masterGain, at + 0.05 + i * 0.045 + Math.random() * 0.03, { type: 'bandpass', from: 900 + Math.random() * 900, q: 2, level: 0.09, attack: 0.001, length: 0.03 });
+  },
+  /** One heavy footfall of the Butler or the Stoker; `level` is 0 far off to 1 right beside you. */
   playHunterStep(level = 1) {
     if (!this.ctx) return;
     const at = this.now();
@@ -276,7 +379,7 @@ export const hotelSounds = {
     puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 1500, to: 2100, q: 1.6, level: 0.05 * level, attack: 0.18, length: 0.42 });
     puff(this.ctx, this.masterGain, at + 0.5, { type: 'bandpass', from: 1300, to: 620, q: 1.4, level: 0.07 * level, attack: 0.1, length: 0.6 });
   },
-  /** Eight small feet in a hurry. */
+  /** Something small starts up in a drawer. */
   playSkitter() {
     if (!this.ctx) return;
     const at = this.now();
@@ -330,6 +433,38 @@ export const hotelSounds = {
     puff(this.ctx, this.masterGain, at, { type: 'highpass', from: 4000, level: 0.08, attack: 0.001, length: 0.03 });
     [[2093, 0.16, 1.4], [4186, 0.05, 0.8], [5587, 0.025, 0.5]].forEach(([pitch, level, length]) => tone(this.ctx, this.masterGain, at, { from: pitch, level, length }));
   },
+  /** One second of a clock that is running out. */
+  playTick(level = 1) {
+    if (!this.ctx) return;
+    const at = this.now();
+    puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 2300, q: 5, level: 0.42 * level, attack: 0.001, length: 0.022 });
+    puff(this.ctx, this.masterGain, at + 0.5, { type: 'bandpass', from: 1700, q: 5, level: 0.32 * level, attack: 0.001, length: 0.022 });
+  },
+  /** A key that winds a spring, one notch at a time. */
+  playWind() {
+    if (!this.ctx) return;
+    const at = this.now();
+    for (const late of [0, 0.05]) puff(this.ctx, this.masterGain, at + late, { type: 'bandpass', from: 1900 + Math.random() * 500, q: 4, level: 0.2, attack: 0.001, length: 0.03 });
+    tone(this.ctx, this.masterGain, at, { type: 'triangle', from: 210, to: 260, level: 0.05, length: 0.08 });
+  },
+  /** Every bell on the servants' board, for three seconds: somebody is wanted. */
+  playShiftBells(level = 1) {
+    if (!this.ctx) return;
+    const at = this.now();
+    for (let i = 0; i < 26; i++) {
+      const pitch = [1175, 1319, 1480, 1661, 1865, 2217][(i * 5) % 6];
+      tone(this.ctx, this.masterGain, at + i * 0.115, { type: 'triangle', from: pitch, level: 0.05 * level, attack: 0.002, length: 0.42 });
+      tone(this.ctx, this.masterGain, at + i * 0.115, { from: pitch * 2.7, level: 0.014 * level, length: 0.22 });
+    }
+  },
+  /** The lever of a time clock comes down on a card. */
+  playStamp() {
+    if (!this.ctx) return;
+    const at = this.now();
+    puff(this.ctx, this.masterGain, at, { type: 'bandpass', from: 900, to: 300, q: 1.4, level: 0.4, attack: 0.001, length: 0.09 });
+    tone(this.ctx, this.masterGain, at + 0.02, { type: 'triangle', from: 150, to: 60, level: 0.35, length: 0.16 });
+    tone(this.ctx, this.masterGain, at + 0.24, { from: 1760, level: 0.12, length: 0.9 });
+  },
   /** The bell of the lift. */
   playLiftBell() {
     if (!this.ctx) return;
@@ -356,7 +491,7 @@ export const hotelSounds = {
     puff(this.ctx, this.masterGain, at + 0.2, { from: 210, to: 90, level: 0.12 * level, attack: 0.02, length: 0.2 });
   },
 
-  /** The Concierge's own bell: once when he comes and when he bows, twice when you have to turn round. */
+  /** The Concierge's own bell: once when he calls a room, and once more when you have to stand at its door. */
   playConciergeBell(times = 1, late = 0) {
     if (!this.ctx) return;
     const at = this.now() + late;
@@ -375,13 +510,13 @@ export const hotelSounds = {
     tone(this.ctx, this.masterGain, at, { from: 415, to: 409, level: 0.022 * level, attack: 0.2, length: 0.6 });
   },
 
-  /** Vines close: a whip through leaves, and a creak that tightens. */
-  playSnap() {
-    if (!this.ctx) return;
+  /** A pale flower closes, or the Drip twitches: a whip through leaves, and a creak that tightens. */
+  playSnap(level = 1) {
+    if (!this.ctx || level <= 0.02) return;
     const at = this.now();
-    puff(this.ctx, this.masterGain, at, { type: 'highpass', from: 1600, to: 5200, level: 0.34, attack: 0.004, length: 0.11 });
-    puff(this.ctx, this.masterGain, at + 0.07, { from: 900, to: 160, level: 0.3, attack: 0.003, length: 0.16 });
-    for (let i = 0; i < 7; i++) tone(this.ctx, this.masterGain, at + 0.12 + i * 0.05, { type: 'sawtooth', from: 170 + i * 22, level: 0.03, length: 0.045 });
+    puff(this.ctx, this.masterGain, at, { type: 'highpass', from: 1600, to: 5200, level: 0.34 * level, attack: 0.004, length: 0.11 });
+    puff(this.ctx, this.masterGain, at + 0.07, { from: 900, to: 160, level: 0.3 * level, attack: 0.003, length: 0.16 });
+    for (let i = 0; i < 7; i++) tone(this.ctx, this.masterGain, at + 0.12 + i * 0.05, { type: 'sawtooth', from: 170 + i * 22, level: 0.03 * level, length: 0.045 });
   },
   /** Somebody at the window: one thin note, like a wet finger on a glass. */
   playWatcher() {
@@ -409,10 +544,7 @@ export const hotelSounds = {
 
   /** Rain, thunder far away. */
   playThunder(level = 1) {
-    if (!this.ctx) return;
-    const at = this.now() + 0.7 + Math.random() * 1.4; // it is some way off
-    puff(this.ctx, this.masterGain, at, { from: 300, to: 60, level: 2 * level, attack: 0.25, length: 3.4 });
-    puff(this.ctx, this.masterGain, at + 0.6, { from: 170, to: 45, level: 1.7 * level, attack: 0.5, length: 3.8 });
+    if (this.ctx) thunder(this.ctx, this.masterGain, this.now() + 0.7 + Math.random() * 1.4, level); // it is some way off
   },
 
   // ---------------------------------------------------------------- music

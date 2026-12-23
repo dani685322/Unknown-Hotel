@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { LOST_PROPERTY_DOOR, WARES, canBuy } from '../src/data/lostProperty.js';
+import { WARES, canUse } from '../src/data/lostProperty.js';
+import { shopRoom } from '../src/core/lostThings.js';
+import { seedForFloor } from '../src/world/floors.js';
 import { layOutHotel } from '../src/world/hotelLayout.js';
 import { chooseEntityEncounter, createRoomPlan } from '../src/world/legacyRoomGeneration.js';
 
@@ -9,12 +11,15 @@ const layout = JSON.parse(fs.readFileSync(new URL('../src/assets/rooms/lostprope
 const ware = (id) => WARES.find((one) => one.id === id);
 const lighter = (charges) => ({ id: 'lighter', charges, maxCharges: 100 });
 
-test('the shop always lies behind Door 52, is entered through the middle, and nobody hunts there', () => {
-  for (let seed = 1; seed <= 200; seed++) {
-    assert.equal(createRoomPlan(LOST_PROPERTY_DOOR, seed).roomType, 'lostproperty');
-    assert.equal(layOutHotel(seed)[LOST_PROPERTY_DOOR].entranceX, 0);
-    assert.equal(chooseEntityEncounter({ roomType: 'lostproperty', roomNum: 52, sessionSeed: seed, lastEntityRoom: -10, chance: 1.8 }), null);
+test('the office always lies behind Door 025 and Door C17, is entered through the middle, and nobody hunts there', () => {
+  for (const [floor, door] of [[1, 25], [2, 17]]) for (let i = 1; i <= 100; i++) {
+    const seed = seedForFloor(i, floor);
+    assert.equal(shopRoom(seed), door);
+    assert.equal(createRoomPlan(door, seed).roomType, 'lostproperty');
+    assert.equal(layOutHotel(seed)[door].entranceX, 0);
+    assert.equal(chooseEntityEncounter({ roomType: 'lostproperty', roomNum: door, sessionSeed: seed, lastEntityRoom: -10, chance: 1.8 }), null);
   }
+  assert.equal(shopRoom(seedForFloor(1, 3)), null, 'nobody has time for him on the Back Stairs');
 });
 
 test('there is a place on the counter for everything, within reach', () => {
@@ -26,14 +31,15 @@ test('there is a place on the counter for everything, within reach', () => {
   assert.ok(layout.keeper && layout.bell);
 });
 
-test('nobody is sold what they cannot pay or use', () => {
-  const rich = { gold: 500, hp: 60, inventory: [lighter(20)] };
-  WARES.forEach((one) => assert.deepEqual(canBuy(one, rich), { ok: true }, one.id));
-  WARES.forEach((one) => assert.equal(canBuy(one, { ...rich, gold: one.price - 1 }).poor, true, one.id));
-  assert.equal(canBuy(ware('bandage'), { ...rich, hp: 100 }).ok, false);
-  assert.equal(canBuy(ware('battery'), { ...rich, inventory: [lighter(99)] }).ok, false);
-  assert.equal(canBuy(ware('crucifix'), { ...rich, inventory: [{ id: 'crucifix', charges: 50, maxCharges: 50 }] }).ok, false);
-  assert.equal(canBuy(ware('lockpick'), { ...rich, inventory: [{ id: 'lockpick', charges: 49, maxCharges: 50 }] }).ok, true);
-  assert.equal(canBuy(ware('vitamins'), { ...rich, inventory: Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, charges: 1, maxCharges: 1 })) }).ok, false, 'the bag is full');
-  assert.ok(WARES.reduce((sum, { price }) => sum + price, 0) > 250, 'you have to choose');
+test('nobody swaps for what they cannot use, and gold plays no part in it', () => {
+  const customer = { hp: 60, inventory: [lighter(20)] };
+  WARES.forEach((one) => assert.deepEqual(canUse(one, customer), { ok: true }, one.id));
+  assert.equal(canUse(ware('bandage'), { ...customer, hp: 100 }).ok, false);
+  assert.equal(canUse(ware('battery'), { ...customer, inventory: [lighter(99)] }).ok, false);
+  assert.equal(canUse(ware('battery'), { ...customer, inventory: [] }).ok, false, 'no light that it would fit');
+  assert.equal(canUse(ware('crucifix'), { ...customer, inventory: [{ id: 'crucifix', charges: 50, maxCharges: 50 }] }).ok, false, 'fifty of a kind fill a slot');
+  assert.equal(canUse(ware('lockpick'), { ...customer, inventory: [{ id: 'lockpick', charges: 49, maxCharges: 50 }] }).ok, true);
+  assert.equal(canUse(ware('vitamins'), { ...customer, inventory: Array.from({ length: 6 }, (_, i) => ({ id: `x${i}`, charges: 1, maxCharges: 1 })) }).ok, false, 'the bag is full');
+  const all = [...WARES.map(({ words }) => words), canUse(ware('bandage'), { ...customer, hp: 100 }).why];
+  assert.ok(all.every((text) => !/gold|price/i.test(text)));
 });

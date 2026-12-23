@@ -1,20 +1,20 @@
-// The floor plan of the whole hotel: where each of the 101 rooms stands, end to end along -z, and where its doors are.
+// The floor plan of the whole hotel: where each of its rooms stands, end to end along -z, and where its doors are.
 // Worked out once from the seed, so every player in a run shares the same building.
 import { createRoomPlan } from './legacyRoomGeneration.js';
+import { lastRoomOf } from './floors.js';
 
-export const LAST_ROOM = 100;
 export const DUPE_DOOR_X = 2.4;
 /** How close to the wall ahead and behind a player may stand, and half the width they can walk through in a doorway. */
 const AHEAD = 0.9;
 const BEHIND = 0.55;
 const DOORWAY = 0.72;
-/** The door slams shut behind you here: nobody walks out on Seek or the Figure. */
-const SEALED = new Set(['seek', 'library']);
+/** The door shuts behind you here: what begins in these rooms ends in them. */
+const SEALED = new Set(['seek', 'dining', 'finale', 'timeoffice']);
 
 export function layOutHotel(seed) {
   let originZ = 0;
   let entranceX = 0;
-  return Array.from({ length: LAST_ROOM + 1 }, (_, roomNum) => {
+  return Array.from({ length: lastRoomOf(seed) + 1 }, (_, roomNum) => {
     const { roomType, width, length, rng } = createRoomPlan(roomNum, seed);
     // The first number a dupe room draws decides which of its two doors is real (see createRoom).
     const exitX = roomType === 'dupe' ? (rng() < 0.5 ? -DUPE_DOOR_X : DUPE_DOOR_X) : 0;

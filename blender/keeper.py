@@ -1292,8 +1292,46 @@ def keeper(stage):
         return v
     play(stage, 'shy', 1.5, ducking)
 
+    # ---- idle_2: the tower of hats slowly goes over while he polishes. He only notices when the top one is nearly gone;
+    # the leather glove goes up by itself, pushes it straight in two shoves and pats it. Nothing has happened.
+    tower = lambda k: {f'hat_{i}.r': (0.25 * k, (0.7 + 0.42 * i) * k, 0) for i in range(1, 8)}
+    helped = {'a2.sh': (0.0, -0.01, 0.045), 'a2.pole': (1, -0.1, -0.35)}
+    straighten = between([
+        (0.00, {}),
+        (0.70, {'body.r': (5.4, -0.5, 2.0), 'head.r': (8.5, -5.0, -11.0), **tower(0.35)}),
+        (1.35, {'body.r': (5.6, 0.2, 3.0), 'head.r': (9.0, -2.0, -13.0), **tower(1.0), **hand(1, (-0.31, -0.36, 1.45), (0.10, -0.1, 1), head_=0.7)}),
+        (1.62, {'body.r': (5.0, 0.6, 2.4), 'head.r': (6.0, 0.0, -8.0), 'lamps.s': (1.04, 1, 1.06), **tower(1.45)}),
+        (1.74, {'body.r': (3.4, 0.6, 1.5), 'head.r': (-3.0, 3.0, -1.0), 'lamps.s': (1.12, 1, 1.18), **tower(1.62), **hand(1, (-0.33, -0.38, 1.50), (-0.05, -0.2, 1), (0.6, -0.6, 0), head_=0.4)}),
+        (1.98, {'body.r': (2.0, 2.6, 2.0), 'head.r': (-2.0, 7.0, 3.0), 'lamps.s': (1.10, 1, 1.15), **tower(1.70), **hand(2, (0.56, -0.36, 1.62), (-0.05, -0.35, 1), (-0.9, 0, 0.2), (1, 0.0, -0.4)), 'a2.sh': (0, -0.01, 0.03), **hand(1, (-0.33, -0.38, 1.50), (-0.05, -0.2, 1), (0.6, -0.6, 0), head_=0.4)}),
+        (2.22, {'body.r': (1.4, 4.4, 2.6), 'head.r': (0.0, 11.0, 5.0), **tower(1.72), **helped, 'grip': (0.94,)}),
+        (2.32, {'body.r': (1.4, 4.2, 2.6), 'head.r': (0.0, 11.0, 5.0), **tower(1.66), **helped, 'grip': (1,)}),
+        (2.44, {'body.r': (1.8, 3.6, 2.2), 'head.r': (1.0, 9.0, 4.0), **tower(0.75), **helped, 'grip': (1,)}),
+        (2.58, {'body.r': (1.8, 3.8, 2.2), 'head.r': (1.0, 9.5, 4.0), **tower(0.82), **helped, 'grip': (1,)}),
+        (2.70, {'body.r': (2.4, 2.4, 1.8), 'head.r': (2.0, 7.0, 3.0), **tower(-0.16), **helped, 'grip': (1,)}),
+        (2.84, {'body.r': (2.4, 2.8, 1.8), 'head.r': (1.5, 8.0, 3.0), **tower(0.04), **helped, 'grip': (0.90,)}),
+        (2.94, {'body.r': (2.6, 2.6, 1.6), 'head.r': (3.0, 7.0, 3.0), **tower(0.0), **helped, 'grip': (1,)}),
+        (3.10, {'body.r': (2.8, 1.6, 1.2), 'head.r': (0.0, 5.0, 4.0), 'grip': (0.35,), 'a2.sh': (0, 0, 0.028), **hand(2, (0.52, -0.40, 1.50), (0, -0.6, 0.8), (-0.6, 0, -0.6), (1, 0.1, -0.3))}),
+        (3.40, {'body.r': (4.0, -0.8, 0.4), 'head.r': (2.0, 1.0, 5.0), **hand(2, (0.474, -0.492, 1.140), (-0.20, -1, 0.05))}),
+        (3.66, {'body.r': (4.4, -1.2, 0.2), 'head.r': (3.5, -3.0, 2.0)}),
+        (4.00, {})])
 
-CLIPS = {'idle': 120, 'greet': 54, 'offer': 42, 'sell': 39, 'sorry': 42, 'shy': 45}
+    def tower_going(u):
+        t = u * 4.0
+        v = straighten(t)
+        breath = sin(2 * u * TAU)
+        v['body.l'] = plus(v['body.l'], (0, 0, 0.005 * breath))
+        v['a4.at'] = plus(v['a4.at'], (0, -0.004 * breath, 0.003 * breath))
+        turn = TAU * (ease(t, 0.0, 1.55) + ease(t, 3.25, 3.95))          # the mitten stops when he notices, and goes on afterwards
+        v['a3.at'] = plus(v['a3.at'], (0.055 * (cos(turn) - 1), 0.045 * sin(turn), 0))
+        v['a3.way'] = plus(v['a3.way'], (0.12 * sin(turn), 0, 0))
+        blink = max(bell(t - 1.68, 0.045), bell(t - 3.18, 0.05), bell(t - 3.36, 0.05))
+        v['lamps.s'] = (v['lamps.s'][0], 1, v['lamps.s'][2] * (1 - 0.93 * blink))
+        v['watch.r'] = plus(v['watch.r'], (0, 7.5 * sin(5 * u * TAU), 3 * sin(5 * u * TAU)))
+        return v
+    play(stage, 'idle_2', 4.0, tower_going)
+
+
+CLIPS = {'idle': 120, 'greet': 54, 'offer': 42, 'sell': 39, 'sorry': 42, 'shy': 45, 'idle_2': 120}
 
 
 # ================================================================ out of the door
@@ -1585,7 +1623,7 @@ def pictures(wanted):
         scene.render.engine = 'BLENDER_WORKBENCH'
         scene.view_settings.view_transform = 'Standard'
         scene.display.shading.light, scene.display.shading.color_type, scene.display.shading.show_shadows = 'STUDIO', 'VERTEX', False
-    looks = {'idle': (0.25, -2.25, 1.66), 'sell': (0.95, -2.05, 1.72)}
+    looks = {'idle': (0.25, -2.25, 1.66), 'idle_2': (0.25, -2.6, 1.80), 'sell': (0.95, -2.05, 1.72)}
     for clip, n in CLIPS.items():
         if quick or 'moves' in wanted or clip in wanted:
             tiles = []

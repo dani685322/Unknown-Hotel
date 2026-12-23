@@ -563,8 +563,9 @@ HIP = Vector((0.108, 0.0, 0.745))
 
 def leg_parts(s):
     hip = Vector((s * HIP.x, 0, HIP.z))
-    pts = curve([hip + Vector((s * -0.012, 0.0, 0.075)), hip + Vector((0, 0, -0.02)), hip + Vector((s * 0.008, -0.010, -0.20)), hip + Vector((s * 0.012, -0.002, -0.36)), hip + Vector((s * 0.014, 0.004, -0.495))], 3)
-    width = [(0, 0.060), (0.12, 0.092), (0.3, 0.094), (0.55, 0.082), (0.8, 0.083), (0.93, 0.088), (1, 0.080)]
+    pts = curve([hip + Vector((s * -0.004, 0.0, 0.030)), hip + Vector((0, 0, -0.02)), hip + Vector((s * 0.008, -0.010, -0.20)), hip + Vector((s * 0.012, -0.002, -0.36)), hip + Vector((s * 0.014, 0.004, -0.495))], 3)
+    width = [(0, 0.040), (0.06, 0.066), (0.14, 0.084), (0.32, 0.094),   # short above the hip: a raised thigh must not come out at the back
+             (0.55, 0.082), (0.8, 0.083), (0.93, 0.088), (1, 0.080)]
     crease = lambda t, a: 0.05 * math.sin(38 * t + 1.8 * math.sin(a + s * 0.7)) * ease(0.62, 0.8, t) * (1 - ease(0.94, 1.0, t)) + 0.03 * math.sin(30 * t + a) * math.exp(-((t - 0.5) / 0.08) ** 2)
     size = lambda t: profile(width, t)[0]
     leg = tint(sweep('trouser', matte, pts, size, lambda t: size(t) * 1.05, (0, 1, 0), 12, 1, crease), TROUSER, 0.15)
@@ -633,15 +634,118 @@ for o in under:
         w = ease(0.005, -0.055, (unseat @ v.co).z)
         e.color = [lerp(a, b, w) for a, b in zip(e.color, c)]
 head = [*under, mop]
-pivot('body', (0, 0, 0), body)
+
+
+# ---------------------------------------------------------------- joints
+# Knees, ankles, elbows and the waist seam of the coat: a finished (and shaded) tube is cut at one of its rings and both
+# ends get a dome around the middle of that ring, so that they turn in each other like a ball in its socket.
+def joint(obj, sides, ring, deep, names, domes=(32, 62), tip=True, mat=None):
+    """Cuts a loft of `sides` corners per ring. Returns (first part, second part, hinge). `deep`: half height of the dome."""
+    mesh = obj.data
+    spots = [v.co.copy() for v in mesh.vertices]
+    tones = [tuple(e.color) for e in mesh.color_attributes['Col'].data]
+    rows = [(spots[i:i + sides], tones[i:i + sides]) for i in range(0, len(spots), sides)]
+    middle = lambda row: sum(row, Vector()) / len(row)
+    hinge = middle(rows[ring][0])
+    step = (middle(rows[ring + 1][0]) - middle(rows[ring - 1][0])).normalized()
+    out = []
+    for name, part, way in ((names[0], rows[:ring + 1], step), (names[1], rows[ring:][::-1], -step)):
+        last, tone = part[-1]
+        part = part + [([hinge + (p - hinge) * math.cos(math.radians(a)) + way * deep * math.sin(math.radians(a)) for p in last], tone) for a in domes]
+        bm = bmesh.new()
+        vs = [[bm.verts.new(p) for p in row] for row, _ in part]
+        colors = [c for _, row in part for c in row]
+        for low, high in zip(vs, vs[1:]):
+            for i in range(sides):
+                bm.faces.new((low[i], low[(i + 1) % sides], high[(i + 1) % sides], high[i]))
+        bm.faces.new(list(reversed(vs[0])))
+        if tip:
+            top = bm.verts.new(hinge + way * deep)
+            colors.append(tuple(sum(c[k] for c in tone) / len(tone) for k in range(4)))
+            for i in range(sides):
+                bm.faces.new((vs[-1][i], vs[-1][(i + 1) % sides], top))
+        else:
+            bm.faces.new(vs[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        piece = paint(add(name, bm, mat or obj.data.materials[0]))
+        for entry, c in zip(piece.data.color_attributes['Col'].data, colors):
+            entry.color = c
+        out.append(piece)
+    bpy.data.objects.remove(obj)
+    return out[0], out[1], hinge
+
+
+def ring_at(obj, sides, z):
+    """The number of the ring whose middle is nearest to a height."""
+    count = len(obj.data.vertices) // sides
+    height = lambda i: sum(v.co.z for v in obj.data.vertices[i * sides:(i + 1) * sides]) / sides
+    return min(range(1, count - 1), key=lambda i: abs(height(i) - z))
+
+
+def in_matte(obj):
+    obj.data.materials[0] = matte
+    return obj
+
+
+def in_leather(obj):
+    obj.data.materials[0] = leather
+    return obj
+
+
+JOINTS, limbs = {}, {}
+for s, side in ((-1, 'left'), (1, 'right')):
+    trouser, hem, boot, sole, lace_low, lace_mid, lace_high = legs[s]
+    thigh, shin, knee = joint(trouser, 12, ring_at(trouser, 12, 0.43 * tall), 0.085 * tall, ('thigh', 'shin'))
+    low, shaft, ankle = joint(boot, 16, 5, 0.086 * tall, ('boot', 'shaft'), domes=(35, 65))
+    in_matte(shaft)                                   # the few centimetres under the trouser leg: no material of their own
+    limbs[side] = [thigh], [shin, hem, shaft, lace_high], [low, sole, in_leather(lace_low), in_leather(lace_mid)]
+    sleeve, cuff, hand = left if s < 0 else right
+    upper, fore, elbow = joint(sleeve, 12, ring_at(sleeve, 12, 1.035 * tall), 0.074 * tall, ('sleeve', 'forearm'))
+    limbs[side] += [upper], [fore, cuff, hand]
+    JOINTS[side] = knee, ankle, elbow
+# The skirt of the coat swings by itself, with its pockets and the four lower buttons. The front panel is an open sheet.
+skirt, bodice, waist = joint(coat, SIDES, 3 + heights[1:].index(0.99), 0.180 * tall, ('skirt', 'coat'), domes=(22, 46), tip=False)
+waist = Vector((0, 0, waist.z))
+WIDE = 6 + 3                                          # corners per row of the panel (see slab)
+sheet_, shades_ = [v.co.copy() for v in panel.data.vertices], [tuple(e.color) for e in panel.data.color_attributes['Col'].data]
+rows = [(sheet_[i:i + WIDE], shades_[i:i + WIDE]) for i in range(0, len(sheet_), WIDE)]
+cut = min(range(len(rows)), key=lambda i: abs(rows[i][0][4].z - waist.z))
+
+
+def tucked(row, down):
+    """One more row, bent into the coat, so that no gap shows at the seam."""
+    return [Vector((p.x * 0.93, p.y * 0.90, p.z + (-0.035 if down else 0.035))) for p in row[0]], row[1]
+
+
+sheets = []
+for name, part in (('panel', [tucked(rows[cut], True)] + rows[cut:]), ('panel_low', rows[:cut + 1] + [tucked(rows[cut], False)])):
+    piece = paint(loft(name, accent, [row for row, _ in part], wrap=False))
+    outwards = sum(f.normal.y * f.area for f in piece.data.polygons)      # an open sheet: make sure all of it faces the front
+    if outwards > 0:
+        piece.data.flip_normals()
+    print('MODEL sheet', name, round(outwards, 4), round(sum(f.normal.y * f.area for f in piece.data.polygons), 4))
+    for entry, c in zip(piece.data.color_attributes['Col'].data, [c for _, row in part for c in row]):
+        entry.color = c
+    sheets.append(piece)
+bpy.data.objects.remove(panel)
+low_metal = [b for b in metal if sum(v.co.z for v in b.data.vertices) / len(b.data.vertices) < 0.90 * tall]
+body = [bodice, sheets[0], collar, *[b for b in metal if b not in low_metal], *scarf, strap, *bag_parts, *bag_metal]
+skirt_parts = [skirt, sheets[1], *trim[2:], *low_metal]
+
+body_node = pivot('body', (0, 0, 0), body)
+pivot('skirt', waist, skirt_parts, body_node)
 head_node = pivot('head', NECK, head)
 pivot('cap', NECK, cap, head_node)                        # its own part, so that the game can put another hat there (hats.glb)
-pivot('leftArm', (-SHOULDER.x, 0, SHOULDER.z), left)
-arm = pivot('rightArm', SHOULDER, right)
-print('MODEL hinges', [tuple(round(v, 3) for v in h) for h in (NECK, SHOULDER, grip, HIP)])
-pivot('lantern', grip, lantern, arm)
-pivot('leftLeg', (-HIP.x, 0, HIP.z), legs[-1])
-pivot('rightLeg', HIP, legs[1])
+for side, s in (('left', -1), ('right', 1)):
+    knee, ankle, elbow = JOINTS[side]
+    thigh, shin, foot, upper, fore = limbs[side]
+    arm = pivot(f'{side}Arm', (s * SHOULDER.x, 0, SHOULDER.z), upper)
+    pivot(f'{side}Forearm', elbow, fore, arm)
+    if s > 0:
+        pivot('lantern', grip, lantern, arm)
+    leg = pivot(f'{side}Leg', (s * HIP.x, 0, HIP.z), thigh)
+    pivot(f'{side}Foot', ankle, foot, pivot(f'{side}Shin', knee, shin, leg))
+print('MODEL hinges', [tuple(round(v, 3) for v in h) for h in (NECK, SHOULDER, grip, HIP, waist, *JOINTS['left'], *JOINTS['right'])])
 for o in bpy.data.objects:
     if o.type == 'MESH':
         print('MODEL part', o.name, sum(len(p.vertices) - 2 for p in o.data.polygons), [m.name for m in o.data.materials])

@@ -1,6 +1,6 @@
 // The wings of the hotel: every stretch of rooms has its own wallpaper, carpet and light. Pure, so it can be tested.
 import { createSeededRng } from './legacyRoomGeneration.js';
-import { floorOfRun } from './floors.js';
+import { floorRecord } from './floors.js';
 
 /**
  * paper: ground, stripe or second tone, motif, and the fine line in gold or silver. carpet: ground, pattern, motif.
@@ -51,6 +51,10 @@ export const DEPTHS = {
     name: 'The Diggings', kit: 'mine', wall: 'rock', tones: ['#3d3229', '#191410', '#6a5844'], ground: 'gravel', soil: ['#3a2f26', '#1d1712', '#5b4c3c'],
     lamp: 0xff9a45, glow: 0xffc080, sky: [0x4e3c2b, 0x120d09], fog: 0x080504,
   },
+  luggage: {
+    name: 'The Luggage Tunnels', kit: 'luggage', wall: 'brick', tones: ['#8d8576', '#3a342c', '#b9b09c'], ground: 'flags', soil: ['#4c463c', '#25211b', '#6d6454'],
+    lamp: 0xffc47a, glow: 0xffdca8, sky: [0x5e5240, 0x17130e], fog: 0x0a0806,
+  },
   drowned: {
     name: 'The Drowned Cellars', kit: 'vault', wall: 'brick', tones: ['#2f4440', '#121a18', '#6d8577'], ground: 'flags', soil: ['#2f3a38', '#141a19', '#4c5c57'],
     lamp: 0x9fe0cc, glow: 0xc8fff0, sky: [0x34504c, 0x08100f], fog: 0x03090a, flood: { y: 0.05, color: '#0d1f1e' }, // ankle-deep
@@ -67,12 +71,11 @@ export const DEPTHS = {
 /** Colours and patterns of a wing or a depth. */
 export const styleOf = (name) => WINGS[name] ?? DEPTHS[name];
 
-/** The first room of each stretch. Seek (35), the library (50) and the courtyard (90) lie on the borders. */
-export const WING_STARTS = [0, 17, 36, 51, 68, 91];
 
 /** Which wing each stretch belongs to. The lobby is always crimson, the others come in a different order in every run. */
 export function wingOrder(seed) {
-  if (floorOfRun(seed) === 2) return Object.keys(DEPTHS); // the way down is always the same
+  const { stretches } = floorRecord(seed);
+  if (stretches) return stretches.map(({ style }) => style);
   const rng = createSeededRng((seed ^ 0x77e11a5) >>> 0);
   const others = Object.keys(WINGS).slice(1);
   for (let i = others.length - 1; i > 0; i--) {
@@ -83,9 +86,15 @@ export function wingOrder(seed) {
 }
 
 export function wingOf(roomNum, seed) {
-  const stretch = WING_STARTS.findLastIndex((start) => roomNum >= start);
+  const { stretches, starts } = floorRecord(seed);
+  if (stretches) return (stretches.findLast(({ from }) => roomNum >= from) ?? stretches[0]).style;
+  const stretch = starts.findLastIndex((start) => roomNum >= start);
   return wingOrder(seed)[Math.max(0, stretch)];
 }
 
 /** The name to show when a door leads into another wing, or null. */
-export const newWing = (roomNum, seed) => (roomNum > 0 && WING_STARTS.includes(roomNum) ? styleOf(wingOf(roomNum, seed)).name : null);
+export function newWing(roomNum, seed) {
+  const { stretches, starts } = floorRecord(seed);
+  if (stretches) return (roomNum > 0 && stretches.find(({ from }) => from === roomNum)?.name) || null;
+  return roomNum > 0 && starts.includes(roomNum) ? styleOf(wingOf(roomNum, seed)).name : null;
+}

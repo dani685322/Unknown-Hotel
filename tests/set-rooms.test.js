@@ -4,7 +4,7 @@ import test from 'node:test';
 import { lightning, sparking } from '../src/graphics/flashes.js';
 import { createRoomPlan, specialRoomsOf } from '../src/world/legacyRoomGeneration.js';
 import { SPECIAL_ROOMS, isOnFloor } from '../src/world/specialRooms.js';
-import { seedForFloor } from '../src/world/floors.js';
+import { lastRoomOf, placeOf, sceneOf, seedForFloor } from '../src/world/floors.js';
 import { createWalkGrid, findPath } from '../src/entities/pathing.js';
 
 const asset = (name) => new URL(`../src/assets/rooms/${name}`, import.meta.url);
@@ -15,9 +15,10 @@ const contentsOf = (file) => {
 
 const SEED = 1;
 const BELOW = seedForFloor(SEED, 2);
-const special = Object.keys(SPECIAL_ROOMS).map((kind) => { const seed = isOnFloor(kind, 1) ? SEED : BELOW; return [SPECIAL_ROOMS[kind].fixed ?? [...specialRoomsOf(seed)].find(([, name]) => name === kind)[0], kind, seed]; });
+const STAIRS = seedForFloor(SEED, 3);
+const special = Object.keys(SPECIAL_ROOMS).map((kind) => { const seed = isOnFloor(kind, 1) ? SEED : BELOW; return [SPECIAL_ROOMS[kind].placed ? placeOf(kind, seed) : [...specialRoomsOf(seed)].find(([, name]) => name === kind)[0], kind, seed]; });
 
-for (const [roomNum, file, seed = SEED] of [[0, 'lobby'], [0, 'lowerlobby', BELOW], [90, 'courtyard'], [100, 'exit'], [35, 'railway', BELOW], [50, 'boilerhouse', BELOW], [100, 'winder', BELOW], ...special]) {
+for (const [roomNum, file, seed = SEED] of [[0, 'lobby'], [0, 'lowerlobby', BELOW], [17, 'courtyard'], [85, 'library'], [100, 'exit'], [37, 'railway', BELOW], [77, 'boilerhouse', BELOW], [100, 'winder', BELOW], [0, 'backhall', STAIRS], [36, 'timeoffice', STAIRS], ...special]) {
   const layout = JSON.parse(fs.readFileSync(asset(`${file}-layout.json`), 'utf8'));
   const { nodes, scenes } = contentsOf(`${file}.glb`);
 
@@ -25,7 +26,7 @@ for (const [roomNum, file, seed = SEED] of [[0, 'lobby'], [0, 'lowerlobby', BELO
     const plan = createRoomPlan(roomNum, seed);
     assert.deepEqual({ width: plan.width, length: plan.length, height: plan.height }, layout.size);
     const names = new Set(scenes[0].nodes.map((index) => nodes[index].name));
-    [...layout.placements, ...(layout.moving ?? [])].forEach(({ piece }) => assert.ok(names.has(piece), `${piece} is missing from ${file}.glb`));
+    [...layout.placements, ...(layout.moving ?? [])].filter(({ piece }) => !(file === 'railway' && /^eyes_/.test(piece))).forEach(({ piece }) => assert.ok(names.has(piece), `${piece} is missing from ${file}.glb`)); // setRooms.js leaves those out as well
     const hasPart = (piece, part) => nodes.find(({ name }) => name === piece).children.some((index) => nodes[index].name === part);
     layout.moving?.forEach(({ piece, node, axis }) => {
       assert.ok(hasPart(piece, node), `${piece} has no part called ${node}`);
@@ -54,6 +55,16 @@ for (const [roomNum, file, seed = SEED] of [[0, 'lobby'], [0, 'lowerlobby', BELO
     assert.ok(!layout.colliders.some((c) => c.maxX > -1.1 && c.minX < 1.1 && c.maxZ > -3), 'nothing stands in the entrance');
   });
 }
+
+test('the hotel ends in the Power House with its lift, and the Cellars in the Winding House with the coal cage', () => {
+  assert.deepEqual([lastRoomOf(SEED), sceneOf('finale', SEED), lastRoomOf(BELOW), sceneOf('finale', BELOW)], [100, 'finale', 100, 'winder']);
+  const source = fs.readFileSync(new URL('../src/world/setRooms.js', import.meta.url), 'utf8');
+  assert.match(source, /finale: \{ file: 'exit', plan: exit \}/);
+  assert.match(fs.readFileSync(new URL('../src/props/hotelModels.js', import.meta.url), 'utf8'), /exit\.glb/, 'the Power House is loaded with the hotel');
+  // The switchboard's lobby stays in the project, unused, so that it can come back.
+  assert.match(source, /checkout: \{ file: 'lobby', plan: turned\(withDoor\(lobby\)\) \}/);
+  for (const file of ['exit', 'winder']) assert.ok(JSON.parse(fs.readFileSync(asset(`${file}-layout.json`), 'utf8')).lift, `${file} has its way out`);
+});
 
 /** The most times a light gets clearly brighter within any one second. */
 const flashesPerSecond = (level) => {

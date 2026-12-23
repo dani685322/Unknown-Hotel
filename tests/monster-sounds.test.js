@@ -16,6 +16,8 @@ test('every monster is louder the closer it comes', () => {
   assert.ok(voice({ rushEntity: { delayTimer: 2, ...at(0, 60) } }, 'rush').level > 0.05, 'Rush is announced before he can be seen');
   assert.equal(voice({ rushEntity: { delayTimer: 0, isAmbush: true, ...at(0, 5) } }, 'ambush').kind, 'ambush');
   assert.ok(voice({ rushEntity: { delayTimer: 0, kind: 'clatter', ...at(0, 5) } }, 'clatter').level > 0.5);
+  assert.ok(voice({ seekEntity: { mode: 'rattles', ...at(0, 5) } }, 'tries').level > 0.5, 'at a bolted door you hear the keys and not the rolling');
+  assert.equal(voice({ seekEntity: { mode: 'rattles', ...at(0, 5) } }, 'seek'), undefined);
   assert.deepEqual(voicesOf({ playerPos: { x: 0, z: 0 } }), []);
 });
 

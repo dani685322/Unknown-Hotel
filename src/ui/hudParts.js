@@ -31,7 +31,7 @@ export function slotNote(item) {
 
 // Messages are written with a leading emoji, which says what kind they are. The screen shows the kind instead.
 const DANGER = ['⚡', '🟢', '🏃', '👁', '🕯', '💥', '🖐', '🕷', '🌑', '🪫'];
-const GOOD = ['✨', '🔓', '🔑', '🗝', '✝', '🩹', '💊', '🪙', '🧳', '📚', '🔦', '👑'];
+const GOOD = ['✨', '🔓', '🔑', '🗝', '🔕', '🩹', '☕', '🪙', '🧳', '📚', '🔦', '👑'];
 const LEADING = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f)+\s*/u;
 
 /** Splits a message into its kind ('danger', 'good' or 'info') and plain text. */

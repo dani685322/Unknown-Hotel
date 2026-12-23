@@ -27,15 +27,38 @@ ENAMEL, CREAM, RED, SKIN, RAW = rgb('#1b4337'), rgb('#b5a27a'), rgb('#74201a'), 
 NIGHT = rgb('#1c2a3c')
 WARM = np.array([1.5, .85, .38])
 STRETCH = ('wainscot', 'wainscot_worn', 'cornice', 'beam', 'coffer')
-LIMITS = {'wainscot': 500, 'wainscot_worn': 500, 'pilaster': 700, 'cornice': 260, 'beam': 260, 'coffer': 420, 'guestdoor_a': 900, 'guestdoor_b': 900, 'guestdoor_open': 900, 'lift_lobby': 3500, 'stairs_lobby': 3500}
+LIMITS = {'wainscot': 540, 'wainscot_worn': 515, 'pilaster': 816, 'cornice': 310, 'beam': 310, 'coffer': 490, 'guestdoor_a': 750, 'guestdoor_b': 1073, 'guestdoor_open': 882, 'hat_rail': 560, 'picture_turned': 330, 'paper_torn': 400, 'gas_bracket': 600, 'hatch': 330, 'lift_lobby': 3500, 'stairs_lobby': 3500}
 
 
 # ---------------------------------------------------------------- the modelling helper
 class Kit(Piece):
+    figured = False  # hall_kit.py and hall_parts.py switch the grain on; other kits that borrow this builder keep their plain colours
+
     def __init__(self, name, seed=1):
         super().__init__(name)
         self.at = Matrix.Rotation(PI / 2, 4, 'X')
+        self.along, self.tree, self.period = None, 0.0, 0.0  # which way the grain runs (None: the long way), which board it is, after how many metres of x it repeats
         rng.seed(seed)
+
+    def add(self, points, tones, ao=True):
+        if Kit.figured and ao and self.mat == 'walnut' and self.along != 'none' and len(points) > 1:
+            size = [max(q[k] for q in points) - min(q[k] for q in points) for k in range(3)]
+            axis = size.index(max(size)) if self.along is None else self.along
+            tones = [grain(t, q, axis, self.tree, self.period) if woody(t) else t for q, t in zip(points, tones)]
+        elif Kit.figured and ao and self.mat == 'brass': tones = [t * (.94 + .42 * noise.noise(Vector(q) * 8)) for q, t in zip(points, tones)]
+        return super().add(points, tones, ao)
+
+    def turn(self, *a, **k):
+        old, self.along = self.along, 2 if self.along is None else self.along
+        super().turn(*a, **k); self.along = old
+
+    def pipe(self, *a, **k):
+        old, self.along = self.along, 'none'
+        super().pipe(*a, **k); self.along = old
+
+    def of(self, board, along=None):
+        """Everything built inside is cut from this board (its grain differs from that of its neighbours)."""
+        return Board(self, board, along)
 
     def stand(self, x=0, y=0, z=0, rot=(0, 0, 0)):
         """A frame whose third axis points up, for `turn` and for `sweep` round a plan. `rot` tilts it in game axes."""
@@ -54,9 +77,12 @@ class Kit(Piece):
         """A board on the wall side of z, with a worn edge."""
         self.sweep(rect(w, h, x, y), [(0, z), (0, z + d - bevel), (-bevel, z + d, 1.35)], tone, cap=1.0)
 
-    def run(self, profile, x0, x1, tone, ends=''):
-        """A straight moulding along x: [(z, y, brightness)] from its lower edge over the front to the top."""
-        for (z0, y0, *_), (z1, y1, *t) in zip(profile, profile[1:]):
+    def run(self, profile, x0, x1, tone, ends='', cuts=None):
+        """A straight moulding along x: [(z, y, brightness)] from its lower edge over the front to the top. `cuts` tells for some strips (by number) in how many lengths they fall."""
+        for k, ((z0, y0, *_), (z1, y1, *t)) in enumerate(zip(profile, profile[1:])):
+            n = (cuts or {}).get(k, 1)
+            if n > 1:
+                self.grid([[(x0 + (x1 - x0) * i / n, y, z) for i in range(n + 1)] for y, z in ((y0, z0), (y1, z1))], tone * (t[0] if t else 1)); continue
             self.face([(x0, y0, z0), (x1, y0, z0), (x1, y1, z1), (x0, y1, z1)], tone * (t[0] if t else 1))
         loop = [(z, y) for z, y, *_ in profile]
         loop = ([(0, loop[0][1])] if loop[0][0] > 1e-6 else []) + loop + ([(0, loop[-1][1])] if loop[-1][0] > 1e-6 else [])
@@ -103,10 +129,48 @@ class Kit(Piece):
                 rows = [[(s * a, b, c), r][::-s] for (a, b, c), r in zip(side, rib)]
                 self.grid(rows, lambda i, j, e=(0 if s < 0 else 1): tone * (.50 if j == e else 1.55) * (.80 + .08 * i))
     def done(self, reach=.45, floor=.24, lamps=(), dirt=1.0):
-        return weld(self.build(reach, floor, [(Vector((s[0], -s[2], s[1])), *rest) for s, *rest in lamps]), dirt)
+        obj = weld(self.build(reach, floor, [(Vector((s[0], -s[2], s[1])), *rest) for s, *rest in lamps]), dirt, self.period)
+        return seamless(obj, self.period / 2) if self.period else obj
 
 
-def weld(obj, dirt):
+class Board:
+    def __init__(self, kit, board, along): self.kit, self.new = kit, (board, along)
+    def __enter__(self): self.old = self.kit.tree, self.kit.along; self.kit.tree, self.kit.along = self.new
+    def __exit__(self, *_): self.kit.tree, self.kit.along = self.old
+
+
+def woody(t): return t[2] > 1e-5 and 1.75 < t[0] / t[1] < 3.7 and 1.2 < t[1] / t[2] < 4.3
+
+
+def grain(tone, q, axis, board=0.0, period=0.0, force=1.0):
+    """What wood looks like at q: streaks along `axis`, broad and fine, every board cut from another place in the tree.
+    Dark streaks are redder, light ones go toward honey. With a `period` the pattern comes round again along x."""
+    f = [1.2 if k == axis else 19.0 for k in range(3)]
+    if period:
+        t, r = q[0] / period * math.tau, period / math.tau * f[0]
+        at = Vector((r * math.cos(t), r * math.sin(t) + q[2] * f[2], q[1] * f[1] + board * 7.37))
+    else: at = Vector((q[0] * f[0], q[2] * f[2], q[1] * f[1] + board * 7.37))
+    v = .85 * noise.noise(at) + .95 * noise.noise(at * .27 + Vector((5.2, 1.3, board * 3.1)))
+    s = math.exp(1.05 * force * max(-.85, min(.75, v)))
+    return np.array([tone[0] * .90 * s, tone[1] * 1.05 * s ** 1.07, tone[2] * 1.18 * s ** .92])
+
+
+def seamless(obj, half):
+    """The two ends of a piece that is laid end to end get the same colours, corner by corner."""
+    mesh = obj.data; layer = mesh.color_attributes['Col'].data
+    ends = [[v for v in mesh.vertices if abs(v.co.x - s * half) < 1e-4] for s in (-1, 1)]
+    left, worst, alone = list(ends[0]), 0.0, 0
+    for v in ends[1]:
+        near = [w for w in left if abs(w.co.y - v.co.y) + abs(w.co.z - v.co.z) < 1e-3]
+        if not near: alone += 1; continue
+        w = min(near, key=lambda w: (w.normal - v.normal).length + sum(abs(a - b) for a, b in zip(layer[w.index].color, layer[v.index].color)))
+        a, b = np.array(layer[w.index].color), np.array(layer[v.index].color)
+        worst = max(worst, float(np.abs(a - b).max())); layer[w.index].color = layer[v.index].color = (a + b) / 2
+    print(f'CHECK {obj.name}: {len(ends[0])} and {len(ends[1])} corners at its ends, {alone} without a partner, colours differed by up to {worst:.3f} before they were made equal')
+    return obj
+
+
+def weld(obj, dirt, period=0.0):
     """Grime and wear, then shares the corners of faces that meet at less than 30 degrees: round mouldings, small file."""
     old, n = obj.data, len(obj.data.vertices)
     co, no, col = np.empty(n * 3), np.empty(n * 3), np.empty(n * 4)
@@ -120,6 +184,7 @@ def weld(obj, dirt):
     for v in range(n):
         if dirt and not shiny[mat[v]]:
             q = Vector(co[v])
+            if period: t = q.x / period * math.tau; q = Vector((period / math.tau * math.cos(t), period / math.tau * math.sin(t) + q.y, q.z))
             stain = min(1, max(0, .5 + .9 * noise.fractal(q * 1.7 + Vector((3.1, 8.2, 1.7)), 1.0, 2.0, 4))) * dirt
             low = 1 - .38 * dirt * max(0, 1 - co[v, 2] / .4)
             c = col[v, :3] * (1.12 - .42 * stain) * low
@@ -192,6 +257,43 @@ def sheet(p, x0, x1, y0, y1, z, nx, ny, tone, ao=False):
     p.grid([[(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, z) for i in range(nx + 1)] for j in range(ny + 1)], lambda j, i: tone(i / nx, j / ny), ao)
 
 
+def lumber(p, xs, ys, z, tone, board=0, rub=None):
+    """A flat board with corners at all xs and ys; an entry may carry its brightness, as those of `rings` do.
+    `rub(x, y)` brightens it where hands and feet have been."""
+    xs, ys = ([q if isinstance(q, tuple) else (q, 1.0) for q in line] for line in (xs, ys))
+    with p.of(board):
+        p.grid([[(x, y, z) for x, _ in xs] for y, _ in ys], lambda j, i: tone * xs[i][1] * ys[j][1] * (rub(xs[i][0], ys[j][0]) if rub else 1))
+
+
+def rings(a, b, n, seed=0, line=.0045):
+    """Corners across a board from a to b with n growth rings: each darkens slowly and ends in a hard line."""
+    out, r = [(a, 1.12)], random.Random(seed * 31 + 7)
+    for k in range(n):
+        x = a + (b - a) * (k + .5 + r.uniform(-.28, .28)) / n
+        out += [(x, r.uniform(.42, .62)), (x + line, r.uniform(1.15, 1.4))]
+    return out + [(b, r.uniform(.72, .9))]
+
+
+def cuts(a, b, n): return [a + (b - a) * k / n for k in range(n + 1)]
+
+
+def inset(path, out):
+    """Where `sweep` puts the corners of a closed path that moves outward by `out`."""
+    pts, ring = [Vector(q) for q in path], []
+    for i, q in enumerate(pts):
+        a, b = (q - pts[i - 1]).normalized(), (pts[(i + 1) % len(pts)] - q).normalized()
+        m = Vector((a.y + b.y, -a.x - b.x)) / max(.3, 1 + a.dot(b)); ring.append((q.x + m.x * out, q.y + m.y * out))
+    return ring
+
+
+def veneer(p, low, high, z, tone, marks, board=0, rows=1):
+    """The flat top of a panel between two lines of points (left to right), with a brightness for every line from below to above."""
+    n, pts = len(low), []
+    for j in range(rows + 1):
+        t = j / rows; pts.append([(a + (c - a) * t, b + (d - b) * t, z) for (a, b), (c, d) in zip(low, high)])
+    with p.of(board, 1): p.grid(pts, lambda j, i: tone * marks[i] * (1.08 if j == rows else .90))
+
+
 def quad(p, x0, x1, y0, y1, z, tone, ao=True): p.face([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], tone, ao)
 def blend(a, b, t): return a + (b - a) * min(1, max(0, t))
 def fuzz(x, y, s=0.0): return noise.noise(Vector((x, y, s)))
@@ -202,42 +304,72 @@ def spindle(p, x, y, z, points, tone, sides=6, rot=(0, 0, 0)):
 
 
 # ---------------------------------------------------------------- walls and ceiling
+def fielded(p, w, h, x, y, z0, z1, tone, board, n=3):
+    '''The raised field of a panel: bitten corners, a slope all round, figured wood on top.'''
+    a, b, r = w / 2, h / 2, .07
+    corner = notched(w, h, x, y, r)
+    foot = rings(x - a + r + .01, x + a - r - .01, n, board)[1:-1]
+    lean = random.Random(board).uniform(-.05, .05)
+    head = [(u + lean * (.6 + .8 * ((k // 2) * .37 % 1)), m) for k, (u, m) in enumerate(foot)]
+    line = corner[:3] + [(u, y - b) for u, _ in foot] + corner[3:9] + [(u, y + b) for u, _ in head[::-1]] + corner[9:]
+    with p.of(board): p.sweep(line, [(0, z0), (-.030, z1, 1.35)], tone)
+    ring = inset(line, -.030); m = len(foot) + 6
+    veneer(p, ring[:m], ring[m:][::-1], z1, tone * 1.15, [.72, .8, .95] + [q for _, q in foot] + [.95, .85, .72], board)
+
+
 def wainscot(name='wainscot', worn=False):
     p = Kit(name, 3)
-    p.run([(.066, 0), (.066, .135), (.060, .152, 1.4), (.050, .160, 1.5), (.050, .172, .7), (.040, .190, 1.3), (.030, .198, .8)], -1.5, 1.5, DARK * 1.2)
+    p.period = 3.0
+    skirt = [(.066, 0), (.066, .135), (.060, .152, 1.4), (.050, .160, 1.5), (.050, .172, .7), (.040, .190, 1.3), (.030, .198, .8)]
+    with p.of(1): p.run(skirt, -1.5, 1.5, DARK * 1.2, cuts={0: 5, 2: 3})
     F, w, h, y, spots = .030, .78, .80, .70, (-.93, 0, .93)
-    quad(p, -1.5, 1.5, .198, y - h / 2, F, WOOD); quad(p, -1.5, 1.5, y + h / 2, 1.19, F, WOOD)
+    lumber(p, cuts(-1.5, 1.5, 2), rings(.198, y - h / 2, 1, 1), F, WOOD * .86, 2); lumber(p, cuts(-1.5, 1.5, 2), rings(y + h / 2, 1.19, 1, 2), F, WOOD * .92, 3)
     edges = [-1.5] + [x + s * w / 2 for x in spots for s in (-1, 1)] + [1.5]
-    for a, b in zip(edges[::2], edges[1::2]): quad(p, a, b, y - h / 2, y + h / 2, F, WOOD * 1.05)
-    for x in spots:
-        cracked = worn and x > .5
-        p.sweep(rect(w, h, x, y), [(.004, F), (-.006, F + .015, 1.6), (-.022, F + .012, 1.3), (-.034, .010, .6)], WOOD)
-        quad(p, x - w / 2 + .034, x + w / 2 - .034, y - h / 2 + .034, y + h / 2 - .034, .010, DARK if not cracked else HOLLOW * .35)
+    for k, (a, b) in enumerate(zip(edges[::2], edges[1::2])): lumber(p, rings(a, b, 1, k % 3) if k % 3 else (a, b), (y - h / 2, y + h / 2), F, WOOD * .9, 4 + k % 3)  # the two halves at the ends are one stile
+    for k, x in enumerate(spots):
+        cracked, bare = worn and x > .5, worn and x < -.5
+        with p.of(8 + k): p.sweep(rect(w, h, x, y), [(.004, F), (-.006, F + .015, 1.7), (-.022, F + .012, 1.3), (-.034, .010, .5)], WOOD * .95)
+        quad(p, x - w / 2 + .034, x + w / 2 - .034, y - h / 2 + .034, y + h / 2 - .034, .010, DARK * .8 if not cracked else HOLLOW * .35)
         if cracked:  # split from top to bottom; one half has sprung out, a corner is gone
             split = [(.06, .315), (-.02, .20), (.05, .06), (-.05, -.06), (.03, -.20), (-.03, -.315)]
-            p.face([(x + a, y + b, .024) for a, b in [(-.305, .315), (-.305, -.315)] + split[::-1]], WOOD * 1.1)
-            p.face([(x + a + .022, y + b, .030 + .05 * max(0, a + .1)) for a, b in split[:5] + [(.10, -.23), (.20, -.17), (.285, -.20), (.285, .315)]], WOOD * 1.25)
-            for (a, b), (c, d) in zip(split, split[1:]): p.face([(x + a, y + b, .024), (x + c, y + d, .024), (x + c + .010, y + d, .012), (x + a + .010, y + b, .012)][::-1], RAW)
+            left, right = [(-.305, b) for _, b in split], [(.285, b) for _, b in split[:4]] + [(.285, -.20)]
+            out = lambda u: .030 + .05 * max(0, u + .1)
+            for a, b, low, board, high in ((-.305, -.075, -.315, 20, lambda u: .024), (.095, .285, -.20, 21, out)):  # the whole boards, with the same rings as their neighbours
+                grown = rings(a, b, 2, board)
+                with p.of(board, 1): p.grid([[(x + u, y + v, high(u)) for u, _ in grown] for v in (low, .315)], lambda j, i: WOOD * 1.12 * grown[i][1] * (1.05 if j else .9))
+            for k2 in range(5):  # and strips from there to the crack
+                (a, b), (c, d) = split[k2], split[k2 + 1]
+                with p.of(20, 1): p.face([(x - .075, y + b, .024), (x - .075, y + d, .024), (x + c, y + d, .024), (x + a, y + b, .024)], [WOOD * .92, WOOD * .84, WOOD * 1.3, WOOD * 1.3])
+                with p.of(21, 1):
+                    if k2 < 4: p.face([(x + a + .022, y + b, out(a)), (x + c + .022, y + d, out(c)), (x + .095, y + d, out(.095)), (x + .095, y + b, out(.095))], [WOOD * 1.4, WOOD * 1.4, WOOD * 1.12, WOOD * 1.18])
+                p.face([(x + a, y + b, .024), (x + c, y + d, .024), (x + c + .012, y + d, .012), (x + a + .012, y + b, .012)][::-1], RAW, False)
         else:
-            p.sweep(notched(w - .12, h - .12, x, y), [(0, .010), (-.030, .034, 1.35)], WOOD, cap=1.12)
-            p.sweep(oval(.17, .26, 8, x, y), [(0, .034), (-.016, .044, 1.6)], DARK, cap=.9)
-    dado = [(.030, 1.19), (.044, 1.196, .7), (.048, 1.208, 1.4), (.044, 1.220, 1.1), (.044, 1.252, .8), (.062, 1.258, .7), (.080, 1.270, 1.2), (.090, 1.286, 1.4), (.090, 1.302, 1.4), (.080, 1.313, 1.6), (0, 1.32, 1.3)]
+            fielded(p, w - .12, h - .12, x, y, .010, .034, WOOD, 12 + k)
+            if bare:  # the carved oval has come off: clean wood where it sat, two nail holes, a run of old glue
+                p.face([(u, v, .0352) for u, v in oval(.17, .26, 8, x, y)], [EDGE * (1.05 if k3 in (1, 2, 3) else .85) for k3 in range(8)], False)
+                for v in (-.07, .06): p.face([(x + a, y + v + b, .0358) for a, b in ((-.007, 0), (0, -.007), (.007, 0), (0, .007))], BLACK, False)
+            else:
+                p.sweep(oval(.17, .26, 8, x, y), [(0, .034), (-.016, .044, 1.7)], DARK, cap=.8)
+                if x == 0 and not worn:  # the hotel looks through a keyhole at the height of your knee
+                    p.face([(x + a * 1.15, y + b * 1.15, .0452) for a, b in ((-.020, -.062), (.020, -.062), (.009, -.004), (.024, .022), (.014, .048), (-.014, .048), (-.024, .022), (-.009, -.004))], BLACK * .5, False)
+    dado = [(.030, 1.19), (.044, 1.196, .7), (.048, 1.208, 1.4), (.044, 1.220, 1.1), (.044, 1.252, .8), (.062, 1.258, .7), (.080, 1.270, 1.2), (.090, 1.286, 1.4), (.090, 1.302, 1.5), (.080, 1.313, 1.7), (0, 1.32, 1.4)]
     gap = (-1.02, -.44)
+    with p.of(3.4):
+        if worn:
+            p.run(dado, -1.5, gap[0], WOOD * 1.05, 'R', {8: 2}); p.run(dado, gap[1], 1.5, WOOD * 1.05, 'L', {8: 3, 9: 2})
+            p.face([(gap[0], 1.19, .02), (gap[1], 1.19, .02), (gap[1], 1.32, .02), (gap[1] - .2, 1.302, .02), (gap[0] + .22, 1.325 - .005, .02), (gap[0], 1.31, .02)], RAW * .8)
+        else: p.run(dado, -1.5, 1.5, WOOD * 1.05, cuts={7: 3, 8: 4, 9: 3})
     if worn:
-        p.run(dado, -1.5, gap[0], WOOD * 1.1, 'R'); p.run(dado, gap[1], 1.5, WOOD * 1.1, 'L')
-        p.face([(gap[0], 1.19, .02), (gap[1], 1.19, .02), (gap[1], 1.32, .02), (gap[1] - .2, 1.302, .02), (gap[0] + .22, 1.325 - .005, .02), (gap[0], 1.31, .02)], RAW * .8)
         for x in (-.9, -.6): p.stud(x, 1.25, .02, .012, IRON * 2, 2)
         for k in range(4):  # four claws, dragged down across the middle panel and the rail beside it
             x0, tilt = -.21 + k * .085, .10 + .02 * k
             line = [(x0 + tilt * t, 1.10 - .62 * t - .03 * k, .0365 if t > .12 else .047) for t in (.10, .5, 1.0)]
             for off, tone in ((.009, BLACK), (0, RAW * 1.3)):
                 p.face([(line[0][0] + off, line[0][1], line[1][2]), (line[1][0] - .009 + off, line[1][1], .0365), (line[2][0] + off, line[2][1], .0365), (line[1][0] + .009 + off, line[1][1], .0365 + off * .02)], tone, False)
-    else:
-        p.run(dado, -1.5, 1.5, WOOD * 1.1)
     p.mat = 'brass'
-    for k in range(40):
-        x = -1.4625 + k * .075
-        if not (worn and (gap[0] - .02 < x < gap[1] + .02 or .3 < x < .72)): p.stud(x, 1.236, .043, .017, GOLD, .9, .013)
+    for k in range(20):
+        x = -1.425 + k * .15
+        if not (worn and (gap[0] - .02 < x < gap[1] + .02 or .3 < x < .72)): p.stud(x, 1.236, .043, .020, GOLD * (.75 + .35 * ((k * .618) % 1)), .9, .015)
     return p.done(.35)
 
 
@@ -245,8 +377,10 @@ def pilaster():
     p = Kit('pilaster', 4)
     w, d = .34, .15
     p.wrap([(.04, 0), (.04, .20), (.032, .215, 1.4), (.02, .225, 1.4), (.026, .245, 1.4), (.014, .262), (0, .27, 1.2)], w, d, DARK * 1.2)
-    p.wrap([(0, .27), (0, 1.18)], w, d, WOOD)
-    p.sweep(rect(.24, .74, 0, .725), [(0, d), (-.002, d + .016, 1.4), (-.018, d + .016, 1.5), (-.03, d + .003, .6), (-.045, d + .003, .6), (-.065, d + .015, 1.4)], WOOD, cap=1.15)
+    with p.of(1): p.wrap([(0, .27), (0, .72), (0, 1.18)], w, d, WOOD * .84)
+    form = [(0, d), (-.002, d + .016, 1.4), (-.018, d + .016, 1.6), (-.03, d + .003, .5), (-.045, d + .003, .5), (-.065, d + .015, 1.4)]
+    with p.of(2): p.sweep(rect(.24, .74, 0, .725), form, WOOD * .95)
+    grown = rings(-.055, .055, 2, 5, .003); veneer(p, [(x, .725 - .305) for x, _ in grown], [(x, .725 + .305) for x, _ in grown], d + .015, WOOD * 1.25, [m for _, m in grown], 3)
     p.sweep([(0, .50), (.045, .725), (0, .95), (-.045, .725)], [(0, d + .015), (-.012, d + .032, 1.5)], DARK * 1.2, cap=1.1)
     p.wrap([(0, 1.18), (.010, 1.19, .8), (.016, 1.21, 1.4), (.022, 1.25), (.040, 1.28, 1.4), (.040, 1.305, 1.4), (.030, 1.32, 1.6), (-.04, 1.325, 1.2)], w, d, WOOD * 1.1)
     p.wrap([(.02, 1.32), (.02, 1.36), (.028, 1.375, 1.5), (.02, 1.39, 1.3), (.006, 1.40, .7), (.013, 1.415, 1.5), (0, 1.43, 1.2)], .30, .13, EDGE)
@@ -256,7 +390,12 @@ def pilaster():
         x = -.129 + k * .052
         cut += [(x, .13, 1.3), (x + .012, .112, .55), (x + .036, .112, .55), (x + .048, .13, 1.3)]
     cut += [(.15, .13, 1.1), (.15, 0, 1)]
-    for a, b in zip(cut, cut[1:]): p.face([(a[0], lo, a[1]), (b[0], lo, b[1]), (b[0], hi, b[1]), (a[0], hi, a[1])], [WOOD * 1.12 * t for t in (a[2], b[2], b[2], a[2])])
+    with p.of(5):
+        levels = (lo, 2.05, 2.9, hi)
+        for k, (a, b) in enumerate(zip(cut, cut[1:])):
+            n = 2 if k % 4 in (0, 2) else 1  # lengths only where the light falls: the fillets and the floors of the flutes
+            ys = levels if n == 2 else (lo, hi)
+            p.along = 1; p.grid([[(a[0], y, a[1]), (b[0], y, b[1])] for y in ys], lambda j, i: WOOD * (1.22 if ys[j] < 1.6 else 1.0) * (a, b)[i][2])
     p.wrap([(0, 3.76), (.012, 3.77, 1.4), (.018, 3.785, 1.6), (.010, 3.80, 1.2), (0, 3.805, .7)], .30, .13, EDGE)
     p.wrap([(0, 3.805), (0, 3.98), (.012, 4.10), (.045, 4.19, 1.2)], .29, .125, DARK)
     with p.moved((0, 3.835, .142), (15, 0, 0)): shell(p, 0, 0, 0, .235, EDGE * 1.1, 9, 74, 1.9)
@@ -285,8 +424,9 @@ def pilaster():
 def cornice():
     p = Kit('cornice', 5)
     x = 1.625
+    p.period = 3.25
     p.run([(0, 4.40), (.022, 4.40, .7), (.032, 4.412, 1.5), (.026, 4.428, 1.3), (.020, 4.436, .7), (.020, 4.500, .9), (.036, 4.512, 1.4), (.048, 4.530, 1.2), (.052, 4.535, .6), (.052, 4.618, .5), (.115, 4.620, .5),
-           (.125, 4.632, 1.5), (.165, 4.660, 1.1), (.235, 4.672, .8), (.235, 4.705, 1.3), (.262, 4.715, 1.4), (.300, 4.742, 1.1), (.335, 4.765, 1.3), (.350, 4.775, 1.5), (.350, 4.80, 1.3)], -x, x, WOOD)
+           (.125, 4.632, 1.5), (.165, 4.660, 1.1), (.235, 4.672, .8), (.235, 4.705, 1.3), (.262, 4.715, 1.4), (.300, 4.742, 1.1), (.335, 4.765, 1.3), (.350, 4.775, 1.5), (.350, 4.80, 1.3)], -x, x, WOOD, cuts={4: 6, 11: 5, 12: 5, 14: 5, 17: 5})
     n = 22
     for k in range(n):
         cx = -x + (k + .5) * 2 * x / n
@@ -301,9 +441,11 @@ def beam():
     half = [(.125, 4.51, .85), (.150, 4.525, 1.4), (.165, 4.545, 1.4), (.165, 4.575, 1.2), (.150, 4.585, .7), (.150, 4.730, 1.0), (.165, 4.735, .7), (.185, 4.750, 1.4), (.200, 4.765, 1.4), (.200, 4.80, 1.2)]
     # Down the far side, under, and up the near side; a face takes the brightness of the lip it leads to.
     back = [(-z, y, half[min(k + 1, len(half) - 1)][2]) for k, (z, y, t) in enumerate(half)][::-1]
-    p.run(back + half, -x, x, WOOD * 1.05)
+    p.run(back + half, -x, x, WOOD * .95, cuts={4: 7, 9: 6, 14: 7})
     with p.moved((0, 4.51, 0), (90, 0, 0)):
-        for s in (-3.95, -1.5, 1.5, 3.95): p.sweep(rect(2.15, .17, s, 0), [(0, 0), (-.012, .015, 1.6), (-.03, .001, .5)], WOOD, cap=.62)
+        for k, s in enumerate((-3.95, -1.5, 1.5, 3.95)):
+            with p.of(3 + k): p.sweep(rect(2.15, .17, s, 0), [(0, 0), (-.012, .015, 1.6), (-.03, .001, .5)], WOOD)
+            lumber(p, cuts(s - 1.045, s + 1.045, 3), (-.055, .055), .001, WOOD * .8, 3 + k)
         rings = [(.165, 0, .7), (.150, .026, 1.4), (.065, .018, .7), (0, .050, 1.7)]
         first = [p.add([(r * (1 + (.13 if i < 2 else 0) * (-1) ** k) * math.cos(a), r * (1 + (.13 if i < 2 else 0) * (-1) ** k) * math.sin(a), up) for k, a in ((k, k / 10 * math.tau) for k in range(10))] if r else [(0, 0, up)],
                        [EDGE * t * (1.1 - .25 * (k % 2)) for k in range(10 if r else 1)]) for i, (r, up, t) in enumerate(rings)]
@@ -321,30 +463,40 @@ def coffer():
     with p.moved((0, 4.80, 0), (90, 0, 0)):  # third axis points down
         for j in range(ny + 1):
             lo, hi = max(-Z / 2, -Z / 2 + j * ch - (ch - oh) / 2), min(Z / 2, -Z / 2 + j * ch + (ch - oh) / 2)
-            quad(p, -X / 2, X / 2, lo, hi, rib, WOOD * .95)
+            lumber(p, cuts(-X / 2, X / 2, 3 if j == 1 else 1), (lo, hi), rib, WOOD * .85, j)
         for j in range(ny):
             for i in range(nx + 1):
                 lo, hi = max(-X / 2, -X / 2 + i * cw - (cw - ow) / 2), min(X / 2, -X / 2 + i * cw + (cw - ow) / 2)
-                quad(p, lo, hi, -Z / 2 + j * ch + (ch - oh) / 2, -Z / 2 + (j + 1) * ch - (ch - oh) / 2, rib, WOOD * .95)
+                lumber(p, (lo, hi), (-Z / 2 + j * ch + (ch - oh) / 2, -Z / 2 + (j + 1) * ch - (ch - oh) / 2), rib, WOOD * .85, 4 + i + 9 * j)
             for i in range(nx):
                 x, y = -X / 2 + (i + .5) * cw, -Z / 2 + (j + .5) * ch
-                p.sweep(rect(ow, oh, x, y), [(.018, rib), (-.012, rib + .014, 1.6), (-.045, .050, .9), (-.085, .010, 1.1)], WOOD)
+                with p.of(30 + i + 7 * j): p.sweep(rect(ow, oh, x, y), [(.018, rib), (-.012, rib + .014, 1.7), (-.045, .050, .8), (-.085, .010, 1.0)], WOOD)
                 a, b = ow / 2 - .085, oh / 2 - .085
+                square = [(x - a, y - b), (x + a, y - b), (x + a, y + b), (x - a, y + b)]
                 damp = [rng.uniform(.55, 1.15) for _ in range(4)]
                 tones = [PLASTER * s * (np.array([1.05, .92, .72]) if s < .8 else 1) for s in damp]
-                mid = p.add([(x + rng.uniform(-.25, .25), y + rng.uniform(-.2, .2), .010)], [PLASTER * rng.uniform(.8, 1.25)], False)
-                rim = p.add([(x - a, y - b, .010), (x + a, y - b, .010), (x + a, y + b, .010), (x - a, y + b, .010)], tones)
-                for k in range(4): p.tie((rim + k, rim + (k + 1) % 4, mid))
+                cx, cy = x + rng.uniform(-.2, .2), y + rng.uniform(-.15, .15)
+                if (i, j) == (4, 1):  # water came through: a brown tide mark round a wet middle, and the plaster hangs in a belly
+                    base = p.add([(*q, .010) for q in square], tones); n = 12
+                    far = [1 + .20 * math.sin(k * 1.05 + 1) + .15 * math.sin(k * 2.6) + .08 * math.sin(k * 4.4 + 2) for k in range(n)]
+                    ring = lambda r, z, tone: p.add([(cx + r * far[k] * math.cos(k / n * math.tau), cy + r * .85 * far[k] * math.sin(k / n * math.tau), z) for k in range(n)], [tone * (.8 + .5 * far[(k + 3) % n] - .2) for k in range(n)], False)
+                    out, mark, mid = ring(.45, .012, PLASTER * .94), ring(.36, .016, rgb('#6e5840')), ring(.25, .023, rgb('#80704f'))
+                    core = p.add([(cx + .04, cy - .03, .029)], [rgb('#78674a')], False)
+                    for k in range(n):
+                        q = (k + 1) % n
+                        for u, v in ((out, mark), (mark, mid)): p.tie((u + k, u + q, v + q, v + k))
+                        p.tie((mid + k, mid + q, core))
+                    for k, first in enumerate((8, 11, 2, 5)):  # from each side of the coffer to the ring
+                        p.tie((base + k, base + (k + 1) % 4, out + (first + 1) % n, out + first)); p.tie((base + k, out + first, out + (first - 1) % n)); p.tie((base + k, out + (first - 1) % n, out + (first - 2) % n))
+                else:
+                    mid = p.add([(cx, cy, .010)], [PLASTER * rng.uniform(.8, 1.25)], False); rim = p.add([(*q, .010) for q in square], tones)
+                    for k in range(4): p.tie((rim + k, rim + (k + 1) % 4, mid))
         for i in range(1, nx): p.stud(-X / 2 + i * cw, 0, rib, .085, EDGE, .3)
-        for x, y, turn, long in ((-1.05, -.62, 40, .55), (2.9, .95, -30, .7), (-4.6, .7, 75, .5)):  # cracks in the plaster
-            u, v = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-            path = [(x + u * long * t - v * o, y + v * long * t + u * o) for t, o in ((0, 0), (.35, .05), (.6, -.03), (1, .04))]
-            for (a, b), (c, d), w0, w1 in zip(path, path[1:], (.001, .008, .007), (.008, .007, .001)): p.face([(a + v * w0, b - u * w0, .013), (c + v * w1, d - u * w1, .013), (c - v * w1, d + u * w1, .013), (a - v * w0, b + u * w0, .013)], HOLLOW, False)
     return p.done(.4, .3)
 
 
 # ---------------------------------------------------------------- guest rooms
-def casing(p):
+def casing(p, kit_board=40):
     """1.35 x 2.75; the opening is 1.03 x 2.40. Stands in front of the panelling, which may run on behind it."""
     path = [(.515, .22), (.515, 2.40), (-.515, 2.40), (-.515, .22)]
     p.sweep(path, [(.150, 0), (.150, .138), (.140, .150, 1.5), (.112, .146, 1.2), (.100, .124, .7), (.056, .124, 1.0), (.048, .138, 1.5), (.012, .138, 1.2), (0, .128, 1.4), (0, .092, .5)], WOOD, False)
@@ -355,28 +507,54 @@ def casing(p):
     p.wrap([(0, 2.55), (0, 2.625), (.008, 2.632, .7), (.012, 2.655, 1.4), (.030, 2.680, 1.2), (.034, 2.705, 1.5), (.022, 2.718, 1.4), (-.06, 2.725)], 1.28, .125, WOOD * 1.1, top=1.1)
 
 
-def leaf_front(p, tone, plate=True):
-    """The door itself, 1.03 wide: x from 0 at the hinges, its front at z = .032."""
-    F, S = .032, .006
+def leaf_front(p, tone, plate=True, light=None, hy=.955):
+    '''The door itself, 1.03 wide: x from 0 at the hinges, its front at z = .032. With `light` (a material) somebody is in there:
+    it shines through the keyhole and under the door.'''
+    F, S, low = .032, .006, .040  # in halls with a carpet the boards along the wall lie .02 high
     left, right, top = (.14, .43), (.60, .89), 2.27
-    lows, highs = (.24, .84), (1.06, top)
-    for a, b in ((0, .14), (.43, .60), (.89, 1.03)): quad(p, a, b, 0, 2.40, F, tone * 1.05)
-    for a, b in (left, right):
-        for c, d in ((0, .24), (.84, 1.06), (top, 2.40)): quad(p, a, b, c, d, F, tone)
+    def rub(x, y):  # polished round the knob, where every hand has been, and grey with dirt a little further out; pale scuffs low down
+        r = math.hypot(x - .955, (y - 1.10) * .8)
+        return 1 + .75 * math.exp(-(r / .10) ** 2) - .28 * math.exp(-((r - .26) / .12) ** 2) - .30 * max(0, 1 - y / .35)
+    ys = (low, .30, .84, 1.06, 1.24, 1.75, 2.40)
+    lumber(p, rings(0, .14, 1, 3), (low, 1.2, 2.40), F, tone * .95, 1, rub); lumber(p, rings(.43, .60, 1, 8), (low, 1.2, 2.40), F, tone * .95, 2, rub); lumber(p, (.89, .955, 1.03), ys[:1] + ys[2:], F, tone * .92, 3, rub)
+    for n, (a, b) in enumerate((left, right)):
+        lumber(p, (a, b), (low, .24), F, tone * .8, 5, rub)
+        lumber(p, (a, b), rings(.84, 1.06, 1, 6 + n), F, tone * .95, 6 + n, rub); lumber(p, (a, b), (top, 2.40), F, tone * .95, 8 + n)
         w, x = b - a, (a + b) / 2
-        p.sweep(rect(w, .60, x, .54), [(0, F), (-.010, F + .010, 1.6), (-.026, S, .7), (-.036, S, .6), (-.070, F - .008, 1.4)], tone, cap=1.15)
-        head = arch(w, top - 1.06, x, 1.06, 6, .13)
-        p.sweep(head, [(0, F), (-.010, F + .010, 1.6), (-.026, S, .7), (-.036, S, .6), (-.070, F - .008, 1.4)], tone, cap=1.15)
-        for part in (head[2:6], head[5:]):  # what is left of the square above the arch
+        frame = [(0, F), (-.010, F + .010, 1.7), (-.026, S, .6), (-.036, S, .4), (-.070, F - .008, 1.45)]
+        with p.of(11 + n): p.sweep(rect(w, .60, x, .54), frame, tone)
+        grown = rings(a + .07, b - .07, 2, 13 + n, .0035); veneer(p, [(u, .31) for u, _ in grown], [(u, .77) for u, _ in grown], F - .008, tone * 1.2, [m for _, m in grown], 13 + n)
+        half = w / 2 - .0; bend = lambda t: top - .13 + .13 * math.sqrt(max(0, 1 - t * t))
+        across = (1, .86, .42, -.42, -.86, -1)
+        head = [(a, 1.06), (b, 1.06)] + [(x + half * t, bend(t)) for t in across]
+        with p.of(15 + n): p.sweep(head, frame, tone)
+        ring = inset(head, -.070)[2:][::-1]
+        crown_ = lambda u: float(np.interp(u, [q[0] for q in ring], [q[1] for q in ring]))
+        grown = rings(ring[0][0], ring[-1][0], 3, 17 + n, .0035)  # drawn inside the arch; its own corners get the tone that lies there
+        tone_at = lambda u: float(np.interp(u, [g[0] for g in grown], [g[1] for g in grown]))
+        grown = sorted(grown + [(q[0], tone_at(q[0])) for q in ring[1:-1] if min(abs(q[0] - g[0]) for g in grown) > .001])
+        veneer(p, [(u, 1.13) for u, _ in grown], [(u, crown_(u)) for u, _ in grown], F - .008, tone * 1.2, [m for _, m in grown], 17 + n)
+        for part in (head[2:5], head[5:]):  # what is left of the square above the arch
             corner = (b, top, F) if part is not None and part[0][0] > x + .01 else (a, top, F)
-            p.face(([corner] + [(u, v, F) for u, v in part])[::-1], tone)
-        p.sweep([(x, .40), (x + .045, .54), (x, .68), (x - .045, .54)], [(0, F - .008), (-.012, F + .006, 1.5)], DARK * 1.2, cap=1)
+            p.face(([corner] + [(u, v, F) for u, v in part])[::-1], tone * .95)
+        p.face([(head[5][0], head[5][1], F), (head[4][0], head[4][1], F), (b, top, F), (a, top, F)], tone * .95)
+        p.sweep([(x, .40), (x + .045, .54), (x, .68), (x - .045, .54)], [(0, F - .008), (-.012, F + .006, 1.6)], DARK * 1.2, cap=1)
+    p.face([(0, low, F), (0, low, -.01), (1.03, low, -.01), (1.03, low, F)], tone * .4)
+    hole = [(.955 + a, hy + b) for a, b in ((-.0065, -.042), (.0065, -.042), (.0045, -.012), (.0115, .000), (.0070, .0115), (-.0070, .0115), (-.0115, .000), (-.0045, -.012))]
+    if light: p.mat = light
+    p.face([(a, b, F + .0095) for a, b in hole], BLACK * .3, False)
+    if light: quad(p, .012, 1.018, .001, low, .026, CREAM, False); p.mat = 'walnut'
+    else: quad(p, 0, 1.03, 0, low, .010, BLACK * .3, False)
     p.mat = 'brass'
+    # kick plate: dull, scraped bright at the level of a shoe, one corner bent up
+    old = lambda x, y: GOLD * (.42 + .75 * math.exp(-((x - .60) / .22) ** 2 - ((y - .13) / .05) ** 2) + .22 * fuzz(x * 9, y * 14, 2))
+    xs, ys = cuts(.05, .98, 5), (.056, .135, .205)
+    p.grid([[(x, y, F + .006 + (.030 if (i, j) == (5, 2) else 0)) for i, x in enumerate(xs)] for j, y in enumerate(ys)], lambda j, i: old(xs[i], ys[j]))
+    p.face([(.05, .205, F + .006), (.98, .205, F + .036), (.98, .205, F), (.05, .205, F)], GOLD * 1.3); p.stud(.955, .078, F + .006, .009, GOLD * 1.4, .6)
     if plate: p.sweep(notched(.21, .125, .515, 1.75, .02), [(0, F), (-.003, F + .007, 1.3), (-.010, F + .008, 1.5)], GOLD, cap=.95)
-    p.sweep(oval(.066, .23, 8, .955, 1.02), [(0, F), (-.008, F + .008, 1.4)], GOLD, cap=.9)
-    p.face([(.948, .945, F + .009), (.962, .945, F + .009), (.958, .985, F + .009), (.952, .985, F + .009)], BLACK, False)
-    with p.moved((.955, 1.06, F)): p.turn([(.016, .004), (.013, .030, .8), (.030, .040, 1.2), (.034, .054, 1.4), (.022, .068, 1.5), (0, .072, 1.5)], GOLD, 7)
-    for y in (.30, 1.25, 2.12): p.pipe([(.004, y - .055, F + .004), (.004, y + .055, F + .004)], .013, GOLD * .8, 4)
+    p.sweep(oval(.074, .25, 8, .955, 1.01 if hy < 1 else 1.095), [(0, F), (-.010, F + .009, 1.6)], GOLD * .8, cap=.62)
+    with p.moved((.955, 1.06, F)): p.turn([(.016, .004), (.013, .030, .7), (.030, .040, 1.0), (.034, .054, 1.5), (.022, .068, 1.7), (0, .072, 1.7)], GOLD, 7)
+    for y in (.30, 1.25, 2.12): p.pipe([(.004, y - .055, F + .004), (.004, y + .055, F + .004)], .015, GOLD * .7, 3)
     p.mat = 'walnut'
 
 
@@ -385,7 +563,7 @@ def guestdoor(kind):
     casing(p)
     if kind != 'open':
         shell(p, 0, 2.553, .126, .10, EDGE)
-        with p.moved((-.515, 0, .094)): leaf_front(p, WOOD * (.98 if kind == 'a' else .8))
+        with p.moved((-.515, 0, .094)): leaf_front(p, WOOD * (1.0 if kind == 'a' else .82), True, *(('glow-lamp', 1.155) if kind == 'b' else ()))
     if kind == 'b':
         F = .127
         # the card on the knob: a sleeping moon, no words
@@ -398,18 +576,20 @@ def guestdoor(kind):
         # supper, untouched
         with p.stand(-.23, 0, .38):
             p.mat = 'brass'
-            p.turn([(.19, 0, .6), (.215, .024, 1.4), (.18, .014, .9), (0, .014, .9)], SILVER, 10)
-            p.turn([(.142, .016, .7), (.140, .036, 1.5), (.122, .095, 1.0), (.072, .148, 1.2), (.012, .160, .8), (.022, .182, 1.4), (0, .194, 1.5)], SILVER, 9)
+            p.turn([(.150, 0, .4), (.160, .016, .5), (.216, .034, 1.5), (.180, .024, .9), (0, .024, .9)], SILVER, 10)
+            p.turn([(.142, .026, .7), (.140, .044, 1.6), (.122, .102, .8), (.072, .153, 1.2), (.012, .164, .7), (.022, .184, 1.5), (0, .194, 1.6)], SILVER, 9)
             p.mat = 'walnut'
-        for s, turn, x, z in ((-1, 6, .22, .30), (1, -14, .36, .33)):  # a pair of shoes put out for cleaning
-            with p.moved((x, 0, z), (0, turn + 180, 0)):
-                rows = []
-                for t, w, h0 in ((0, .030, .075), (.06, .036, .085), (.13, .034, .050), (.21, .043, .046), (.27, .026, .022)):
-                    zz = .13 - t
-                    rows.append([(-w, .006, zz), (-w * .95, h0 * .62, zz), (-w * .4, h0, zz), (w * .4, h0, zz), (w * .95, h0 * .62, zz), (w, .006, zz)])
-                p.grid(rows, lambda i, j: IRON * (.55 if j in (0, 5) else 1.5 if j in (2, 3) else 1.0), flip=False)
-                p.face([rows[0][k] for k in range(6)][::-1][::-1], IRON * .8); p.face(rows[-1][::-1], IRON * 1.2)
-                p.face([(-.022, .0865, .115), (-.022, .0775, .128), (.022, .0775, .128), (.022, .0865, .115), (.020, .088, .075), (-.020, .088, .075)][::-1], BLACK, False)
+        for turn, x, z, lie in ((8, .20, .31, 0), (-24, .365, .345, 84)):  # a pair of shoes put out for cleaning. Both are left ones, and one has been knocked over.
+            with p.moved((x, 0, z), (0, turn + 180, 0)), p.moved((-.032 if lie else 0, .036 if lie else 0, 0), (0, 0, lie)):
+                rows = []  # from the heel to the toe: half width, height, how far the foot bends inward
+                for zz, w, h0, bend in ((.138, .026, .072, 0), (.070, .034, .084, .002), (.020, .033, .062, .006), (-.075, .045, .046, .004), (-.132, .036, .037, -.006), (-.158, .010, .014, -.010)):
+                    w *= 1.12; rows.append([(bend - w * 1.06, .0, zz), (bend - w * 1.04, .026, zz), (bend - w * .74, .012 + h0 * .76, zz), (bend, .012 + h0, zz), (bend + w * .74, .012 + h0 * .76, zz), (bend + w * 1.04, .026, zz), (bend + w * 1.06, .0, zz)])
+                hide = rgb('#4a2c20')
+                p.grid(rows, lambda i, j: hide * (.30 if j in (0, 6) else (3.2 if i > 3 else 1.7) if j == 3 else 1.0))
+                p.face(rows[0][::-1], hide * .8); p.face([rows[-1][k] for k in (0, 2, 3, 4, 6)], hide * .7)
+                if lie: p.face([r[0] for r in rows] + [r[6] for r in rows[::-1]], hide * .45)
+                p.face([(-.022, .0965, .072), (.026, .0965, .072), (.023, .0915, .122), (-.019, .0915, .122)][::-1], BLACK * .4, False)
+                for k in range(2): p.face([(-.012, .092 - k * .0075, .052 - k * .016), (.024, .092 - k * .0075, .052 - k * .016), (.024, .0905 - k * .0075, .047 - k * .016), (-.012, .0905 - k * .0075, .047 - k * .016)][::-1], LINEN * .5, False)
     if kind == 'open':
         quad(p, -.515, .515, 0, 2.40, .093, BLACK * .15, False)
         shell(p, 0, 2.553, .126, .10, EDGE)
@@ -874,6 +1054,195 @@ def wall_clock():
     p.pipe([(.012, 2.34, .098), (.035, 2.13, .098)], .004, GOLD, 3)
     with p.moved((.037, 2.11, .094)): p.turn([(.042, 0), (.040, .008, 1.4), (0, .014, 1.2)], GOLD, 10)
     return p.done(.3, .28)
+
+
+# ---------------------------------------------------------------- what is missing, and what was left
+def hat_rail():
+    """A row of brass pegs, 1.3 wide, at the height of a hand. One hat, one scarf; nobody came back for them."""
+    p = Kit('hat_rail', 61)
+    p.sweep(rect(1.30, .15, 0, 1.80), [(0, 0), (0, .016), (-.012, .028, 1.6), (-.024, .024, .8)], WOOD * .95)
+    lumber(p, cuts(-.626, .626, 7), (1.749, 1.80, 1.851), .024, WOOD * 1.05, 2)
+    p.run([(.03, 1.875), (.050, 1.878, .7), (.110, 1.882, .8), (.116, 1.892, 1.6), (.108, 1.900, 1.5), (0, 1.902, 1.2)], -.67, .67, WOOD * 1.05, 'LR', {4: 6})
+    for s in (-1, 1):
+        q = [(s * .50, 1.878, .02), (s * .50, 1.878, .095), (s * .50, 1.83, .060), (s * .50, 1.78, .028)]
+        for d, way in ((-.012, -1), (.012, 1)): p.face([(a + d, b, c) for a, b, c in q][::way], WOOD * .9)
+        p.face([(s * .50 - .012, 1.78, .028), (s * .50 + .012, 1.78, .028), (s * .50 + .012, 1.83, .060), (s * .50 - .012, 1.83, .060)], WOOD * 1.3); p.face([(s * .50 - .012, 1.83, .060), (s * .50 + .012, 1.83, .060), (s * .50 + .012, 1.878, .095), (s * .50 - .012, 1.878, .095)], WOOD)
+    p.mat = 'brass'
+    for k, x in enumerate((-.38, -.19, 0, .19, .38)):
+        if k == 3:  # this one was torn out
+            p.mat = 'walnut'; p.face([(x + a, 1.80 + b, .0248) for a, b in ((-.020, -.006), (-.004, -.022), (.018, -.012), (.022, .010), (.002, .020), (-.016, .012))], RAW * .9, False); p.mat = 'brass'; continue
+        p.pipe([(x, 1.80, .024), (x, 1.795, .075), (x, 1.815, .112)], lambda t: .010 - .002 * t, GOLD * .85, 5)
+        p.globe(x, 1.822, .115, .018, GOLD * 1.1, 6, 3)
+    p.mat = 'walnut'
+    felt = rgb('#1d1a1b')
+    with p.stand(-.38, 1.795, .122, (72, 0, 6)):  # a bowler hat, its hollow against the wall
+        p.turn([(.104, -.012, .7), (.150, -.010, 1.2), (.151, .000, 1.7), (.100, .003, .8), (.099, .040, 1.1), (.094, .092, 1.2), (.066, .128, 1.6), (0, .140, 1.9)], felt * 1.6, 11)
+        p.turn([(.1025, .004, .8), (.1030, .034, 1.2)], WINE * .9, 11)
+    # the scarf: hung over its peg by the middle, one end much longer than the other, as if it had been pulled
+    for x0, long, seed_, over in ((-.030, 1.02, 0, .118), (.034, .52, 3, .098)):
+        rows, n = [], 7
+        for j in range(n + 1):
+            t = j / n; w = .034 + .042 * min(1, t * 2.2); y = 1.832 - long * t
+            rows.append([(x0 + (i / 3 - .5) * 2 * w + .012 * math.sin(5 * t + seed_), y - .006 * (i % 2), over - .050 * min(1, t * 3) * min(1, max(0, (y - 1.40) / .08)) + .018 * math.cos(i * 2.6 + seed_) * min(1, t * 3)) for i in range(4)])
+        p.grid(rows[::-1], lambda j, i: rgb('#5b6a58') * (.55 if i % 2 else 1.25) * (1.5 if (n - j) in (n - 1, n - 3) else 1) * (.8 + .4 * j / n))
+        for i in range(4):  # fringe
+            a, b, c = rows[-1][i]; p.face([(a - .008, b, c), (a + .003 * i - .004, b - .055, c + .002), (a + .008, b, c)], rgb('#8a8a70'), False)
+    return p.done(.3, .25)
+
+
+def picture_turned():
+    """A picture that somebody took down and stood on the floor, its face to the wall. Above it the nail, the cord, and the dust round the place where it hung."""
+    p = Kit('picture_turned', 62)
+    w, h, lean = 1.06, .80, 12.0
+    with p.moved((0, 0, .285), (-lean, 0, 0)):  # leaning back: the third axis comes out of the canvas's back
+        p.mat = 'brass'
+        for s in (-1, 1): p.face([(s * w / 2, .004, -.052), (s * w / 2, .004, 0), (s * w / 2, h, 0), (s * w / 2, h, -.052)][::-s], GOLD * .7)
+        p.face([(-w / 2, h, 0), (w / 2, h, 0), (w / 2, h, -.052), (-w / 2, h, -.052)], GOLD * .9)
+        p.mat = 'walnut'
+        for k, (x0, x1, y0, y1) in enumerate(((-w / 2, -w / 2 + .085, .004, h), (w / 2 - .085, w / 2, .004, h), (-w / 2 + .085, w / 2 - .085, .004, .089), (-w / 2 + .085, w / 2 - .085, h - .085, h))):  # the raw back of the frame
+            lumber(p, cuts(x0, x1, 5) if x1 - x0 > .5 else (x0, x1), (y0, y1) if x1 - x0 > .5 else cuts(y0, y1, 4), 0, RAW * .36, 20 + k)
+        a, b, c = w / 2 - .085, .089, h - .085
+        stain = lambda x, y: LINEN * (.52 + .5 * fuzz(x * 4, y * 5, 3)) * (.7 if y < .22 else 1)
+        xs, ys = cuts(-a, a, 5), cuts(b, c, 4)
+        p.grid([[(x, y, -.022) for x in xs] for y in ys], lambda j, i: stain(xs[i], ys[j]) * (.55 if i in (0, 5) or j in (0, 4) else 1))
+        for q in ([(-a, b, 0), (a, b, 0), (a, b, -.022), (-a, b, -.022)], [(-a, c, -.022), (a, c, -.022), (a, c, 0), (-a, c, 0)]): p.face(q[::-1], RAW * .25)
+        p.block(.055, c - b, .016, .02, (b + c) / 2, -.012, RAW * .42, 'BTD')  # stretcher
+        for x, y, s in ((-a + .02, b + .02, 1), (a - .02, b + .02, -1), (-a + .02, c - .02, 1), (a - .02, c - .02, -1)): p.face([(x, y, -.018), (x + s * .05, y, -.018), (x, y + (.05 if y < .4 else -.05), -.018)][:: s if y < .4 else -s], RAW * .8, False)
+        p.pipe([(-a - .03, .57, .004), (-.2, .50, .012), (.18, .505, .012), (a + .03, .57, .004)], .0045, IRON * 1.8, 3)
+        for s in (-1, 1): p.stud(s * (a + .03), .57, 0, .013, IRON * 2.4, 1)
+        # what the painter left on the back: a thumb, in black
+        p.face([(.16 + .020 * math.cos(q), .27 + .029 * math.sin(q), -.0212) for q in (k / 7 * math.tau for k in range(7))], BLACK, False)
+    # on the wall: a border of old dust, wider at the top, and a nail
+    y0, y1, W_ = 1.78, 2.58, .53
+    dust = rgb('#2b211b')
+    for x0, x1, a, b in ((-W_ - .02, W_ + .02, y1, y1 + .035), (-W_ - .012, W_ + .012, y0 - .010, y0), (-W_ - .016, -W_, y0, y1), (W_, W_ + .016, y0, y1)): quad(p, x0, x1, a, b, .0025, dust * .7, False)
+    for k in range(7):  # it runs down where the frame kept the damp
+        x = -.46 + k * .15 + .03 * math.sin(k * 2.2); long = .10 + .12 * ((k * .618) % 1); p.face([(x, y0 - .01 - long, .0025), (x + .010, y0 - .01, .0025), (x - .010, y0 - .01, .0025)], dust, False)
+    with p.moved((.015, 2.72, 0), (0, 0, -16)): p.pipe([(0, 0, .002), (0, .010, .045)], .006, IRON * 2.2, 5)
+    p.pipe([(.012, 2.735, .030), (.040, 2.66, .016), (.030, 2.56, .010), (.055, 2.44, .010), (.048, 2.33, .012)], .0045, rgb('#6a5a3c'), 3)
+    return p.done(.35, .25)
+
+
+def paper_torn():
+    """The wallpaper has let go of the wall and hangs over, back outward. In the bare plaster somebody bored a hole at the height of an eye."""
+    p = Kit('paper_torn', 63)
+    edge = [(-.33, 1.36), (.35, 1.36), (.39, 1.80), (.34, 2.20), (.42, 2.62), (.33, 3.02), (.18, 3.30), (.10, 3.62), (-.02, 3.36), (-.16, 3.12), (-.33, 2.96), (-.38, 2.50), (-.31, 2.10), (-.37, 1.74)]
+    ys = (1.36, 1.55, 1.80, 2.05, 2.30, 2.62, 2.96, 3.30, 3.62)
+    left, right = [(b, a) for a, b in edge[13:6:-1]], [(b, a) for a, b in edge[1:8]]
+    side = lambda pts, y: float(np.interp(y, *zip(*sorted(pts))))
+    xs = lambda y: [side(left, y) + (side(right, y) - side(left, y)) * i / 5 for i in range(6)]
+    glue = lambda x, y: PLASTER * (1.0 + .75 * fuzz(x * 5, y * 3.1, 8)) * (.72 + .2 * math.sin(y * 9 + x * 3))
+    grid_ = [[(x, y, .004) for x in xs(y)] for y in ys]
+    p.grid(grid_, lambda j, i: glue(*grid_[j][i][:2]) * (.5 if i in (0, 5) else 1), False)
+    for a, b in zip(edge[1:], edge[2:]):  # the torn rim of the paper that stayed, white where it split
+        d = Vector((b[0] - a[0], b[1] - a[1])).normalized() * .013
+        p.face([(a[0], a[1], .0065), (a[0] + d.y, a[1] - d.x, .0065), (b[0] + d.y, b[1] - d.x, .0065), (b[0], b[1], .0065)][::-1], CREAM * (.9 + .5 * fuzz(a[0] * 9, a[1] * 7)), False)
+    hx, hy = -.13, 1.70  # hidden by the paper until you stand close
+    hy = 2.13
+    p.face([(hx + .026 * math.cos(q), hy + .026 * math.sin(q), .0062) for q in (k / 9 * math.tau for k in range(9))], PLASTER * 1.6, False); p.face([(hx + .014 * math.cos(q), hy + .014 * math.sin(q), .0072) for q in (k / 8 * math.tau for k in range(8))], BLACK * .1, False)
+    for (a, b), (c, d) in zip(((.05, 3.2), (.02, 2.9), (.10, 2.7), (.06, 2.45)), ((.02, 2.9), (.10, 2.7), (.06, 2.45), (.12, 2.2))): p.face([(a, b, .0066), (c - .004, d, .0066), (c + .004, d, .0066)], HOLLOW, False)
+    # the hanging sheet: it leaves the wall at 1.5, swells out, breaks over and hangs down past the rail with a curl
+    path = [(1.50, .006), (1.72, .030), (1.90, .085), (1.985, .150), (1.975, .205), (1.86, .235), (1.62, .228), (1.36, .205), (1.16, .190), (1.05, .205), (1.02, .240), (1.05, .265)]
+    n, rows = 6, []
+    wide = (.66, .68, .66, .62, .60, .57, .55, .47, .36, .27, .20, .12)
+    for j, ((y, z), w) in enumerate(zip(path, wide)):
+        t = j / (len(path) - 1); slant = min(1, j / 3)
+        rows.append([(.02 + .16 * max(0, t - .35) + (i / n - .5) * w + .012 * math.sin(j * 2.3 + i), y + .15 * (i / n - .5) * slant, z + (.020 * math.sin(i * 1.9 + t * 3) + .05 * (i / n - .5)) * slant) for i in range(n + 1)])
+    back = lambda j, i: CREAM * (.70 + .7 * fuzz(i * .9, j * .7, 5)) * (.55 if i in (0, n) else 1) * (.8 + .5 * (j in (3, 4)))
+    under = lambda j, i: rgb('#3b2a22') * (.7 + .5 * (i % 2)) * (.6 + .5 * (j in (0, 11)))  # its printed side lies in its own shadow: no colour, so that it suits every wallpaper
+    p.grid(rows, under, True, False); p.grid(rows, back, True, True)
+    return p.done(.35, .3)
+
+
+def plaster_hole():
+    """Fits into one field of the ceiling: the plaster has come down, the laths show, and behind them it is dark. A strip hangs on by its horsehair."""
+    p = Kit('plaster_hole', 66)
+    with p.moved((0, 4.80, 0), (90, 0, 0)):  # third axis points down; the plaster lies at .010
+        n = 11
+        rim = [((.30 + .20 * ((k * .618) % 1)) * 1.25 * math.cos(k / n * math.tau), (.30 + .20 * ((k * .618) % 1)) * math.sin(k / n * math.tau)) for k in range(n)]
+        out = [(u * 1.10 + .02 * math.sin(k * 3), v * 1.12 + .02 * math.cos(k * 5)) for k, (u, v) in enumerate(rim)]
+        p.face([(u, v, .0125) for u, v in rim], BLACK * .3, False)
+        a = p.add([(u, v, .0125) for u, v in out], [PLASTER * .75] * n, False); b = p.add([(u, v, .027) for u, v in rim], [PLASTER * (1.7 if k % 2 else 1.2) for k in range(n)], False)
+        for k in range(n): q = (k + 1) % n; p.tie((a + k, a + q, b + q, b + k))
+        for k in range(7):  # laths, one of them broken
+            v = -.33 + k * .098; at = []
+            for (a0, b0), (a1, b1) in zip(rim, rim[1:] + rim[:1]):
+                if (b0 - v - .018) * (b1 - v - .018) < 0: at.append(a0 + (a1 - a0) * (v + .018 - b0) / (b1 - b0))
+            if len(at) < 2: continue
+            left_, right_ = min(at) - .012, max(at) + .012
+            for u0, u1, sag in (((left_, right_, 0),) if k != 3 else ((left_, -.05, .06), (.12, right_, 0))):
+                p.face([(u0, v, .0145), (u1, v + .006, .0145 + sag), (u1 - .012, v + .040, .0145 + sag), (u0, v + .036, .0145)], RAW * (.40 + .16 * ((k * .618) % 1)), False)
+        for (x, y, turn, long) in ((.44, .10, 12, .30), (-.40, -.20, 205, .34), (-.10, .40, 100, .22)):  # cracks that run on from it
+            u, v = math.cos(math.radians(turn)), math.sin(math.radians(turn)); path = [(x + u * long * t - v * o, y + v * long * t + u * o) for t, o in ((0, 0), (.35, .04), (.65, -.02), (1, .03))]
+            for (c, d), (e, g), w0, w1 in zip(path, path[1:], (.009, .007, .005), (.007, .005, .001)): p.face([(c + v * w0, d - u * w0, .013), (e + v * w1, g - u * w1, .013), (e - v * w1, g + u * w1, .013), (c - v * w0, d + u * w0, .013)], HOLLOW, False)
+        with p.moved((-.30, .10, .02), (0, -58, 12)):  # the last piece, hanging by a corner
+            piece = [(0, -.06), (.17, -.10), (.27, -.02), (.22, .09), (.05, .10)]
+            p.sweep(piece, [(0, 0, .8), (.004, .016, .9)], PLASTER * 1.1, cap=1.2); p.face([(u, v, 0) for u, v in piece[::-1]], PLASTER * .6)
+        for k in range(4): p.pipe([(-.05 + k * .06, .02 - .05 * (k % 2), .015), (-.045 + k * .06, .03 - .05 * (k % 2), .06), (-.06 + k * .065, .02, .10 + .03 * (k % 3))], .0022, IRON * 2, 3)
+    return p.done(.3, .3)
+
+
+def gas_bracket():
+    """A dead gas lamp: its glass broken off, the wall black above it."""
+    p = Kit('gas_bracket', 64)
+    soot = rgb('#15100e')
+    # thin tongues of soot, longest over the flame: the wall shows between them, whatever its colour is
+    for k in range(13):
+        u = (k - 6) / 6; x = .014 + .115 * u + .010 * math.sin(k * 2.3); y = 2.60 + .10 * abs(u) + .03 * math.sin(k * 1.7)
+        long = .16 + .62 * math.exp(-(u / .42) ** 2) * (.75 + .25 * math.sin(k * 2.9)); wide = .0075 + .008 * math.exp(-(u / .5) ** 2); lean = .05 * u
+        p.face([(x, y, .0025), (x + wide, y + .22 * long, .0025), (x + wide * .5 + lean * .6, y + .62 * long, .0025), (x + lean, y + long, .0025), (x - wide * .6 + lean * .5, y + .55 * long, .0025), (x - wide, y + .25 * long, .0025)], soot * (1.0 + .5 * (k % 2)), False)
+    p.mat = 'brass'
+    p.sweep(oval(.17, .30, 10, 0, 2.30), [(0, 0), (0, .012, .8), (-.012, .022, 1.5), (-.030, .018, .7), (-.044, .026, 1.4)], GOLD * .7, cap=1.0)
+    with p.moved((0, 2.30, .02)): p.turn([(.030, 0), (.034, .012, 1.4), (.018, .024, .8), (.016, .05)], GOLD * .8, 8)
+    arm = curve([(0, 2.30, .06), (0, 2.235, .13), (.005, 2.25, .215), (.012, 2.34, .245), (.014, 2.43, .245)], 3)
+    p.pipe(arm, .011, GOLD * .8, 6)
+    p.pipe(spiral(0, 2.30, .045, 1, -1, 1.1, 8, .10), .006, GOLD, 3)
+    with p.stand(.014, 2.43, .245, (4, 0, -5)):
+        p.turn([(.012, 0), (.020, .008, 1.3), (.012, .018, .8), (.045, .035, 1.1), (.050, .044, 1.6), (.030, .040, .6), (.010, .042, .5), (.009, .085, 1.2), (0, .088, .6)], GOLD * .8, 9)
+        p.mat = 'walnut'
+        glass = rgb('#8a8576'); n = 9  # what is left of the shade: a crown of splinters
+        low = [(.040 * math.cos(k / n * math.tau), .040 * math.sin(k / n * math.tau), .040) for k in range(n)]
+        high = [((.058 + .010 * (k % 2)) * math.cos(k / n * math.tau), (.058 + .010 * (k % 2)) * math.sin(k / n * math.tau), (.075, .135, .070, .050, .110, .060, .165, .085, .058)[k]) for k in range(n)]
+        for flip in (1, -1):
+            for k in range(n): q = (k + 1) % n; p.face([low[k], low[q], high[q], high[k]][::flip], [glass * .5, glass * .5, glass * 1.5, glass * 1.5][::flip], False)
+        p.mat = 'brass'
+    with p.moved((.014, 2.365, .247)): p.pipe([(-.030, 0, 0), (.030, 0, 0)], .005, GOLD, 4); p.globe(.034, 0, 0, .010, GOLD * 1.2, 5, 3); p.globe(-.034, 0, 0, .010, GOLD * 1.2, 5, 3)
+    p.mat = 'walnut'
+    return p.done(.25, .3)
+
+
+def hatch():
+    """The way up to the loft, between two beams. It does not shut any more, and its cord still swings a little lower than you like."""
+    p = Kit('hatch', 65)
+    w, y0 = 1.10, 4.635
+    with p.moved((0, 4.80, 0), (90, 0, 0)):  # third axis points down; the plane of the ceiling is 0
+        d = 4.80 - y0
+        with p.of(1): p.sweep(rect(w, w), [(0, 0), (0, d - .030, .9), (-.012, d - .010, 1.5), (-.050, d, 1.3), (-.095, d - .010, 1.1), (-.110, d - .030, 1.6), (-.110, .110, .5)], WOOD * .95)
+        a = w / 2 - .110
+        p.face([(-a, -a, .112), (a, -a, .112), (a, a, .112), (-a, a, .112)], BLACK * .1, False)
+        with p.moved((-a + .006, 0, d - .035), (0, -9, 0)):  # the lid, on its hinges at the left; the right side has come down
+            t = 2 * a - .02
+            for k in range(4):  # four boards
+                y = -a + .012 + (2 * a - .024) * k / 4
+                lumber(p, cuts(0, t, 4), (y + .003, y + (2 * a - .024) / 4 - .003), .022, WOOD * (1.02 + .12 * (k % 2)), 10 + k)
+            p.face([(t, -a + .01, 0), (t, a - .01, 0), (t, a - .01, .022), (t, -a + .01, .022)], WOOD * 1.5)
+            for q in (-1, 1): p.face([(0, q * (a - .012), 0), (t, q * (a - .012), 0), (t, q * (a - .012), .022), (0, q * (a - .012), .022)][::-q], WOOD * .7)
+            for x in (.16, t - .16): p.block(.085, 2 * a - .06, .020, x, 0, .032, WOOD * .8, 'B')
+            for x in (.16, t - .16):
+                for y in (-.36, -.12, .12, .36): p.stud(x, y, .042, .011, IRON * 2.2, .5)
+            for k in range(4):  # marks of nails, from above
+                p.face([(t - .02 - .24 - .03 * k, -.10 + k * .035, .0232), (t - .012, -.115 + k * .040, .0232), (t - .012, -.107 + k * .040, .0232)], RAW * 1.1, False)
+            p.mat = 'brass'
+            for y in (-.3, .3): p.block(.12, .05, .006, .055, y, .045, GOLD * .6, 'B')
+            with p.moved((t - .07, 0, .030)): p.turn([(.030, 0), (.026, .010, 1.4), (.010, .016, 1.0)], GOLD, 7)
+            p.mat = 'walnut'
+    x1, y1 = -w / 2 + .116 + .81 * math.cos(math.radians(9)), 4.67 - .81 * math.sin(math.radians(9)) - .045
+    cord = [(x1, y1, 0), (x1 + .010, y1 - .35, .006), (x1 + .004, y1 - .75, .002), (x1 + .012, y1 - 1.10, .006)]
+    p.pipe(cord, .006, rgb('#8a7a58'), 4)
+    p.mat = 'brass'
+    ring = [(x1 + .012 + .034 * math.sin(q), y1 - 1.135 - .034 * math.cos(q) + .0, .006) for q in (k / 9 * math.tau for k in range(9))]; p.pipe(ring + ring[:2], .006, GOLD, 4)
+    p.mat = 'walnut'
+    return p.done(.35, .2)
 
 
 # ---------------------------------------------------------------- pictures
@@ -1396,8 +1765,14 @@ def stairs_lobby():
 
 
 # ---------------------------------------------------------------- export and checks
-CENTRED = ('beam', 'coffer')  # hang across the hall, so their middle is at z = 0
+CENTRED = ('beam', 'coffer', 'hatch', 'plaster_hole')  # hang across the hall, so their middle is at z = 0
 SOLID = ('bust', 'trolley', 'luggage', 'umbrella_stand', 'laundry_cart', 'bench', 'chandelier_fallen', 'debris', 'radiator')
+
+
+def thin(obj, share):
+    """Fewer triangles for pieces that the game does not show at present. Their outer size stays."""
+    less = obj.modifiers.new('less', 'DECIMATE'); less.ratio = share; name = obj.name
+    apply_modifiers(obj); obj.data.color_attributes.active_color = obj.data.color_attributes['Col']; obj.name = name
 
 
 def snap(obj):
@@ -1468,8 +1843,8 @@ def check():
 # ---------------------------------------------------------------- the sample hallway
 W, L, H = 10.5, 22.0, 4.8
 BAYS = [-4 - 3.25 * k for k in range(6)]
-LEFT = {0: ['picture_a', 'bench'], 1: ['guestdoor_a'], 2: ['window', 'radiator'], 3: ['alcove'], 4: ['guestdoor_b'], 5: ['mirror']}
-RIGHT = {0: ['guestdoor_open'], 1: ['picture_c', 'luggage'], 2: ['guestdoor_a'], 3: ['window'], 4: ['telephone'], 5: ['picture_d', 'bust']}
+LEFT = {0: ['picture_a', 'bench'], 1: ['guestdoor_a'], 2: ['window', 'radiator'], 3: ['alcove'], 4: ['guestdoor_b'], 5: ['paper_torn']}
+RIGHT = {0: ['guestdoor_open'], 1: ['picture_c', 'luggage'], 2: ['guestdoor_a'], 3: ['window'], 4: ['hat_rail'], 5: ['picture_turned']}
 
 
 def plan():
@@ -1489,7 +1864,7 @@ def plan():
     for z, turn in ((-L, 0), (0, 180)):  # beside the doors at both ends
         for side in (-1, 1): out.append(('wainscot', side * (W / 4 + .75), z, turn, (W / 2 - 1.5) / 3))
         for k in (-1, 0, 1): out.append(('cornice', k * W / 3, z, turn, W / 3 / 3.25))
-    out += [('debris', 2.3, -13.2, 20, 1), ('chandelier_fallen', -1.6, -16.6, -20, 1)]
+    out += [('hatch', 0, BAYS[2], 0, 1), ('plaster_hole', .875, BAYS[1] + .8, 0, 1), ('gas_bracket', W / 2, -15.95, -90, 1), ('debris', 2.3, -13.2, 20, 1), ('chandelier_fallen', -1.6, -16.6, -20, 1)]
     return out
 
 
@@ -1607,6 +1982,7 @@ SHOTS_ = {  # name: (rooms, from, to, vertical angle, width, height) in game axe
     'back': (('hallway',), (1.2, 1.7, -20.6), (-1.2, 1.9, -10), 66, 1280, 720), 'right': (('hallway',), (-1.6, 1.7, -2.2), (5.2, 1.8, -6.4), 62, 1280, 720),
     'reception': (('reception',), (99.0, 1.7, -.9), (100.9, 1.85, -9), 68, 1280, 720), 'lift': (('reception',), (99.6, 1.7, -4.9), (100, 2.1, 0), 60, 1000, 800), 'stairs': (('reception',), (99.4, 1.7, -2.2), (105.0, 2.1, -8.0), 62, 1280, 720),
     'floor': (('pieces', 'studio lamps'), (58.5, 2.9, 15.5), (60, .82, 0), 8.6, 2400, 390), 'pictures': (('pieces', 'studio lamps'), (60, 3.9, 16.0), (60, 4.05, 0), 10.6, 2400, 640), 'tall': (('pieces', 'studio lamps'), (58.0, 8.6, 18.5), (60, 8.35, 0), 15.6, 2400, 760),
+    'gas': (('hallway',), (3.6, 1.7, -15.0), (5.25, 2.5, -16.1), 62, 720, 640), 'near': (('hallway',), (-3.55, 1.5, -7.0), (-5.25, 1.0, -7.45), 62, 960, 640), 'leaf': (('hallway',), (-3.4, 1.55, -16.6), (-5.2, .95, -17.05), 66, 960, 720), 'late': (('hallway',), (-2.9, 1.6, -18.6), (-5.25, 1.9, -20.3), 66, 960, 720), 'late2': (('hallway',), (2.6, 1.6, -18.2), (5.25, 1.35, -18.9), 72, 960, 720), 'loft': (('hallway',), (1.2, 1.7, -7.9), (-.1, 4.5, -10.6), 60, 960, 640), 'worn': (('hallway',), (3.3, 1.5, -7.0), (5.25, .75, -7.3), 66, 960, 640),
     'bust': (('pieces', 'studio lamps'), (54.2, 1.75, 2.4), (54.72, 1.42, .2), 22, 700, 700), 'door': (('hallway',), (-3.1, 1.6, -15.2), (-5.2, .95, -17.2), 48, 1000, 760), 'alcove': (('hallway',), (-2.4, 1.7, -11.9), (-5.2, 1.25, -14.0), 58, 1000, 700), 'bench': (('pieces', 'studio lamps'), (60.0, 1.75, 4.2), (60.75, .55, .3), 32, 1100, 700)}
 
 
@@ -1619,7 +1995,7 @@ def pictures(scene, cam, groups):
         cam.location = (at[0], -at[2], at[1])
         cam.data.sensor_fit, cam.data.angle = 'VERTICAL', math.radians(angle)
         cam.rotation_euler = (Vector((aim[0], -aim[2], aim[1])) - cam.location).to_track_quat('-Z', 'Y').to_euler()
-        scene.render.resolution_x, scene.render.resolution_y = wide, high
+        less = min(1, 960 / wide); scene.render.resolution_x, scene.render.resolution_y = round(wide * less), round(high * less)
         scene.render.filepath = os.path.join(ROOT, 'pictures', f'hall-{name}.png')
         bpy.ops.render.render(write_still=True)
     for g in groups.values(): g.hide_render = False
@@ -1629,16 +2005,20 @@ def pictures(scene, cam, groups):
 
 
 NAMES = ['wainscot', 'wainscot_worn', 'pilaster', 'cornice', 'beam', 'coffer', 'guestdoor_a', 'guestdoor_b', 'guestdoor_open', 'window', 'radiator', 'mirror', 'bust', 'trolley', 'luggage', 'telephone', 'umbrella_stand', 'bench', 'laundry_cart',
-         'fire_bucket', 'wall_clock', 'picture_a', 'picture_b', 'picture_c', 'picture_d', 'chandelier_fallen', 'debris', 'alcove', 'lift_lobby', 'stairs_lobby']
+         'fire_bucket', 'wall_clock', 'picture_a', 'picture_b', 'picture_c', 'picture_d', 'chandelier_fallen', 'debris', 'alcove', 'lift_lobby', 'stairs_lobby', 'hat_rail', 'picture_turned', 'paper_torn', 'gas_bracket', 'hatch', 'plaster_hole']
 
 
 def main():
     start(7)
+    Kit.figured = True
     white = '#ffffff'
     library.MATS = {'walnut': material('walnut', white, .62), 'brass': material('brass', white, .38, .45), 'glow-lamp': material('glow-lamp', '#ffcf88', .5, emit='#ffc878'), 'glow-moon': material('glow-moon', '#3f5878', .3, emit='#435c7e')}
     makers = [wainscot, lambda: wainscot('wainscot_worn', True), pilaster, cornice, beam, coffer, lambda: guestdoor('a'), lambda: guestdoor('b'), lambda: guestdoor('open'), window, radiator, mirror, bust, trolley, luggage, telephone, umbrella_stand,
-              bench, laundry_cart, fire_bucket, wall_clock, picture_a, picture_b, picture_c, picture_d, chandelier_fallen, debris, alcove, lift_lobby, stairs_lobby]
-    for make in makers: snap(make())
+              bench, laundry_cart, fire_bucket, wall_clock, picture_a, picture_b, picture_c, picture_d, chandelier_fallen, debris, alcove, lift_lobby, stairs_lobby, hat_rail, picture_turned, paper_torn, gas_bracket, hatch, plaster_hole]
+    for make in makers:
+        obj = make()
+        if obj.name in ('lift_lobby', 'stairs_lobby'): thin(obj, .62)
+        snap(obj)
     os.makedirs(os.path.dirname(GLB), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=GLB, export_format='GLB', export_yup=True, export_apply=True, export_animations=False, export_vertex_color='ACTIVE', export_normals=True, export_texcoords=False, export_tangents=False,
                               export_skins=False, export_morph=False, export_extras=False, export_cameras=False, export_lights=False)

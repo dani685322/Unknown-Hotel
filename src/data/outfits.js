@@ -16,7 +16,7 @@ export const HATS = [
   { id: 'lampshade', name: 'Lampshade', price: 120, text: 'Stand still and nobody will notice you.' },
   { id: 'candles', name: 'Candle ring', price: 160, text: 'Three candles, and no lighter needed.' },
   { id: 'keycrown', name: 'Crown of keys', price: 200, text: 'None of them fits any door.' },
-  { id: 'spider', name: 'Timothy', price: 240, text: 'He has decided to come along.' },
+  { id: 'spider', name: 'Thimble', price: 240, text: 'He has decided to come along.' },
   { id: 'rosette', name: 'Plaster rose', price: 300, text: 'It used to hang above the grand stair.' },
 ];
 export const COATS = [

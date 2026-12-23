@@ -1,6 +1,6 @@
 // House rules: what you choose before a run to make it harder or kinder, for more or less gold to take home.
 // Shared with the server, which only passes on rules that stand in this list.
-import { readFloor } from '../world/floors.js';
+import { FLOORS, readFloor } from '../world/floors.js';
 
 const KEY = 'unknown-hotel.house-rules';
 
@@ -20,7 +20,7 @@ export const HOUSE_RULES = [
 export const DIFFICULTIES = ['Easy', 'Normal', 'Hard', 'Extreme', 'Hell'];
 const TIER_GOLD = { Easy: 0.75, Normal: 1, Hard: 1.25, Extreme: 1.5, Hell: 2 };
 /** Lamps that a room cannot do without: the way through the Seek hall is lit, the books are read, and the shop is a shop. */
-const KEEPS_LIGHT = new Set(['seek', 'library', 'finale', 'courtyard', 'lostproperty', 'longhall']);
+const KEEPS_LIGHT = new Set(['seek', 'library', 'finale', 'courtyard', 'lostproperty', 'longhall', 'backhall', 'timeoffice', 'dining']);
 
 /** Only rules that exist, each once, in the order of the list, and never two that exclude each other. */
 export function readRules(value) {
@@ -66,7 +66,8 @@ export const thinOut = (drawers, roomNum, dresser) => drawers.map((drawer, i) =>
 /** In a few words, for the key on the title screen and the party desk. */
 export function rulesInWords(difficulty, rules, floor = 1) {
   const count = readRules(rules).length;
-  return [readFloor(floor) === 2 ? 'Cellars' : '', difficulty === 'Normal' && (count || readFloor(floor) === 2) ? '' : difficulty, count ? `${count} ${count === 1 ? 'rule' : 'rules'}` : ''].filter(Boolean).join(', ');
+  const below = readFloor(floor) > 1;
+  return [below ? FLOORS[readFloor(floor)].short : '', difficulty === 'Normal' && (count || below) ? '' : difficulty, count ? `${count} ${count === 1 ? 'rule' : 'rules'}` : ''].filter(Boolean).join(', ');
 }
 
 /** The last choice, for as long as the page is open, when it could not be written down. */

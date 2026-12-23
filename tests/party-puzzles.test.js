@@ -12,16 +12,27 @@ function game(room, roomType = 'standard') {
   const lever = { type: 'lever' };
   const rooms = new Map([[room, { roomType, gate: { open: false }, interactables: [lever] }], [100, { roomType: 'finale', interactables: [] }]]);
   return {
-    ...methods, calls, lever, currentRoomNum: room, isAlive: true, hotelRooms: rooms, movingGates: [], fuses: { items: new Map([[0, 1]]), taken: new Set() },
+    ...methods, calls, lever, currentRoomNum: room, isAlive: true, hotelRooms: rooms, movingGates: [],
     sound: { playGate: () => calls.push('gate') }, multiplayer: { broadcast: (message) => calls.push(message.what) },
-    fillFuseBox: () => calls.push('fill'), throwSwitch: () => calls.push('switch'), takeFuse: () => calls.push('fuse'), restorePuzzles: () => calls.push('restore'),
+    hearErrand: (message) => calls.push(message.what), restorePuzzles: () => calls.push('restore'),
   };
 }
 
+test('a teammate reaches out when somebody has touched something, and never because a clock runs or somebody asked', () => {
+  const root = new URL('../src/', import.meta.url);
+  const code = fs.readdirSync(root, { recursive: true }).filter((name) => name.endsWith('.js')).map((name) => fs.readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8'));
+  const told = new Set(code.flatMap((text) => [...text.matchAll(/(?:tellPuzzle|tellCover)\('(\w+)'/g), ...text.matchAll(/type: 'puzzle', what: '(\w+)'/g)].map(([, what]) => what)));
+  const clockwork = new Set(JSON.parse(code.join('').match(/const CLOCKWORK = new Set\((\[[^\]]*\])\)/)[1].replaceAll("'", '"')));
+  assert.deepEqual([...told].filter((what) => !clockwork.has(what)).sort(), ['bells', 'breaker', 'errand', 'fuse', 'fuses', 'lever', 'sign', 'stamp', 'switch'], 'a new message has to be sorted in here and in legacyGame.js'); // the fuse box of the last room is touched by hand
+  assert.deepEqual([...clockwork].filter((what) => !told.has(what)), []);
+});
+
 test('nobody can solve the puzzle of a room the party is not in', () => {
   const g = game(12);
-  for (const what of ['switch', 'fuses', 'fuse', 'lever']) g.receivePuzzle({ what, room: 100, index: 0 }, 'Eve');
+  for (const what of ['errand', 'errands', 'lever']) g.receivePuzzle({ what, room: 100 }, 'Eve');
   assert.deepEqual(g.calls, []);
+  g.receivePuzzle({ what: 'errand', room: 12 }, 'Max');
+  assert.deepEqual(g.calls, ['errand'], 'but what a friend brings in our own room counts');
 });
 
 test('a lever that a teammate pulled is pulled for everybody', () => {

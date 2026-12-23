@@ -1,749 +1,714 @@
-"""Clatter: the runaway of the diggings. An iron ore cart that has reared up and flies, its open mouth a howling face.
+"""Clatter: a runaway luggage truck of the hotel.
 
-The bent rim is its lips, rail nails are its teeth, two miner's lamps that do not match are its eyes, the tipping gate is
-its jaw and carries a heap of brass room keys that rattles over the embers in its throat. Broken rails with their sleepers
-gallop behind it like legs. Original design for this game. It takes the place of the Rosace in the Cellars: same origin
-(middle of the face), same clips and lengths.
+An iron station trolley on four flanged wheels, with a high back and far too much on it: trunks, a wardrobe trunk, a
+suitcase, hat boxes and a birdcage, held by belts. The lids clap by themselves, a drawer shoots in and out, one wheel
+wobbles and the porter's handbell on the back rings itself. Nobody pushes it. No face, no mouth, no eyes.
 
-    blender --background --factory-startup --python blender/clatter.py -- [views] [moves]
+    blender --background --factory-startup --threads 2 --python blender/clatter.py -- [views] [moves]
+
+Origin: on the rails (z = 0 is the top of the rail), in the middle of the truck, which runs towards -y (the game's +z).
+The rails lie 1.0 m apart, middle to middle; the flanges run inside them and reach 2.5 cm below their top.
+The studio for the pictures and the last steps (Set, store) are in truck_tools.py.
 """
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import frights
-from frights import *
-import rosace as rz
-from rosace import ramp, bump, smax, lumps, ellipse, path_distance
+from truck_tools import *
 
 NAME = 'clatter'
-BIG, SMALL = (-0.40, 0.43), (0.39, 0.42)
-JAW = Vector((0, 0.28, -0.42))
+RADIUS, GAUGE = 0.19, 0.50
+AXLES = {'wheel_1': (-1, -0.62), 'wheel_2': (1, -0.62), 'wheel_3': (-1, 0.62), 'wheel_4': (1, 0.62)}
+WOBBLY = 'wheel_2'
+DECK = 0.50
+TURNS = 10          # turns of a wheel in the two seconds of `fly`: right for 6 m/s
+STACK, TOP = Vector((0, -0.62, 1.03)), Vector((0.02, -0.30, 1.55))
+HINGE_1, HINGE_2 = Vector((-0.375, -0.22, 1.455)), Vector((0.215, 0.37, 2.435))
+TRAY, BELL = Vector((0.12, 0.50, 1.46)), Vector((-0.52, 0.88, 2.41))
+CLOTHES = Vector((-0.02, -0.22, 1.36))
+
+TONE = {k: srgb(v) for k, v in dict(iron='#4b4a4c', rust='#8a4a2c', steel='#d8d2c6', green='#3f5f49', oxblood='#7d3029', tan='#a8743f', navy='#33476a', black='#2b2624', cream='#ddcda4', rose='#a8505a', wood='#a3713e', pale='#caa06a',
+                                    brass='#d8a444', old='#7a5522', leather='#5e371f', belt='#3a2216', lining='#d9c7a8', stripe='#8b4a4a', paper='#e9dfc4', ink='#1d1712', linen='#efe8d8', shade='#a89a86').items()}
 
 
-# ================================================================ shape of the bent tub
-def smin(a, b, k):
-    return -smax(-a, -b, k)
-
-
-def outline(x, z):
-    """Signed distance to the rim of the tub, seen from the front. Dented, and not straight any more."""
-    u, w = x + 0.045 * np.sin(1.9 * z + 0.5) - 0.07 * z, z + 0.10 * x
-    wide = 0.80 - 0.03 * ramp(-0.3, -1.1, z) - 0.10 * ramp(0.55, 0.98, z) - 0.085 * bump(z + 0.13, 0.20)
-    r = 0.26
-    qx, qz = np.abs(u) - (wide - r), np.abs(w + 0.12) - (1.04 - r)
-    d = np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - r
-    d = d + 0.085 * bump(np.hypot(x - 0.84, (z + 0.02) * 0.8), 0.20) + 0.17 * bump(np.hypot(x - 0.66, z - 0.95), 0.24)
-    d = d + 0.30 * np.clip(1 - np.abs(x - 0.25 - 0.25 * (z - 0.9)) / 0.10, 0, 1) * ramp(0.62, 1.0, z)  # split at the crown
-    return d + 0.05 * bump(np.hypot(x + 0.82, z + 0.62), 0.16) + 0.05 * bump(np.hypot(x + 0.30, z - 0.95), 0.12)
-
-
-def wall_(x, y, z):
-    """The outer wall of the tub, which narrows towards its bottom at the back."""
-    return outline(x, z) + 0.20 * np.maximum(0, y - rim(x, z)) + 0.020 * lumps(x + y, z - y, 3.0, 10)
-
-
-def rim(x, z):
-    """How far forward (y) the rim stands."""
-    return -0.30 - 0.13 * ramp(-0.55, -1.05, z) - 0.09 * ramp(0.45, 0.95, z) + 0.05 * lumps(x, z, 2.4, 3) + 0.05 * bump(np.abs(x) - 0.8, 0.2) * bump(z + 0.3, 0.3)
-
-
-def mouth(x, z):
-    d = ellipse(x, z, 0.0, -0.44, 0.60, 0.47, 3)
-    d = smin(d, np.maximum(outline(x, z) + 0.05, z + 0.50), 0.05)
-    return d + 0.030 * lumps(x, z, 8.5, 5) + 0.05 * bump(x + 0.13, 0.05) * bump(z - 0.02, 0.09) - 0.05 * bump(x - 0.23, 0.045) * bump(z - 0.02, 0.1)
-
-
-def left(x, z):
-    return ellipse(x, z, BIG[0], BIG[1], 0.255, 0.215, -14) + 0.012 * lumps(x, z, 10, 4)
-
-
-def right(x, z):
-    return ellipse(x, z, SMALL[0], SMALL[1] - 0.02, 0.165, 0.235, 14) + 0.012 * lumps(x, z, 11, 6)
-
-
-BROWS = [[(-0.80, 0.70), (-0.62, 0.715), (-0.36, 0.615), (-0.06, 0.40)], [(0.72, 0.82), (0.52, 0.78), (0.28, 0.69), (0.09, 0.45)]]
-TEARS = [[(-0.62, 0.06), (-0.70, 0.22), (-0.66, 0.36)], [(0.30, 0.09), (0.36, 0.17)], [(0.60, 0.02), (0.66, 0.16), (0.60, 0.27), (0.66, 0.40)], [(0.10, 0.98), (0.05, 0.84), (0.12, 0.74)]]
-
-
-def height(x, z):
-    """The face plate: iron that something hammered from behind until it had a brow, a nose and cheeks."""
-    o, m, a, b = outline(x, z), mouth(x, z), left(x, z), right(x, z)
-    h = -rim(x, z) + 0.17 * np.sqrt(np.clip(-o / 0.55, 0, 1))
-    for path, k in zip(BROWS, (0.26, 0.17)):
-        d, t = path_distance(x, z, path)
-        h = h + k * np.clip(1 - d / 0.13, 0, 1) ** 0.8 * (0.55 + 0.45 * ramp(0, 0.5, t))
-    nose = np.clip(1 - np.abs(x - 0.012 - 0.03 * np.sin(z * 9)) / (0.055 + 0.10 * ramp(0.44, 0.13, z)), 0, 1)
-    h = h + 0.19 * nose * ramp(0.60, 0.17, z) * ramp(0.07, 0.13, z)
-    h = h + 0.085 * bump(m - 0.015, 0.045) - 0.045 * bump(m - 0.11, 0.035)
-    h = h + 0.07 * bump(np.hypot(x + 0.56, (z - 0.13) * 1.4), 0.13) + 0.07 * bump(np.hypot(x - 0.55, (z - 0.12) * 1.4), 0.12)
-    turn = np.arctan2(x, z + 0.44)
-    h = h + 0.030 * (np.abs(np.sin(turn * 9 + 0.6)) * 2 - 1) * bump(m - 0.10, 0.07)
-    h = h + 0.030 * np.abs(np.sin(x * 26 + 0.4)) * bump(np.hypot(x, (z - 0.66) * 1.1), 0.13)
-    h = h - 0.05 * bump(a - 0.03, 0.05) * ramp(0.55, 0.35, z) - 0.05 * bump(b - 0.03, 0.05) * ramp(0.55, 0.35, z)
-    h = h + 0.022 * ((np.abs(z - 0.835 - 0.03 * x) < 0.055) & (o < -0.05))
-    return h + 0.022 * lumps(x, z, 3.1, 8) + 0.008 * lumps(x, z, 9, 9)
-
-
-def tub(x, y, z):
-    o, yr = outline(x, z), rim(x, z)
-    oo = wall_(x, y, z)
-    band = (np.abs(y - 0.10) < 0.05) | (np.abs(y - 0.52) < 0.05)
-    outer = smax(oo - 0.020 * band, y - 0.70, 0.12)
-    inner = smax(oo + 0.055, y - 0.64, 0.10)
-    shell = np.maximum(np.maximum(outer, -inner), yr - y)
-    lip = np.sqrt(o * o + (y - yr) ** 2) - (0.060 + 0.016 * lumps(x, z, 5, 11))
-    shell = smin(shell, lip, 0.03)
-    h = height(x, z)
-    plate = np.maximum(-y - h, y + h - 0.06) * 0.72
-    plate = np.maximum(np.maximum(plate, o - 0.01), -mouth(x, z))
-    whole = np.minimum(shell, plate)
-    for path in TEARS:
-        d, t = path_distance(x, z, path)
-        whole = np.maximum(whole, np.minimum(0.026 * (1.2 - t) - d, 0.12 - (y + h)))
-    nostrils = np.minimum(ellipse(x, z, -0.085, 0.165, 0.028, 0.062, 28), ellipse(x, z, 0.105, 0.160, 0.024, 0.050, -28))
-    holes = np.minimum(np.minimum(left(x, z), right(x, z)), nostrils)
-    return np.maximum(whole, -np.maximum(holes, y + h - 0.30))
-
-
-def gate(x, y, z):
-    """Below zero: belongs to the tipping gate, which is the jaw."""
-    return np.maximum(z - (-0.47 + 0.10 * ramp(0.4, 0.85, np.abs(x)) + 0.03 * lumps(x, z, 8, 12)), y - 0.30 - 0.30 * (z + 0.45))
-
-
-# ================================================================ colour
-def tones():
-    return {k: rz.rgb(v) for k, v in dict(rust='#a85a33', dark='#30272a', orange='#cf8242', paint='#a9c2ab', steel='#f2e9da', soot='#0c090a', wood='#8a6444', grey='#5c4a3c').items()}
-
-
-def flat(tone, p):
-    return np.broadcast_to(tone, p.shape)
-
-
-def bright(p):
-    """Speckle for loose iron."""
-    return lumps(p[:, 0] * 1.7 + p[:, 1], p[:, 2] + p[:, 1] * 0.6, 8, 30)
-
-
-# ================================================================ loose parts
-def nail(mat, at, way, long, thick, out, T, bend=0.0):
-    """A rail nail: square shaft, chisel point, a head that hooks over to one side."""
-    at, way = Vector(at), Vector(way).normalized()
-    out = Vector(out)
-    out = (out - way * out.dot(way)).normalized()
-    side = way.cross(out)
-    bm = bmesh.new()
-
-    def ring(t, w, d, push=0.0):
-        c = at + way * long * t + out * (bend * long * t * t + push)
-        return [bm.verts.new(c + side * (sx * w * thick) + out * (sy * d * thick)) for sx, sy in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5))]
-
-    def skin(rings):
-        for a, b in zip(rings, rings[1:]):
-            for i in range(4):
-                bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
-        bm.faces.new(rings[0][::-1])
-        bm.faces.new(rings[-1])
-    skin([ring(-0.02, 1.0, 1.0), ring(0.62, 0.92, 0.88), ring(1.0, 0.36, 0.08)])
-    k = thick / long
-    skin([ring(-0.70 * k, 1.35, 1.45, 0.34 * thick), ring(-0.02, 1.75, 1.95, 0.42 * thick)])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    obj, foot, along = add('nail', bm, mat, False), np.array(at), np.array(way)
-    k = random.uniform(0.0, 1.0)
+# ================================================================ small tools
+def worn(tone, edge=0.35, dirt=0.4, scale=5.0, seed=0.0):
+    """A colour that has been thrown into luggage vans for forty years."""
+    c = TONE[tone] if isinstance(tone, str) else tone
 
     def shade(p, n):
-        t = (p - foot) @ along / long
-        c = rz.mix(flat(T['rust'] * (0.7 + 0.5 * k), p), T['steel'], ramp(0.08, 0.55, t))
-        return rz.mix(c, T['dark'], 0.75 * ramp(0.14, 0.02, np.abs(t - 0.02)))
-    return rz.tint(obj, shade)
+        k = noise.fractal(p * scale + Vector((seed, 0, seed)), 1, 2, 3)
+        q = mix(c, dim(c, 0.45), dirt * clamp(0.5 + k * 1.3))
+        scuff = clamp((noise.noise(p * 23 + Vector((0, seed, 0))) - 0.30) * 2.4)
+        return mix(q, mix(c, TONE['pale'], 0.6), edge * scuff)
+    return shade
 
 
-def rail(mat, points, T, size=1.0):
-    """A broken rail: foot, web and head, following a path."""
-    shape = [(-0.050, -0.055), (0.050, -0.055), (0.050, -0.040), (0.012, -0.022), (0.012, 0.022), (0.032, 0.030), (0.030, 0.058), (-0.030, 0.058), (-0.032, 0.030), (-0.012, 0.022), (-0.012, -0.022), (-0.050, -0.040)]
-    pts = [Vector(p) for p in points]
-    bm, rings, up = bmesh.new(), [], None
-    for i, p in enumerate(pts):
-        along = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        up = Vector((0, -1, 0.2)) if up is None else up
-        up = (up - along * up.dot(along)).normalized()
-        side = along.cross(up)
-        end = i in (0, len(pts) - 1)
-        rings.append([bm.verts.new(p + side * (u * size) + up * (v * size) + along * (random.uniform(-0.06, 0.06) if end else 0)) for u, v in shape])
-    n = len(shape)
-    for a, b in zip(rings, rings[1:]):
-        for i in range(n):
-            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
-    bm.faces.new(rings[0][::-1])
-    bm.faces.new(rings[-1])
-    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    obj = sharpen(add('rail', bm, mat), 32)
-    shine = {i for r in range(len(pts)) for i in (r * n + 6, r * n + 7)}
-    return rz.tint(obj, lambda p, normal: rz.mix(rz.mix(flat(T['rust'], p), T['dark'], 0.7 * ramp(-0.3, 0.6, bright(p))), T['orange'], 0.5 * ramp(0.3, 0.8, -bright(p))))
-
-
-def plank(mat, at, way, long, wide, thick, T, face=(0, -1, 0), tone=1.0):
-    """A sleeper, snapped at one end and splintered."""
-    at, way = Vector(at), Vector(way).normalized()
-    piece = rz.shard(mat, at, way, long, wide, thick, facing=face, blunt=0.62, split=True)
-    foot, along = np.array(at), np.array(way)
-    return rz.tint(piece, lambda p, n: rz.mix(flat(T['wood'] * tone, p), T['wood'] * np.array((1.45, 1.35, 1.15)), 0.8 * ramp(0.75, 1.0, (p - foot) @ along / long)) * (0.80 + 0.35 * bright(p))[:, None])
-
-
-def lump(mat, at, size, tone):
-    return rz.tint(rz.slab(mat, at, size, random.uniform(0.6, 0.9)), lambda p, n: flat(tone, p) * (0.8 + 0.4 * bright(p))[:, None])
-
-
-def soft(obj):
-    """Round shading for small dark things: a third of the points."""
+def slabbed(name, mat, size, at=(0, 0, 0), tone='wood', cuts=0, rot=(0, 0, 0), **how):
+    """A box, its sides divided so that shadows and dirt have something to lie on."""
     bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bm.to_mesh(obj.data)
+    bmesh.ops.create_cube(bm, size=1)
+    if cuts:
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
+    bmesh.ops.scale(bm, vec=size, verts=bm.verts)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    o = place(add(name, bm, mat, False), at, rot)
+    split = bmesh.new()
+    split.from_mesh(o.data)
+    bmesh.ops.split_edges(split, edges=[e for e in split.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.6])
+    split.to_mesh(o.data)
+    split.free()
+    o.data.update()
+    return paint(o, worn(tone, seed=at[0] * 7 + at[2] * 3, **how))
+
+
+def crate(mat, w, d, h, t, tone, lining, cuts=3, closed=False):
+    """A case standing on z = 0, open above: outside in its own colour, inside papered."""
+    if closed:
+        return [slabbed('case', mat, (w, d, h), (0, 0, h / 2), tone, cuts)]
+    out = [slabbed('case', mat, (w, t, h), (0, s * (d - t) / 2, h / 2), tone, cuts) for s in (-1, 1)] + [slabbed('case', mat, (t, d - 2 * t, h), (s * (w - t) / 2, 0, h / 2), tone, cuts) for s in (-1, 1)]
+    out.append(slabbed('floor', mat, (w - 0.01, d - 0.01, t), (0, 0, t / 2), tone))
+    e = t + 0.004
+    for s in (-1, 1):  # the paper on the inside
+        for along, across, turn in ((w, d, False), (d, w, True)):
+            n = 7
+            rows = [[(lerp(-along / 2 + t, along / 2 - t, i / n), s * (across / 2 - e), z) for i in range(n + 1)] for z in (t, h * 0.5, h - 0.004)]
+            rows = [[(y, x, z) for x, y, z in row] for row in rows] if turn else rows
+            face_ = (0, -s, 0) if not turn else (-s, 0, 0)
+            out.append(sheet('paper', mat, rows, lambda i, j, p: dim(TONE['stripe'] if j % 2 else TONE[lining], (0.30, 0.7, 1.0)[i]), face_))
+    return out
+
+
+def trims(mat, w, d, h, wood='wood', slats=(0.0,), brass=True, top=True):
+    """Leather along the edges, wooden slats round the case, caps on its corners, nails."""
+    out, e = [], 0.030
+    for x in (-1, 1):
+        for y in (-1, 1):
+            out.append(slabbed('edge', mat, (e, e, h), (x * (w / 2 - e / 2 + 0.006), y * (d / 2 - e / 2 + 0.006), h / 2), 'leather'))
+        for z in (0, 1) if top else (0,):
+            out.append(slabbed('edge', mat, (e, d, e), (x * (w / 2 - e / 2 + 0.006), 0, z * h + (0.5 - z) * e), 'leather'))
+    for y in (-1, 1):
+        for z in (0, 1):
+            out.append(slabbed('edge', mat, (w, e, e), (0, y * (d / 2 - e / 2 + 0.006), z * h + (0.5 - z) * e), 'leather'))
+    for z in slats:
+        out.append(slabbed('slat', mat, (w + 0.034, d + 0.034, 0.055), (0, 0, h * 0.5 + z * h), wood, 1))
+    c = 0.070
+    for x in (-1, 1):
+        for y in (-1, 1):
+            for z in (0, 1):
+                out.append(slabbed('cap', mat, (c, c, c), (x * (w / 2 - c / 2 + 0.013), y * (d / 2 - c / 2 + 0.013), z * h + (0.5 - z) * c + (z - 0.5) * 0.020), 'brass' if brass else 'iron', edge=0.6))
+    return out
+
+
+def handle(mat, at, along, out, long=0.20, tone='leather'):
+    at, along, out = Vector(at), Vector(along).normalized(), Vector(out).normalized()
+    pts = [at - along * long / 2, at - along * long * 0.42 + out * 0.040, at + out * 0.058 - Vector((0, 0, 0.012)), at + along * long * 0.42 + out * 0.040, at + along * long / 2]
+    parts = [paint(tube('handle', mat, curve(pts, 3), lambda t: 0.010 + 0.006 * sin(math.pi * t), 5), worn(tone))]
+    for s in (-1, 1):
+        parts.append(paint(ball('ring', mat, at + along * s * long / 2 + out * 0.006, 0.020, 1), worn('brass')))
+    return parts
+
+
+def plate(mat, at, out, size, tone='brass', up=(0, 0, 1), thick=0.010):
+    """A small flat thing lying on a side of a case: lock, label, buckle."""
+    out, up = Vector(out).normalized(), Vector(up)
+    side = up.cross(out).normalized()
+    up = out.cross(side)
+    o = slabbed('plate', mat, (size[0], size[1], thick), (0, 0, 0), tone, edge=0.5)
+    o.data.transform(Matrix.Translation(Vector(at) + out * thick * 0.35) @ Matrix((side, up, out)).transposed().to_4x4())
+    o.data.update()
+    return o
+
+
+def label(mat, at, out, size, kind, turn=0):
+    """A sticker of some other hotel."""
+    out = Vector(out).normalized()
+    up = Matrix.Rotation(math.radians(turn), 3, out) @ Vector((0, 0, 1) if abs(out.z) < 0.9 else (0, 1, 0))
+    side = up.cross(out).normalized()
+    up = out.cross(side)
+    n = {'round': 14, 'diamond': 4, 'card': 4}[kind]
+    a0 = {'round': 0, 'diamond': 0, 'card': math.pi / 4}[kind]
+    parts = []
+    for k, (r, tone) in enumerate(((1.0, 'paper'), (0.82, {'round': 'green', 'diamond': 'rose', 'card': 'navy'}[kind]), (0.56, 'paper'))):
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(Vector(at) + (side * cos(a) * size * (1.35 if kind == 'card' else 1) + up * sin(a) * size) * r + out * (0.004 + 0.0022 * k)) for a in (a0 + i / n * TAU for i in range(n))])
+        parts.append(paint(add('label', bm, mat, False), worn(tone, dirt=0.5)))
+    # two lines of writing
+    return parts + [plate(mat, Vector(at) + out * 0.0082 + up * size * h, out, (size * w, size * 0.10), 'ink', up, 0.002) for h, w in ((0.14, 0.60), (-0.12, 0.42))]
+
+
+def by_face(o, tone):
+    """Hard borders between colours: every face has corners of its own."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.split_edges(bm, edges=bm.edges[:])
+    bm.to_mesh(o.data)
     bm.free()
-    obj.data.update()
-    return obj
+    o.data.update()
+    colours = {}
+    for f in o.data.polygons:
+        for v in f.vertices:
+            colours[v] = tone(f.center)
+    it = iter(range(len(o.data.vertices)))
+    return paint(o, lambda p, n: dim(colours[next(it)], 0.88 + 0.25 * noise.noise(p * 9)))
 
 
-def wheel(mat, T, r=0.30, broken=False):
-    """A flanged cart wheel, its axle along x, its outer side towards +x."""
-    bm, sides = bmesh.new(), 20
-    section = [(r * 0.80, -0.045), (r * 1.0, -0.062), (r * 1.10, -0.050), (r * 1.08, -0.030), (r * 0.955, -0.018), (r * 0.93, 0.050), (r * 0.80, 0.045)]
-    rings = []
-    for k in range(sides):
-        a = k / sides * TAU
-        chip = 0.90 if broken and k in (3, 4) else 1.0
-        rings.append([bm.verts.new((x, cos(a) * q * chip, sin(a) * q * chip)) for q, x in section])
-    for k in range(sides):
-        a, b = rings[k], rings[(k + 1) % sides]
+def belt(mat, points, normal_from, wide=0.046, tone='belt', buckle=None, along=(0, 1, 0), closed=False):
+    """A strap through points; it lies flat, its breadth along `along`."""
+    along, c = Vector(along), Vector(normal_from)
+    rows = []
+    for p in points:
+        p = Vector(p)
+        out = (p - c)
+        out = (out - along * out.dot(along)).normalized()
+        rows.append([p - along * wide / 2, p - along * wide / 2 + out * 0.008, p + along * wide / 2 + out * 0.008, p + along * wide / 2])
+    if closed:
+        rows.append(rows[0])
+    bm = bmesh.new()
+    verts = [[bm.verts.new(q) for q in row] for row in rows]
+    for a, b in zip(verts, verts[1:]):
+        for j in range(3):
+            bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
+    bm.normal_update()
+    if sum(f.normal.dot(f.calc_center_median() - c) for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    out = [paint(add('belt', bm, mat, False), worn(tone, edge=0.5, scale=9))]
+    if buckle:
+        at, n = Vector(buckle[0]), Vector(buckle[1]).normalized()
+        out += [plate(mat, at + n * 0.010, n, (wide * 1.7, wide * 1.35), 'brass', buckle[2]), plate(mat, at + n * 0.018, n, (wide * 1.05, wide * 0.75), 'belt', buckle[2], 0.006), plate(mat, at + n * 0.022, n, (0.008, wide * 1.2), 'brass', buckle[2], 0.006)]
+    return out
+
+
+def tail(mat, at, way, long, wide=0.042, sag=0.12, tone='belt', side=(1, 0, 0)):
+    """The loose end of a strap, with holes in it, flying behind."""
+    at, way, side = Vector(at), Vector(way).normalized(), Vector(side)
+    rows = [[at + way * long * t + Vector((0, 0, -sag * t * t + 0.035 * sin(t * 7))) + side * (u * wide * 0.5 * (1 if t < 0.93 else 0.3)) for u in (-1, 1)] for t in (i / 6 for i in range(7))]
+    up = [[p + Vector((0, 0, 0.005)) for p in row] for row in rows]
+    return [sheet('tail', mat, up, lambda i, j, p: dim(TONE[tone], 1.2 if i % 2 else 0.9), (0, 0, 1)), sheet('tail', mat, rows, lambda i, j, p: dim(TONE[tone], 0.7), (0, 0, -1))]
+
+
+def bar(mat, points, r, tone='iron', sides=6, smooth_=0):
+    return paint(tube('bar', mat, curve(points, smooth_) if smooth_ else points, r, sides), worn(tone, edge=0.25, scale=7))
+
+
+# ================================================================ the truck
+def wheel_(iron, side):
+    """Its axle along x, its flange towards the middle of the track, five spokes."""
+    s = -side  # towards the middle
+    r = RADIUS
+    section = [(r * 0.80, 0.036), (r, 0.036), (r, -0.026), (r + 0.025, -0.034), (r + 0.025, -0.048), (r * 0.80, -0.044)]
+    bm, n = bmesh.new(), 22
+    rings = [[bm.verts.new((-s * x, cos(a) * q, sin(a) * q)) for q, x in section] for a in (k / n * TAU for k in range(n))]
+    for k in range(n):
+        a, b = rings[k], rings[(k + 1) % n]
         for i in range(len(section)):
             j = (i + 1) % len(section)
             bm.faces.new((a[i], a[j], b[j], b[i]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    parts = [sharpen(add('rim', bm, mat), 30)]
-    parts.append(sharpen(lathe('hub', mat, [(0, 0.10), (0.040, 0.10), (0.052, 0.075), (0.075, 0.055), (0.080, -0.05), (0, -0.06)], 9, rot=(0, 90, 0)), 35))
+    rim_ = paint(sharpen(add('rim', bm, iron), 30), lambda p, q: mix(mix(TONE['iron'], TONE['rust'], 0.5 + 0.8 * noise.noise(p * 14)), TONE['steel'], 0.85 * bell(math.hypot(p.y, p.z) - r, 0.006)))
+    parts = [rim_, paint(sharpen(lathe('hub', iron, [(0, 0.085), (0.034, 0.085), (0.044, 0.060), (0.060, 0.040), (0.060, -0.044), (0, -0.05)], 9, rot=(0, 90 * side, 0)), 35), worn('oxblood', edge=0.2))]
     for k in range(5):
-        if broken and k == 1:
-            continue
         a = k / 5 * TAU + 0.3
-        path = [(0.0, cos(a + b) * q, sin(a + b) * q) for q, b in ((0.05, 0.0), (r * 0.5, 0.22), (r * 0.86, 0.10))]
-        parts.append(limb('spoke', mat, path, lambda t, s: (0.024, 0.034), lambda t, s, p: (1, 1, 1), 4))
-    parts.append(nail(mat, (0.04, 0, 0.03), (0.25, 0.3, 1), 0.10, 0.018, (1, 0, 0), T))
-    for p in parts[:-1]:
-        rz.tint(p, lambda q, n: rz.mix(rz.mix(flat(T['rust'], q), T['dark'], 0.75 * ramp(-0.2, 0.6, bright(q))), T['steel'], 0.75 * ramp(r * 0.90, r * 1.0, np.hypot(q[:, 1], q[:, 2]))))
+        path = [(0.0, cos(a + b) * q, sin(a + b) * q) for q, b in ((0.045, 0.0), (r * 0.5, 0.16), (r * 0.86, 0.06))]
+        parts.append(limb('spoke', iron, path, lambda t, q: (0.018, 0.026), lambda t, q, p: mix(TONE['oxblood'], TONE['black'], 0.3 + 0.5 * noise.noise(p * 20)), 4))
     return parts
 
 
-def chain(mat, points, T, link=0.118, thick=0.0160, first=0):
-    """Iron links along a path, each turned a quarter from the last."""
-    path = curve(points, 14)
-    length = sum((b - a).length for a, b in zip(path, path[1:]))
-    count_ = max(2, round(length / (link * 0.78)))
-    at = even(points, count_ + 1)
-    links = []
-    for i, (a, b) in enumerate(zip(at, at[1:])):
-        way = (b - a).normalized()
-        ring = torus('link', mat, link * 0.36, thick, sides=6, tube_sides=3, scale=(1, 1.62, 1))
-        turn = way.to_track_quat('Y', 'Z').to_matrix().to_4x4() @ Matrix.Rotation(math.pi / 2 * ((i + first) % 2) + 0.35, 4, 'Y')
-        ring.data.transform(Matrix.Translation((a + b) / 2) @ turn)
-        links.append(rz.tint(ring, lambda p, n, k=random.uniform(0.7, 1.15): rz.mix(flat(T['grey'] * 1.4 * k, p), T['rust'], 0.5 + 0.5 * bright(p))))
-    return links, count_
+def truck(iron, mat):
+    """Deck, springs and the high back."""
+    parts, things = [], []
+    for s in (-1, 1):
+        parts.append(slabbed('beam', iron, (0.055, 2.04, 0.085), (s * 0.545, 0, DECK - 0.045), 'iron', 2))
+        parts.append(slabbed('sill', iron, (0.05, 1.70, 0.05), (s * 0.36, 0, DECK - 0.115), 'iron', 1))
+    for y in (-1.0, -0.62, 0.62, 1.0):
+        parts.append(slabbed('beam', iron, (1.14, 0.055, 0.075), (0, y, DECK - 0.05), 'iron', 1))
+    for k in range(9):  # planks across, one is missing
+        if k != 6:
+            things.append(slabbed('plank', mat, (1.02, 0.195, 0.030), (rnd.uniform(-0.008, 0.008), -0.88 + k * 0.22, DECK + 0.004), 'wood', 1, (0, 0, rnd.uniform(-1, 1)), dirt=0.8))
+    for name, (s, y) in AXLES.items():  # springs of flat leaves over the axle boxes
+        x = s * 0.36
+        for k, half in enumerate((0.24, 0.17, 0.10)):
+            z = 0.345 - 0.017 * k
+            parts.append(bar(iron, [(x, y - half, z + 0.060 * (half / 0.24) ** 2), (x, y - half * 0.5, z + 0.015 * (half / 0.24) ** 2), (x, y, z), (x, y + half * 0.5, z + 0.015 * (half / 0.24) ** 2), (x, y + half, z + 0.060 * (half / 0.24) ** 2)], 0.011, 'steel' if k == 0 else 'iron', 4))
+        parts.append(slabbed('box', iron, (0.085, 0.13, 0.13), (x, y, 0.235), 'rust', 1))
+    for y in (-0.62, 0.62):
+        parts.append(bar(iron, [(-0.47, y, RADIUS), (0.47, y, RADIUS)], 0.022, 'steel'))
+    # bumper and drawbar in front, thrown up
+    parts.append(bar(iron, [(-0.50, -1.00, DECK - 0.05), (-0.47, -1.10, DECK - 0.03), (0, -1.15, DECK - 0.02), (0.47, -1.10, DECK - 0.03), (0.50, -1.00, DECK - 0.05)], 0.022, 'iron', 6, 3))
+    parts.append(bar(iron, [(-0.30, -1.05, 0.40), (-0.24, -1.16, 0.62), (-0.23, -1.13, 0.90), (-0.12, -1.12, 0.98), (0.02, -1.13, 0.96), (0.05, -1.14, 0.84), (-0.10, -1.16, 0.60), (-0.16, -1.05, 0.40)], 0.017, 'steel', 6, 3))
+    # the high back: a hoop, three rails, a scroll; it leans a little backwards and is bent on one side
+    y0, y1 = 0.99, 1.07
+    parts.append(bar(iron, [(-0.52, y0, DECK - 0.06), (-0.53, y0 + 0.02, 1.2), (-0.52, y1, 1.95), (-0.40, y1 + 0.01, 2.26), (-0.02, y1 + 0.02, 2.38), (0.36, y1 + 0.01, 2.27), (0.49, y1, 1.95), (0.53, y0 + 0.02, 1.2), (0.52, y0, DECK - 0.06)], 0.026, 'iron', 8, 4))
+    for z, w in ((0.92, 0.525), (1.45, 0.525), (1.95, 0.51)):
+        parts.append(bar(iron, [(-w, lerp(y0, y1, (z - 0.5) / 1.5), z), (0, lerp(y0, y1, (z - 0.5) / 1.5) + 0.01, z - 0.02), (w, lerp(y0, y1, (z - 0.5) / 1.5), z)], 0.017, 'iron', 6))
+    for x in (-0.30, -0.10, 0.10, 0.30):
+        parts.append(bar(iron, [(x, y0, DECK - 0.03), (x, y0 + 0.03, 1.3), (x * 1.02, y1 + 0.01, 2.30 - 0.6 * x * x)], 0.011, 'iron', 5))
+    for s in (-1, 1):
+        parts.append(bar(iron, [(s * 0.02 + s * 0.14 * (1 - t) * cos(t * 7), y1 + 0.02, 2.45 + 0.055 * (1 - t) * sin(t * 7) + 0.02 * t) for t in (i / 12 for i in range(13))], 0.012, 'steel', 5))
+        parts.append(bar(iron, [(s * 0.52, y0 + 0.02, 1.02), (s * 0.55, 0.62, DECK)], 0.014, 'iron', 5))  # stays
+    things.append(plate(mat, (0, y1 - 0.02, 2.13), (0, -1, 0), (0.52, 0.15), 'oxblood', thick=0.012))
+    things.append(plate(mat, (0, y1 - 0.03, 2.13), (0, -1, 0), (0.44, 0.018), 'brass', thick=0.008))
+    # the arm the bell hangs from, beside the load, where you see it from the front
+    parts.append(bar(iron, [(-0.45, y1, 2.16), (-0.50, 1.02, 2.42), (-0.52, 0.94, 2.49), (-0.52, 0.88, 2.47), (-0.52, 0.88, 2.42)], 0.013, 'steel', 6, 3))
+    return parts, things
 
 
-def room_key(brass, T, long, bow, kind):
-    """An old room key along +z, its bow at the origin."""
-    if kind == 0:
-        parts = [torus('k', brass, bow, bow * 0.25, rot=(90, 0, 0), sides=9, tube_sides=3)]
-    elif kind == 1:
-        parts = [torus('k', brass, bow, bow * 0.24, rot=(90, 0, 0), sides=9, tube_sides=3, scale=(1.3, 1, 0.8))]
-    else:
-        parts = [torus('k', brass, bow * 0.55, bow * 0.2, (cos(a) * bow * 0.62, 0, sin(a) * bow * 0.62), (90, 0, 0), 7, 3) for a in (0.3, 2.4, 4.5)]
-    w = bow * 0.24
-    parts.append(cone('k', brass, w * 1.1, w, long - bow, (0, 0, (long + bow) / 2), sides=5))
-    for z, reach_ in ((0.93, 1.05), (0.80, 0.75)):
-        parts.append(box('k', brass, (bow * reach_, w * 0.9, long * 0.085), (bow * reach_ / 2, 0, long * z), smooth=True))
-    k = random.uniform(0.75, 1.1)
-    gold, old = rz.rgb('#ffd068'), rz.rgb('#96622a')
-    return [rz.tint(p, lambda q, n: rz.mix(flat(gold * k, q), old, 0.30 + 0.6 * bright(q * 2))) for p in parts]
+# ================================================================ the load
+def lower_load(mat):
+    """Two heavy trunks that hardly move: they belong to the truck."""
+    a = crate(mat, 1.00, 0.86, 0.50, 0.02, 'green', 'lining', 4, True) + trims(mat, 1.00, 0.86, 0.50, 'wood', (-0.16, 0.22))
+    a += [plate(mat, (0.10, -0.430, 0.425), (0, -1, 0), (0.12, 0.13)), plate(mat, (0.10, -0.440, 0.40), (0, -1, 0), (0.025, 0.05), 'ink')]
+    a += handle(mat, (0.500, 0, 0.30), (0, 1, 0), (1, 0, 0)) + handle(mat, (-0.500, 0, 0.30), (0, 1, 0), (-1, 0, 0))
+    a += label(mat, (-0.30, -0.431, 0.28), (0, -1, 0), 0.080, 'card', -9) + label(mat, (0.501, -0.20, 0.36), (1, 0, 0), 0.062, 'diamond', 14)
+    for x, z in ((-0.13, 0.34), (0.27, 0.12)):
+        a += belt(mat, [(x, -0.448, 0.0), (x, -0.450, 0.25), (x, -0.448, 0.512), (x, 0.0, 0.530), (x, 0.448, 0.512), (x, 0.448, 0.0)], (x, 0, 0.25), along=(1, 0, 0), buckle=((x, -0.452, z), (0, -1, 0), (0, 0, 1)))
+    move(a, Matrix.Translation((-0.015, -0.50, DECK + 0.020)) @ Matrix.Rotation(math.radians(2.5), 4, 'Z'))
+    b = crate(mat, 0.92, 0.78, 0.44, 0.02, 'oxblood', 'lining', 3, True) + trims(mat, 0.92, 0.78, 0.44, 'pale', (0.0,), False)
+    b += handle(mat, (0.460, 0, 0.30), (0, 1, 0), (1, 0, 0)) + handle(mat, (-0.460, 0, 0.30), (0, 1, 0), (-1, 0, 0)) + label(mat, (0.461, 0.2, 0.13), (1, 0, 0), 0.07, 'round', 10)
+    move(b, Matrix.Translation((0.02, 0.44, DECK + 0.020)) @ Matrix.Rotation(math.radians(-3), 4, 'Z'))
+    return a + b
+
+
+def barrel(mat, w, d, rise, tone, lining, t=0.018, n=9, m=6):
+    """A domed lid. Its hinge runs along y through the origin, it covers x from 0 to w; papered inside."""
+    def arc(k, off):
+        a = math.pi * k / n
+        return w / 2 - (w / 2 - off) * cos(a), 0.05 + (rise - off) * sin(a) ** 0.85
+    rows, inner = [], []
+    for j in range(m + 1):
+        y = lerp(-d / 2, d / 2, j / m)
+        rows.append([(0, y, 0)] + [(*(q := arc(k, 0.0))[:1], y, q[1]) for k in range(n + 1)] + [(w, y, 0)])
+        e = clamp(y, -d / 2 + t, d / 2 - t)
+        inner.append([(t, e, 0)] + [(*(q := arc(k, t))[:1], e, q[1]) for k in range(n + 1)] + [(w - t, e, 0)])
+    look = worn(tone)
+    out = [sheet('lid', mat, rows, lambda i, j, p: look(p, None), (0, 0, 1)), sheet('lining', mat, inner, lambda i, j, p: dim(TONE['stripe'] if i % 2 else TONE[lining], 0.55 + 0.35 * abs(j / (n + 2) - 0.5)), (0, 0, -1))]
+    for s, row, ins in ((-1, rows[0], inner[0]), (1, rows[-1], inner[-1])):  # its two ends, and the rim between outside and inside
+        mid = (w / 2, s * d / 2, 0.02)
+        bm = bmesh.new()
+        f = bm.faces.new([bm.verts.new(p) for p in row])
+        f.normal_update()
+        if f.normal.y * s < 0:
+            f.normal_flip()
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        out.append(paint(add('end', bm, mat, False), look))
+        bm = bmesh.new()
+        f = bm.faces.new([bm.verts.new((p[0], s * (d / 2 - t), p[2])) for p in ins])
+        f.normal_update()
+        if f.normal.y * s > 0:
+            f.normal_flip()
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        out.append(paint(add('end', bm, mat, False), lambda p, n_: dim(TONE[lining], 0.6)))
+    for x in (0, w):
+        out.append(slabbed('rim', mat, (0.030, d + 0.012, 0.045), (x + (0.010 if x == 0 else -0.010), 0, 0.020), 'leather'))
+    for s in (-1, 1):
+        out.append(slabbed('rim', mat, (w, 0.026, 0.045), (w / 2, s * (d / 2 - 0.007), 0.020), 'leather'))
+    for y in (-d * 0.44, -d * 0.16, d * 0.16, d * 0.44):  # slats over the dome
+        pts = [arc(k, -0.008) for k in range(n + 1)]
+        out += belt(mat, [(x, y, z) for x, z in pts], (w / 2, y, 0), 0.050, 'wood')
+    return out
+
+
+def garments(cloth):
+    """What people pack. Everything lies round the middle, so that one scale from small to large lets it fly apart."""
+    out = []
+
+    def piece(rows, tone, seed, way, far, turn, trim=None):
+        """A flat piece of clothing (rows of (x, z)) with folds, thrown in the direction `way`."""
+        way = Vector(way).normalized()
+        place_ = Matrix.Translation(way * far) @ Matrix.Rotation(math.radians(turn), 4, way.cross((0.2, 0.3, 1)).normalized()) @ Matrix.Rotation(math.radians(turn * 1.7), 4, 'Z')
+        pts = [[place_ @ Vector((x, 0.045 * sin(x * 21 + z * 9 + seed) + 0.10 * sin(z * 5 + seed * 2) + 0.06 * noise.noise(Vector((x * 5, z * 5, seed))), z)) for x, z in row] for row in rows]
+        c = TONE[tone]
+        out.append(sheet('cloth', cloth, pts, lambda i, j, p: dim(TONE[trim] if trim and (i % 2 if trim != 'ink' else i in (0, len(rows) - 1)) else c, 0.80 + 0.35 * noise.noise(p * 9) + 0.12 * (j % 2)), (0, -1, 0)))
+    span = lambda half, n: [lerp(-half, half, i / n) for i in range(n + 1)]
+    # a dress shirt: body, two long empty sleeves
+    piece([[(x, z) for x in span(w, 6)] for z, w in ((0.30, 0.09), (0.27, 0.19), (0.12, 0.17), (-0.05, 0.16), (-0.22, 0.18), (-0.34, 0.19))], 'linen', 1.0, (-0.3, -0.8, 0.7), 0.42, 25)
+    for s in (-1, 1):
+        piece([[(s * lerp(0.16, 0.66, t) + 0.0, lerp(0.22, 0.02 + 0.16 * (s > 0), t) + u * lerp(0.075, 0.045, t)) for u in (-1, 0, 1)] for t in (i / 6 for i in range(7))], 'linen', 2.0 + s, (-0.3, -0.8, 0.7), 0.42, 25)
+    # a petticoat, wide and light
+    piece([[(x * (1 + 0.1 * sin(x * 30)), z) for x in span(w, 9)] for z, w in ((0.26, 0.10), (0.15, 0.17), (0.0, 0.25), (-0.16, 0.33), (-0.27, 0.38))], 'cream', 4.0, (0.8, -0.35, 0.65), 0.52, -40, 'rose')
+    # long underwear, legs flying
+    piece([[(x, z) for x in span(0.13, 4)] for z in (0.28, 0.18, 0.06)], 'rose', 5.0, (-0.75, 0.1, 0.8), 0.55, 60)
+    for s in (-1, 1):
+        piece([[(s * 0.07 + s * 0.10 * t + u * lerp(0.062, 0.038, t), lerp(0.07, -0.42, t)) for u in (-1, 0, 1)] for t in (i / 5 for i in range(6))], 'rose', 6.0 + s, (-0.75, 0.1, 0.8), 0.55, 60)
+    # a striped waistcoat, a scarf, stockings, a tie, towels
+    piece([[(x, z) for x in span(w, 4)] for z, w in ((0.17, 0.10), (0.05, 0.13), (-0.08, 0.12), (-0.17, 0.08))], 'navy', 7.5, (0.35, -0.9, 0.35), 0.46, -30, 'cream')
+    piece([[(lerp(-0.55, 0.55, t), 0.10 * sin(t * 6) + u * 0.060) for u in (-1, 0, 1)] for t in (i / 10 for i in range(11))], 'oxblood', 8.0, (0.1, -0.3, 1.0), 0.60, 35, 'cream')
+    for k, way in enumerate(((0.9, -0.5, 0.15), (-0.95, -0.4, 0.2))):
+        piece([[(0.10 * t * t + u * lerp(0.045, 0.030, t), lerp(0.26, -0.26, t)) for u in (-1, 0, 1)] for t in (i / 6 for i in range(7))], 'black', 9.0 + k, way, 0.55, 80 - 150 * k, 'cream' if k else None)
+    piece([[(x, z) for x in span(0.16, 4)] for z in (0.22, 0.07, -0.08, -0.22)], 'linen', 11.0, (0.55, 0.35, 0.8), 0.55, 70)
+    piece([[(x, z) for x in span(0.13, 3)] for z in (0.13, 0.0, -0.13)], 'cream', 12.0, (-0.45, -0.85, -0.05), 0.48, -70)
+    return out
+
+
+def load(mat, cloth):
+    """Everything above the two heavy trunks. Gives the parts of `stack`, `top`, both lids, the tray and the clothes."""
+    # ---- an open trunk; its lid opens to the right-hand side
+    W, D, H = 0.70, 0.84, 0.40
+    box_ = crate(mat, W, D, H, 0.018, 'tan', 'lining', 3) + trims(mat, W, D, H, 'wood', (-0.08,), True)
+    box_ += [plate(mat, (0.355, -0.05, 0.315), (1, 0, 0), (0.10, 0.11))]
+    box_ += handle(mat, (0.0, -D / 2, 0.24), (1, 0, 0), (0, -1, 0)) + label(mat, (W / 2 + 0.001, 0.24, 0.30), (1, 0, 0), 0.050, 'round', 8) + belt(mat, [(-0.19, -D / 2 - 0.018, 0.01), (-0.19, -D / 2 - 0.018, 0.395)], (-0.19, 0, 0.2), along=(1, 0, 0)) + label(mat, (W / 2 + 0.001, 0.22, 0.10), (1, 0, 0), 0.055, 'card', -14)
+    n = 7  # folded things lying in it, and a sleeve that hangs out
+    rows = [[(lerp(-W / 2 + 0.03, W / 2 - 0.03, i / n), lerp(-D / 2 + 0.03, D / 2 - 0.03, j / n), 0.29 + 0.055 * noise.noise(Vector((i * 0.9, j * 0.9, 4)))) for i in range(n + 1)] for j in range(n + 1)]
+    box_.append(sheet('folded', mat, rows, lambda i, j, p: dim(TONE[('linen', 'rose', 'cream', 'navy')[(i // 2 + 2 * (j // 3)) % 4]], 0.65 + 0.4 * noise.noise(p * 13)), (0, 0, 1)))
+    for y, long, tone, seed in ((-0.24, 0.34, 'linen', 1.0), (0.14, 0.26, 'rose', 2.4)):
+        pts = [(W / 2 - 0.08, y, H - 0.03), (W / 2 + 0.012, y + 0.01, H + 0.012), (W / 2 + 0.045, y + 0.03, H - 0.07), (W / 2 + 0.055, y + 0.07, H - long * 0.6), (W / 2 + 0.05, y + 0.12, H - long)]
+        box_.append(limb('sleeve', mat, even(pts, 9), lambda t, a: (0.052 + 0.012 * sin(t * 15 + seed), 0.017), lambda t, a, p: dim(TONE[tone], 0.75 + 0.3 * abs(sin(t * 15 + a))), 6, ref=(0, 1, 0), caps=(True, True)))
+    HERE_1 = Matrix.Translation((-0.025, -0.22, 1.055)) @ Matrix.Rotation(math.radians(-6), 4, 'Z')
+    move(box_, HERE_1)
+    lid_1 = barrel(mat, W, D, 0.17, 'tan', 'lining')
+    move(lid_1, HERE_1 @ Matrix.Translation((-W / 2, 0, H)))
+    # ---- behind it the wardrobe trunk, on end; one of its drawers will not stay in
+    w, d, h = 0.74, 0.46, 0.98
+    tall = [slabbed('case', mat, (w, 0.02, h), (0, s * (d / 2 - 0.01), h / 2), 'navy', 3) for s in (-1, 1)] + [slabbed('case', mat, (0.02, d - 0.04, h), (-w / 2 + 0.01, 0, h / 2), 'navy', 3), slabbed('case', mat, (w, d, 0.02), (0, 0, h - 0.01), 'navy', 2), slabbed('case', mat, (w, d, 0.02), (0, 0, 0.01), 'navy')]
+    tall += trims(mat, w, d, h, 'pale', (), True)
+    for k, z in enumerate((0.13, 0.33, 0.53, 0.75)):
+        if k != 2:
+            tall += [slabbed('drawer', mat, (0.02, d - 0.05, 0.185 if k < 3 else 0.23), (w / 2 - 0.022, 0, z), 'cream', 2), plate(mat, (w / 2 - 0.012, 0, z), (1, 0, 0), (0.09, 0.025))]
+    tall += [slabbed('shelf', mat, (w - 0.05, d - 0.04, 0.012), (0, 0, z), 'wood', dirt=0.9) for z in (0.43, 0.632)] + [slabbed('dark', mat, (0.01, d - 0.05, 0.2), (-w / 2 + 0.03, 0, 0.53), 'ink')]
+    tall += label(mat, (0.15, -d / 2 - 0.001, 0.66), (0, -1, 0), 0.08, 'diamond', 12)
+    HERE_2 = Matrix.Translation((0.06, 0.53, 0.985)) @ Matrix.Rotation(math.radians(4), 4, 'Z')
+    move(tall, HERE_2)
+    tray = [slabbed('drawer', mat, (0.02, d - 0.05, 0.185), (w / 2 - 0.022, 0, 0), 'cream', 2), plate(mat, (w / 2 - 0.012, 0, 0), (1, 0, 0), (0.09, 0.025)), slabbed('bottom', mat, (w - 0.08, d - 0.07, 0.012), (-0.02, 0, -0.085), 'pale', 1), slabbed('end', mat, (0.014, d - 0.07, 0.15), (-w / 2 + 0.06, 0, -0.01), 'pale')]
+    tray += [slabbed('side', mat, (w - 0.08, 0.014, 0.15), (-0.02, s * (d / 2 - 0.040), -0.01), 'pale', 1) for s in (-1, 1)] + [slabbed('wall', mat, (0.010, d - 0.08, 0.13), (0.10, 0, -0.02), 'pale')]
+    rows = [[(lerp(-0.29, 0.08, i / 5), lerp(-0.17, 0.17, j / 4), 0.035 + 0.03 * noise.noise(Vector((i, j, 2)))) for i in range(6)] for j in range(5)]
+    tray.append(sheet('gloves', mat, rows, lambda i, j, p: dim(TONE['linen' if j % 3 else 'shade'], 0.8 + 0.3 * noise.noise(p * 15)), (0, 0, 1)))
+    for x, y, hgt, tone in ((0.17, -0.10, 0.15, 'green'), (0.24, -0.02, 0.12, 'brass'), (0.18, 0.09, 0.14, 'oxblood')):  # bottles
+        tray.append(paint(lathe('bottle', mat, [(0.026, -0.08), (0.030, -0.07), (0.030, hgt * 0.35), (0.012, hgt * 0.55), (0.012, hgt * 0.75), (0.018, hgt * 0.77), (0, hgt * 0.86)], 7, (x, y, 0)), worn(tone, dirt=0.2)))
+    move(tray, HERE_2 @ Matrix.Translation((0, 0, 0.53)))
+    stack = box_ + tall
+    stack += belt(mat, [(-0.40, -0.30, 1.05), (-0.405, -0.30, 1.40)], (0, -0.30, 1.2)) + tail(mat, (-0.405, -0.28, 1.36), (-0.35, 1, 0.1), 0.50, side=(0, 0.2, 1), sag=0.2)
+    for z in (1.20, 1.78):  # belts round the wardrobe trunk
+        q = [HERE_2 @ Vector((x * (w / 2 + 0.010), y * (d / 2 + 0.010), z - 0.985)) for x, y in ((-1, -1), (0, -1), (1, -1), (1, 1), (-1, 1))]
+        stack += belt(mat, q, HERE_2 @ Vector((0, 0, z - 0.985)), along=(0, 0, 1), closed=True, buckle=(HERE_2 @ Vector((-0.24 if z < 1.5 else 0.21, -d / 2 - 0.012, z - 0.985)), (0, -1, 0), (1, 0, 0)))
+    # ---- the top: a suitcase across the open trunk's back half, hat boxes, the cage
+    top = crate(mat, 0.80, 0.50, 0.20, 0.02, 'black', 'lining', 3, True) + trims(mat, 0.80, 0.50, 0.20, 'wood', (), True)
+    top += handle(mat, (0.05, -0.25, 0.10), (1, 0, 0), (0, -1, 0)) + label(mat, (-0.27, -0.251, 0.10), (0, -1, 0), 0.055, 'card', -10)
+    move(top, Matrix.Translation((0.03, 0.42, 1.975)) @ Matrix.Rotation(math.radians(9), 4, 'Z') @ Matrix.Rotation(math.radians(-3), 4, 'X'))
+    return stack, top, lid_1, tray, garments(cloth), HERE_1
+
+
+def hatbox(mat, r, h, a, b, stripes=16):
+    """Round, papered in stripes; open above. Its lid is made with the same measures."""
+    look = lambda p: mix(TONE[a], TONE[b], 1.0 if int((math.atan2(p.y, p.x) / TAU + 1) * stripes * 2) % 2 else 0.0)
+    n = stripes * 2
+    case = lathe('hatbox', mat, [(r, 0.0), (r, h), (r - 0.012, h), (r - 0.012, h * 0.4), (0, h * 0.4)], n)
+    by_face(case, lambda p: dim(look(p), 0.35 if math.hypot(p.x, p.y) < r * 0.955 else 1.0))
+    cap = lathe('cap', mat, [(r - 0.004, 0.0), (r + 0.014, 0.0), (r + 0.016, 0.070), (r + 0.006, 0.082), (0, 0.090)], n)
+    sharpen(cap, 35)
+    paint(cap, lambda p, q: dim(TONE[b] if p.z < 0.078 else TONE[a], 0.85 + 0.3 * noise.noise(p * 9)))
+    inside = paint(lathe('inside', mat, [(0, 0.074), (r - 0.008, 0.070), (r - 0.004, 0.0)], 16), lambda p, q: dim(TONE['lining'], 0.5))
+    ribbon = belt(mat, [(-r - 0.017, 0, 0.0), (-r - 0.017, 0, 0.075), (0, 0, 0.094), (r + 0.017, 0, 0.075), (r + 0.017, 0, 0.0)], (0, 0, -0.1), 0.040, 'navy')
+    for s in (-1, 1):
+        ribbon += [paint(torus('bow', mat, 0.042, 0.011, (s * 0.046, 0, 0.112), (75, 0, s * 18), 9, 4, (1, 0.7, 1)), worn('navy'))]
+    return [case], [cap, inside, *ribbon]
+
+
+def birdcage(brass, mat, r, h):
+    """A dome of wires on a dish; the door hangs open. Nobody at home."""
+    parts = [paint(lathe('dish', brass, [(0, 0.0), (r * 0.9, 0.0), (r * 1.06, 0.018), (r * 1.06, 0.050), (r * 0.99, 0.052), (r * 0.98, 0.022), (0, 0.022)], 18), worn('brass'))]
+    n = 16
+    for k in range(n):
+        a = k / n * TAU
+        pts = [(r, 0.05), (r, h * 0.30), (r, h * 0.58), (r * 0.90, h * 0.76), (r * 0.60, h * 0.91), (r * 0.16, h)]
+        parts.append(paint(tube('wire', brass, [(cos(a) * q, sin(a) * q, z) for q, z in (pts if k not in (11, 12) else pts[2:])], 0.0052, 3, cap=False), worn('brass', dirt=0.3)))
+    for z, q in ((h * 0.30, r), (h * 0.58, r), (h * 0.80, r * 0.84)):
+        parts.append(paint(torus('hoop', brass, q, 0.0062, (0, 0, z), sides=18, tube_sides=3), worn('brass', dirt=0.3)))
+    parts.append(paint(lathe('knob', brass, [(0.030, h - 0.02), (0.036, h), (0.014, h + 0.025), (0, h + 0.03)], 8), worn('brass')))
+    parts.append(paint(torus('ring', brass, 0.040, 0.008, (0, 0, h + 0.062), (90, 0, 30), 10, 4), worn('brass')))
+    for s in (-1, 1):
+        parts.append(paint(tube('cord', brass, [(0, s * 0.055, h * 0.40), (0, s * 0.012, h * 0.93)], 0.003, 3), worn('brass')))
+    parts.append(paint(tube('perch', mat, [(0, -0.07, h * 0.40), (0, 0.07, h * 0.40)], 0.008, 5), worn('wood')))
+    a = 11.5 / n * TAU  # the little door
+    at, side = Vector((cos(a - 0.2) * r, sin(a - 0.2) * r, 0)), Vector((cos(a - 1.2), sin(a - 1.2), 0))
+    for u in (0.0, 0.05, 0.10, 0.15):
+        parts.append(paint(tube('door', brass, [at + side * u + Vector((0, 0, z)) for z in (0.06, h * 0.56)], 0.0045, 3), worn('brass')))
+    for z in (0.06, h * 0.31, h * 0.56):
+        parts.append(paint(tube('door', brass, [at + Vector((0, 0, z)), at + side * 0.15 + Vector((0, 0, z))], 0.0052, 3), worn('brass')))
+    return parts
 
 
 # ================================================================ the whole thing
 def build():
-    begin(7)
-    T = tones()
-    iron, brass = white('iron', 0.62, 0.22), white('brass', 0.34, 0.45)
-    soot = material('soot', '#0a0708', 1.0)
-    ember = material('glow-ember', '#ff5a10', 0.6, emit='#ff5208')
-    flame = material('glow-lamp', '#ffd890', 0.4, emit='#ffb648')
+    begin(41)
+    global rnd
+    rnd = random.Random(41)
+    iron, mat = white('iron', 0.50, 0.35), white('luggage', 0.66)
+    cloth = white('cloth', 0.92)
+    cloth.use_backface_culling = False
+    spark = material('glow-sparks', '#ffb050', 0.6, emit='#ff8a22')
+    frame, things = truck(iron, mat)
+    things += lower_load(mat)
+    stack, top, lid_1, tray, clothes, _ = load(mat, cloth)
+    big, big_lid = hatbox(mat, 0.225, 0.26, 'cream', 'rose')
+    HAT = Matrix.Translation((HINGE_2.x, HINGE_2.y + 0.0, HINGE_2.z - 0.26)) @ Matrix.Rotation(math.radians(20), 4, 'Z')
+    small, small_lid = hatbox(mat, 0.150, 0.17, 'green', 'brass', 11)
+    # both hat boxes and the cage stand on the suitcase, which is too small for them; a folded rug lies on the deck
+    rug = [paint(tube('rug', mat, [(-0.44, 0.60, 2.03), (-0.45, 0.42, 2.025), (-0.44, 0.22, 2.03)], 0.062, 9), lambda p, n: TONE['oxblood'] if abs(p.y - 0.42) < 0.11 else TONE['cream'])]
+    ON = Matrix.Translation((0.0, 0.60, 2.17)) @ Matrix.Rotation(math.radians(-5), 4, 'Y')
+    top += rug + move(big, HAT) + move(small, ON) + move(small_lid, ON @ Matrix.Translation((0, 0, 0.165)))
+    cage = move(birdcage(mat, mat, 0.185, 0.46), Matrix.Translation((-0.215, 0.36, 2.175)) @ Matrix.Rotation(math.radians(-8), 4, 'Y') @ Matrix.Rotation(math.radians(6), 4, 'X') @ Matrix.Rotation(math.radians(50), 4, 'Z'))
+    top += cage
+    # a strap from the suitcase round the hat box, its end loose
+    top += belt(mat, [HAT @ Vector((cos(a) * 0.236, sin(a) * 0.236, 0.12)) for a in (k / 14 * TAU for k in range(14))], HAT @ Vector((0, 0, 0.12)), along=(0, 0, 1), closed=True) + tail(mat, HAT @ Vector((-0.20, 0.12, 0.12)), (-0.5, 1, 0.35), 0.55, side=(0, 0.3, 1), sag=0.10)
+    lid_2 = move(big_lid, HAT @ Matrix.Translation((0, 0, 0.255)))
+    # the bell: a porter's handbell, hung up by its handle
+    bell_ = [paint(sharpen(lathe('bell', mat, [(0, -0.115), (0.030, -0.118), (0.052, -0.135), (0.066, -0.175), (0.074, -0.230), (0.094, -0.275), (0.108, -0.292), (0.102, -0.298), (0.084, -0.270), (0.060, -0.200), (0.030, -0.140), (0, -0.135)], 16), 40), lambda p, n: mix(TONE['brass'], TONE['old'], 0.35 + 0.8 * noise.noise(p * 12)) if n.x * p.x + n.y * p.y > -0.02 else dim(TONE['old'], 0.35)),
+             paint(lathe('grip', mat, [(0.010, 0.0), (0.020, -0.012), (0.016, -0.050), (0.021, -0.085), (0.013, -0.112), (0.018, -0.118)], 8), worn('black')), paint(torus('eye', mat, 0.018, 0.005, (0, 0, 0.012), (90, 0, 0), 8, 4), worn('brass')),
+             bar(mat, [(0, 0, -0.13), (0.004, 0, -0.26)], 0.006, 'iron', 4), paint(ball('tongue', mat, (0.004, 0, -0.275), 0.022, 1), worn('iron'))]
+    move(bell_, Matrix.Translation(BELL))
+    # sparks: streaks from the four places where a wheel stands on its rail
+    bm = bmesh.new()
+    for s, y in AXLES.values():
+        for _ in range(26):
+            at = Vector((s * GAUGE + rnd.uniform(-0.02, 0.02), y + rnd.uniform(0.0, 0.05), 0.008))
+            way = Vector((s * rnd.uniform(-0.25, 0.7), rnd.uniform(0.5, 1.4), rnd.uniform(0.03, 0.75))).normalized()
+            far, long, thick = rnd.uniform(0.02, 0.42) , rnd.uniform(0.06, 0.24), rnd.uniform(0.003, 0.007)
+            p, q = at + way * far, at + way * (far + long)
+            q.z -= 0.35 * (far + long) ** 2
+            q.z = max(q.z, 0.004)
+            u = way.orthogonal().normalized() * thick
+            v = way.cross(u).normalized() * thick
+            a = [bm.verts.new(p + w) for w in (u, -u * 0.5 + v, -u * 0.5 - v)] + [bm.verts.new(q), bm.verts.new(p - way * long * 0.35)]
+            for i in range(3):
+                bm.faces.new((a[i], a[(i + 1) % 3], a[3]))
+                bm.faces.new((a[(i + 1) % 3], a[i], a[4]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    sparks = [paint(add('sparks', bm, spark, False))]
+    wheels = {name: wheel_(iron, s) for name, (s, y) in AXLES.items()}
 
-    # ---- tub, face and gate
-    low, high = (-1.02, -0.86, -1.34), (1.02, 0.80, 1.10)
-
-    def dark(x, y, z):
-        """What is black: the inside of the tub, and the back of the face plate."""
-        inner = wall_(x, y, z) < -0.014
-        return inner & (y > np.where(mouth(x, z) < 0, rim(x, z) + 0.05, -height(x, z) + 0.035)) & (y < 0.675)
-    skull, throat = rz.sculpt('skull', iron, soot, lambda x, y, z: np.maximum(tub(x, y, z), -gate(x, y, z)), dark, low, high, 3500, 360, 60)
-    jaw, floor = rz.sculpt('gate', iron, iron, lambda x, y, z: np.maximum(tub(x, y, z), gate(x, y, z) + 0.016), dark, low, (1.02, 0.80, -0.2), 1150, 160, 60)
-
-    def skin(p, n):
-        x, y, z = p.T
-        s, t = x + 0.7 * y, z - 0.4 * y
-        o, m = outline(x, z), mouth(x, z)
-        front = ramp(0.0, -0.12, y)
-        eyes = np.minimum(left(x, z), right(x, z))
-        brow = np.minimum(path_distance(x, z, BROWS[0])[0], path_distance(x, z, BROWS[1])[0])
-        c = rz.mix(flat(T['rust'], p), T['dark'], 0.75 * ramp(0.0, 0.7, lumps(s, t, 3.4, 21)))
-        c = rz.mix(c, T['orange'], 0.7 * ramp(0.25, 0.8, lumps(s, t, 5.0, 22)))
-        flakes = lumps(s, t, 4.2, 23) + 0.5 * lumps(s, t, 11, 24) + 0.50 * front * ramp(0.09, 0.16, m) + 0.25 * bump(brow, 0.09) * front - 0.55 * ramp(0.05, -0.02, np.abs(o) - 0.05)
-        c = rz.mix(c, T['paint'], 0.88 * ramp(0.12, 0.24, flakes))
-        edge = np.maximum(bump(np.sqrt(o * o + (y - rim(x, z)) ** 2), 0.075) * 0.9, front * bump(m - 0.01, 0.028))
-        c = rz.mix(c, T['steel'], 0.62 * edge * ramp(-0.5, 0.3, lumps(s, t, 7, 25)))
-        c = rz.mix(c, T['steel'], 0.55 * front * ramp(0.05, 0.0, np.abs(x - 0.01)) * ramp(0.5, 0.3, z) * ramp(0.1, 0.15, z))
-        c = rz.mix(c, T['soot'], front * 0.9 * np.exp(-np.maximum(eyes, 0) / 0.030) + 0.55 * front * bump(m - 0.085, 0.03))
-        weep = bump(x + 0.52, 0.04) * ramp(0.24, 0.12, z) * ramp(-0.35, 0.1, z) + bump(x - 0.43, 0.035) * ramp(0.2, 0.1, z) * ramp(-0.3, 0.05, z) + bump(x + 0.33, 0.025) * ramp(0.24, 0.16, z) * ramp(0.02, 0.1, z)
-        c = rz.mix(c, T['soot'], 0.75 * front * np.clip(weep, 0, 1))
-        for path in TEARS:
-            c = rz.mix(c, T['soot'], 0.6 * front * np.exp(-path_distance(x, z, path)[0] / 0.03))
-        return c * (0.92 + 0.10 * lumps(s, t, 13, 26))[:, None]
-    rz.tint(skull, skin)
-    rz.tint(jaw, skin)
-    rz.tint(floor, lambda p, n: flat(T['soot'] * 1.6, p))
-
-    # ---- rivets: along the rim, the brow strap and the bands round the tub
-    bolts, jaw_bolts = [], []
-
-    def rivet(at, way, size=0.021):
-        b = lathe('rivet', iron, [(size, -0.004), (size * 0.8, size * 0.55), (0, size * 0.8)], 6)
-        aim(b, at, way)
-        rz.tint(b, lambda p, n, k=random.uniform(0.75, 1.2): rz.mix(flat(T['orange'] * k, p), T['steel'], 0.35))
-        (jaw_bolts if float(gate(np.array(at[0]), np.array(at[1]), np.array(at[2]))) < 0 else bolts).append(b)
-    for k in range(11):
-        x = lerp(-0.60, 0.50, k / 10)
-        z = 0.835 + 0.03 * x
-        rivet((x, -float(height(np.array(x), np.array(z))), z), (0, -1, 0.1), 0.024)
-    for k in range(30):  # round the tub, on its two bands
-        a = k / 30 * TAU
-        y = 0.10 if k % 2 else 0.52
-        way = Vector((sin(a), 0, cos(a)))
-        t = 0.4
-        while float(outline(np.array(way.x * t), np.array(way.z * t - 0.1))) + 0.20 * (y + 0.33) < 0.018:
-            t += 0.01
-        rivet((way.x * t, y, way.z * t - 0.1), way)
-
-    # ---- teeth
-    upper, lower = [], []
-    for turn, long, thick, lean in ((-83, .15, .040, .1), (-69, .25, .046, .0), (-55, .20, .042, .2), (-42, .37, .052, .0), (-30, .24, .046, -.2), (-18, .43, .056, .1), (-6, .22, .044, .1), (5, .33, .052, -.1), (17, .20, .042, .3),
-                                    (28, .45, .056, .0), (40, .25, .046, .1), (52, .33, .050, -.1), (66, .19, .042, .2), (80, .24, .044, .0)):
-        a = math.radians(turn)
-        dx, dz = sin(a), cos(a)
-        t = 0.25
-        while float(mouth(np.array(dx * t), np.array(-0.44 + dz * t))) < 0.028:
-            t += 0.005
-        x, z = dx * t, -0.44 + dz * t
-        y = -float(height(np.array(x), np.array(z))) - 0.012
-        upper.append(nail(iron, (x, y, z), (-dx * 0.45 + 0.25 * lean, random.uniform(-0.02, 0.16), -dz - 0.30), long, thick, (dx, -1.1, dz), T, -0.10))
-    for turn, long, thick, lean in ((-97, .17, .042, .1), (-111, .30, .050, .0), (-124, .20, .044, .2), (-137, .36, .052, -.1), (-151, .22, .046, .2), (-165, .31, .052, .0), (-178, .19, .042, -.2), (169, .39, .054, .1), (156, .22, .044, .0),
-                                    (143, .29, .050, .2), (129, .19, .042, -.2), (115, .33, .050, .0), (100, .18, .042, .1)):
-        a = math.radians(turn)
-        dx, dz = sin(a), cos(a)
-        t = 0.3
-        while float(outline(np.array(dx * t), np.array(-0.52 + dz * t))) < -0.012:
-            t += 0.005
-        x, z = dx * t, -0.52 + dz * t
-        y = float(rim(np.array(x), np.array(z))) - 0.055
-        lower.append(nail(iron, (x, y, z), (-dx * 0.55 + 0.25 * lean, random.uniform(-0.05, 0.14), -dz * 0.8 + 0.35), long, thick, (dx, -1.1, dz), T, -0.08))
-
-    # ---- the eyes: a bull's-eye lamp too big for its socket, and a safety lamp that dangles from its hook
-    big = [sharpen(lathe('dish', iron, [(0.06, -0.14), (0.15, -0.09), (0.196, -0.005), (0.208, 0.015), (0.196, 0.040), (0.170, 0.026), (0.150, -0.01)], 20), 40)]
-    rz.tint(big[0], lambda p, n: rz.mix(flat(rz.rgb('#c08a3c'), p), T['dark'], 0.4 + 0.6 * bright(p)))
-    glass = lathe('glass', flame, [(0.156, 0.004), (0.138, 0.050), (0.096, 0.082), (0.045, 0.095), (0, 0.097)], 20)
-    for off in (-0.088, 0.004, 0.094):  # the bars of its guard, like a cell
-        half = math.sqrt(0.196 ** 2 - off ** 2)
-        wire = [(off + 0.10 * q * abs(off), half * q, 0.026 + 0.100 * (1 - q * q) * (1 - (off / 0.2) ** 2)) for q in (-1, -0.72, -0.3, 0.3, 0.72, 1)]
-        big.append(rz.tint(tube('wire', iron, wire, 0.0100, 4), lambda p, n: flat(T['dark'] * 0.8, p)))
-    slit = [(0.046 + 0.012 * q, 0.105 * q - 0.012, 0.088 + 0.020 * (1 - q * q)) for q in (-1, -0.6, -0.2, 0.2, 0.6, 1)]  # the burnt streak in the glass: it looks at you
-    big.append(rz.tint(tube('slit', iron, slit, lambda t: 0.003 + 0.023 * math.sin(math.pi * t) ** 1.3, 6), lambda p, n: flat(T['soot'], p)))
-    look = Vector((0.12, -1, -0.10))
-    aim(big + [glass], (BIG[0], -0.385, BIG[1]), look)
-
-    HOOK = Vector((SMALL[0] + 0.02, -0.50, 0.660))
-    small = [sharpen(lathe('foot', brass, [(0, -0.385), (0.074, -0.385), (0.080, -0.345), (0.062, -0.318), (0.050, -0.316)], 12), 30), sharpen(lathe('cap', brass, [(0.050, -0.138), (0.074, -0.132), (0.070, -0.112), (0.040, -0.070), (0.012, -0.052), (0, -0.05)], 12), 30)]
-    small += [cone('bar', brass, 0.0075, 0.0075, 0.20, (cos(a) * 0.062, sin(a) * 0.062, -0.228), sides=4) for a in (k / 6 * TAU + 0.52 for k in range(6))]
-    small.append(torus('hook', brass, 0.034, 0.0085, (0, 0, -0.018), (90, 0, 20), 9, 4))
-    for p in small:
-        rz.tint(p, lambda q, n: rz.mix(flat(rz.rgb('#e0ab50'), q), rz.rgb('#5a3a1c'), 0.45 + 0.6 * bright(q * 2)))
-    light = lathe('light', flame, [(0.044, -0.318), (0.054, -0.24), (0.048, -0.17), (0.034, -0.138)], 10)
-    wick = rz.tint(ball('wick', brass, (0.004, -0.052, -0.236), (0.019, 0.016, 0.042), 1), lambda p, n: flat(T['soot'], p))
-    lantern = small + [light, wick]
-    move(lantern, Matrix.Translation(HOOK) @ Matrix.Rotation(math.radians(9), 4, 'Y'))
-
-    # ---- throat: embers of ore at the back, room keys on the gate
-    fire, ore = [], []
-    bed = ball('bed', ember, (0.0, 0.52, -0.66), (0.47, 0.17, 0.34), 2, (-22, 0, 0))
-    rough_up(bed, 0.07, 6)
-    fire.append(bed)
-    tree = BVHTree.FromPolygons([v.co.copy() for v in bed.data.vertices], [list(q.vertices) for q in bed.data.polygons])
-    for k in range(46):  # black ore on top of it, so that the glow shows only between the pieces
-        a, r = k * 2.39996, math.sqrt((k + 0.5) / 46)
-        x, z = cos(a) * r * 0.50, -0.66 + sin(a) * r * 0.36
-        hit = tree.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0] or Vector((x, 0.52, z))
-        ore.append(soft(lump(iron, hit + Vector((0, 0.022, 0)), random.uniform(0.066, 0.108) * (1.0 if r < 0.8 else 1.45), T['dark'] * 0.40)))
-    heap = reduce(ball('heap', brass, (0, 0.02, -1.05), (0.54, 0.32, 0.26), 2), 180)
-    rough_up(heap, 0.09, 11)
-
-    rz.tint(heap, lambda p, n: flat(rz.rgb('#8a5a22'), p) * (0.6 + 0.6 * bright(p * 2.4))[:, None])
-    keys = [heap]
-
-    def top(x, y):
-        return -1.05 + 0.26 * math.sqrt(max(0.0, 1 - (x / 0.54) ** 2 - ((y - 0.02) / 0.32) ** 2))
-    for k in range(16):
-        x, y = lerp(-0.42, 0.42, ((k * 7) % 16) / 15) + random.uniform(-0.03, 0.03), random.uniform(-0.27, 0.06)
-        parts = room_key(brass, T, random.uniform(0.26, 0.36), random.uniform(0.052, 0.068), k % 3)
-        if k % 4 == 1:  # the oval plate that hangs from it
-            parts.append(rz.tint(cone('tag', brass, 0.055, 0.055, 0.010, (0.03, 0, -0.11), (90, 0, 0), 10), lambda p, n: flat(rz.rgb('#ffd878'), p)))
-        n = Vector((x / 0.52 ** 2, (y - 0.02) / 0.32 ** 2 - 1.4, (top(x, y) + 1.05) / 0.26 ** 2 * 0.25 + 1.2)).normalized()
-        way = Vector((random.uniform(-1, 1), random.uniform(-0.3, 0.7), random.uniform(-0.8, 0.9)))
-        way = (way - n * way.dot(n) * 0.8).normalized()
-        turn = way.to_track_quat('Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(random.uniform(-0.7, 0.7), 4, 'Z')
-        keys += move(parts, Matrix.Translation(Vector((x, y - 0.02, top(x, y) + 0.030)) - way * 0.07) @ turn)
-
-    # ---- wheels: two hang from torn stubs and stand out like ears, two still share their axle
-    wheels = {}
-    for s, side in ((-1, 'left'), (1, 'right')):
-        parts = wheel(iron, T, 0.29 if s < 0 else 0.27, s > 0)
-        if s < 0:
-            move(parts, Matrix.Scale(-1, 4, (1, 0, 0)))
-        wheels[side] = (Vector((s * 1.03, -0.02 if s < 0 else -0.06, 0.36 if s < 0 else 0.22)), parts, s)
-    axle = [dye(cone('axle', iron, 0.032, 0.032, 1.96, rot=(0, 90, 0), sides=7), srgb('#6a4632'), 0.4)]
-    for s in (-1, 1):
-        parts = wheel(iron, T, 0.27)
-        if s < 0:
-            move(parts, Matrix.Scale(-1, 4, (1, 0, 0)))
-        axle += move(parts, Matrix.Translation((s * 0.95, 0, 0)))
-    AXLE = Vector((0, 0.46, -0.70))
-    move(axle, Matrix.Translation(AXLE))
-    stubs = []
-    for s, side in ((-1, 'left'), (1, 'right')):
-        at = wheels[side][0]
-        stubs.append(dye(tube('stub', iron, curve([(s * 0.60, 0.30, at.z + 0.04), (s * 0.84, 0.20, at.z + 0.05), (at.x - s * 0.01, at.y + 0.02, at.z)], 4), 0.034, 6), srgb('#6a4632'), 0.4))
-        for z in (-0.10, 0.12):  # the bearing block, half torn off
-            stubs.append(dye(box('block', iron, (0.10, 0.16, 0.07), (s * 0.80, 0.26, at.z + 0.04 + z), (0, s * 14, 0)), srgb('#7c4a2e'), 0.5))
-
-    # ---- legs: rails with a knee in them, sleepers still nailed across
-    legs = {}
-    PATHS = {'leg_1': (-1, [(0.45, 0.56, 0.42), (0.88, 0.60, 0.88), (1.04, 0.56, 0.99), (1.17, 0.46, 0.70), (1.23, 0.20, -0.05), (1.07, -0.20, -0.72)]),
-             'leg_2': (1, [(0.45, 0.56, 0.25), (0.92, 0.62, 0.62), (1.07, 0.58, 0.74), (1.19, 0.48, 0.44), (1.23, 0.22, -0.30), (1.05, -0.18, -0.98)]),
-             'leg_3': (-1, [(0.40, 0.66, -0.35), (0.78, 0.92, 0.00), (0.98, 0.94, -0.02), (1.13, 0.86, -0.46), (0.98, 0.56, -1.08)]),
-             'leg_4': (1, [(0.40, 0.66, -0.45), (0.72, 0.94, -0.14), (0.92, 0.98, -0.18), (1.08, 0.88, -0.60), (0.88, 0.52, -1.14)])}
-    for name, (s, pts) in PATHS.items():
-        pts = [Vector((s * x, y, z)) for x, y, z in pts]
-        parts = [rail(iron, [pts[0].lerp(pts[1], -0.1)] + pts[1:], T, 1.15)]
-        for k, (i, t, long) in enumerate(((0, 0.75, 0.42), (len(pts) - 2, 0.12, 0.40))):
-            i = min(i, len(pts) - 2)
-            p, along = pts[i].lerp(pts[i + 1], t), (pts[i + 1] - pts[i]).normalized()
-            across = along.cross(Vector((0, 1, 0))).normalized() * (1 if k % 2 else -1)
-            if (p + across * long * 0.62).length > 1.62 or abs((p + across * long * 0.62).x) > 1.38:
-                across = -across
-            across = (across + along * random.uniform(-0.25, 0.25)).normalized()
-            parts.append(plank(iron, p - across * long * 0.38 + Vector((0, -0.085, 0)), across, long, 0.135, 0.085, T, tone=random.uniform(0.8, 1.15)))
-            parts.append(nail(iron, p + across * 0.05 + along * 0.03 + Vector((0, -0.12, 0)), (0, 1, 0), 0.12, 0.026, across, T))
-        down = (pts[-1] - pts[-2]).normalized()
-        for spread, long in ((-0.75, 0.20), (0.0, 0.27), (0.75, 0.22)):  # claws
-            claw = nail(iron, pts[-1] - down * 0.05 + Vector((spread * 0.055, 0, 0)), down + Vector((spread * 0.55, -0.12, 0)), long, 0.050, (0, -1, 0), T, 0.35)
-            parts.append(claw)
-        legs[name] = pts[0], parts
-
-    # ---- chains: two that stream behind, one caught round the brow
-    chains = {}
-    for s, side, a, b in ((-1, 'left', [(-0.66, 0.02, 0.76), (-0.80, 0.35, 0.86), (-0.92, 0.75, 0.74)], [(-0.92, 0.75, 0.74), (-1.00, 1.15, 0.58), (-1.02, 1.60, 0.62)]),
-                          (1, 'right', [(0.72, 0.05, 0.62), (0.86, 0.36, 0.74), (0.96, 0.72, 0.62)], [(0.96, 0.72, 0.62), (1.03, 1.10, 0.46), (1.00, 1.52, 0.50)])):
-        links, k = chain(iron, a, T)
-        tip, _ = chain(iron, b, T, first=k)
-        hook = nail(iron, Vector(b[-1]), Vector(b[-1]) - Vector(b[-2]), 0.16, 0.04, (0, 0, 1), T, 0.5)
-        chains[side] = Vector(a[0]), links, Vector(b[0]), tip + [hook]
-    over = [(-0.70, 0.60), (-0.50, 0.86), (-0.22, 0.80), (0.02, 0.62), (0.20, 0.80), (0.44, 0.93)]
-    drape, _ = chain(iron, [(x, -float(height(np.array(x), np.array(z))) - 0.030, z) for x, z in over], T, 0.105, 0.0135)
-
-    # ---- where the plate has split it stands up in rags
-    rags = []
-    for x, z, dx, dz, long, wide in ((-0.60, 0.84, -0.7, 1.0, 0.24, 0.17), (-0.34, 0.88, -0.1, 1.0, 0.17, 0.15), (-0.04, 0.90, 0.1, 1.0, 0.21, 0.19), (0.17, 0.84, -0.4, 1.0, 0.25, 0.13), (0.36, 0.82, 0.5, 1.0, 0.27, 0.15), (0.60, 0.78, 0.9, 0.8, 0.22, 0.17),
-                                     (-0.71, -0.14, -1.0, 0.25, 0.20, 0.16), (0.68, -0.20, 1.0, 0.1, 0.18, 0.15), (0.70, 0.05, 1.0, 0.5, 0.15, 0.12)):
-        y = float(rim(np.array(x), np.array(z)))
-        rag = rz.shard(iron, (x, y + 0.01, z), (dx, 0.30, dz), long, wide, 0.026, bend=-long * 0.35)
-        foot = np.array((x, y, z))
-        rags.append(rz.tint(rag, lambda p, n, foot=foot, long=long: rz.mix(rz.mix(flat(T['paint'], p), T['rust'], 0.5 + 0.9 * bright(p)), T['steel'], 0.8 * ramp(0.6, 1.0, np.linalg.norm(p - foot, axis=1) / long))))
-
-    # ---- the tail: what it tore out of the track
-    tail = []
-    for i in range(24):
-        t = i / 23
-        a = i * 2.39996 + random.uniform(-0.25, 0.25)
-        r = lerp(0.92, 0.34, t ** 1.2) * random.uniform(0.88, 1.05)
-        at = Vector((sin(a) * r, 0.86 + 0.92 * t, cos(a) * r * 0.95))
-        back = Vector((sin(a) * 0.4, 0.9, cos(a) * 0.4))
-        if i % 4 == 0:
-            tail.append(plank(iron, at, back, random.uniform(0.30, 0.48), 0.12, 0.07, T, (cos(a), 0, -sin(a)), random.uniform(0.7, 1.1)))
-        elif i % 4 == 2:
-            tail.append(nail(iron, at, back + Vector((random.uniform(-1, 1), 0, random.uniform(-1, 1))), 0.17, 0.036, (cos(a), 0, -sin(a)), T))
-        else:
-            tail.append(soft(lump(iron, at, lerp(0.10, 0.055, t) * random.uniform(0.8, 1.2), T['dark'] * 1.5 if i % 3 else T['rust'])))
-
-    # ---- shadows, then the joints
-    front = [skull, throat, *bolts, *upper, *big, glass, *ore, *fire, *stubs, *drape, *rags]
-    mouthful = [jaw, floor, *jaw_bolts, *lower]
-    rz.bake_keeping(front + mouthful + keys, upper + lower + keys, rays=22, reach=0.32, floor=0.26, power=1.0)
-    bake_ao(lantern, 14, 0.08, 0.45, 1.0)
-    for parts in [axle, tail, *(w[1] for w in wheels.values()), *(l[1] for l in legs.values()), *(c[1] for c in chains.values()), *(c[3] for c in chains.values())]:
-        bake_ao(parts, 12, 0.14, 0.38, 1.0)
-    for what, group in (('face', front), ('jaw', mouthful), ('keys', keys), ('lantern', lantern), ('axle', axle), ('tail', tail), ('legs', sum((l[1] for l in legs.values()), [])), ('chains', sum((c[1] + c[3] for c in chains.values()), [])), ('nails', upper + lower), ('drape', drape), ('rivets', bolts + jaw_bolts)):
+    still = frame + things + stack + top + lid_1 + lid_2 + tray
+    bake_ao(still, 18, 0.24, 0.24, 1.1)
+    bake_ao(bell_, 12, 0.06, 0.45, 1.0)
+    for parts in wheels.values():
+        bake_ao(parts, 12, 0.08, 0.40, 1.0)
+    for what, group in (('truck', frame), ('lower', things), ('stack', stack), ('top', top), ('lids', lid_1 + lid_2), ('tray', tray), ('bell', bell_), ('clothes', clothes), ('sparks', sparks), ('wheels', sum(wheels.values(), []))):
         print('COUNT', what, count(group))
-    node('head', (0, 0, 0), front)
-    node('jaw', JAW, mouthful, 'head')
-    node('keys', (0, 0.02, -1.0), keys, 'jaw')
-    node('lantern', HOOK, lantern, 'head')
-    for side, (at, parts, s) in wheels.items():
-        node(f'wheel_{side}', at, move(parts, Matrix.Translation(at)), 'head')
-    node('axle', AXLE, axle, 'head')
-    for side, (at, links, joint, tip) in chains.items():
-        node(f'chain_{side}', at, links, 'head')
-        node(f'chain_{side}_tip', joint, tip, f'chain_{side}')
-    for name, (at, parts) in legs.items():
-        node(name, at, parts)
-    node('shards', (0, 0, 0), tail)
+    move(clothes, Matrix.Translation(CLOTHES))
+    node('body', (0, 0, 0.40), frame + things)
+    node('stack', STACK, stack, 'body')
+    node('lid_1', HINGE_1, lid_1, 'stack')
+    node('tray', TRAY, tray, 'stack')
+    node('clothes', CLOTHES, clothes, 'stack')
+    node('top', TOP, top, 'body')
+    node('lid_2', HINGE_2, lid_2, 'top')
+    node('bell', BELL, bell_, 'body')
+    for name, (s, y) in AXLES.items():
+        at = Vector((s * GAUGE, y, RADIUS))
+        node(name, at, move(wheels[name], Matrix.Translation(at)))
+    node('sparks', (0, 0, 0), sparks)
     return clips
 
 
 # ================================================================ movement
-PHASE = {'leg_1': 0.0, 'leg_2': 0.5, 'leg_3': 0.62, 'leg_4': 0.14}
-SIDE = {'leg_1': -1, 'leg_2': 1, 'leg_3': -1, 'leg_4': 1}
+HID = (0.001,) * 3
+LIES_CLOSED = {'lid_1': Matrix.Rotation(math.radians(-6), 3, 'Z')}
 
 
 def knock(x):
     """Wheels over a joint in the rails: ta-tack, then quiet. x counts joints."""
     x %= 1.0
-    hit = lambda d, k: math.exp(-13 * d) * cos(d * 26) * k if d >= 0 else 0.0
-    return hit(x, 1.0) + hit(x - 0.27, 0.75)
+    hit = lambda d, k: math.exp(-12 * d) * cos(d * 24) * k if d >= 0 else 0.0
+    return hit(x, 1.0) + hit(x - 0.30, 0.7)
 
 
-def gallop(u, strides=4, size=1.0):
-    pose = {}
-    for k, shift in PHASE.items():
-        a = TAU * (u * strides + shift)
-        s, far = SIDE[k], k in ('leg_1', 'leg_2')
-        pose[k] = {'r': (-4 + (24 if far else 30) * size * sin(a), s * (1 + 3 * size * cos(a)), s * (2 + 3 * size * sin(a + 0.6)))}
-    return pose
+def clap(x, high=1.0):
+    """A lid: thrown up by the jolt, hangs for a moment, falls shut, jumps once more. x from 0 to 1."""
+    x %= 1.0
+    return high * (ease(x, 0.02, 0.20) * (1 - ease(x, 0.34, 0.56) ** 1.6) + 0.26 * sin(math.pi * clamp((x - 0.56) / 0.22)) + 0.08 * sin(math.pi * clamp((x - 0.78) / 0.14)))
 
 
-def streaming(a, size=1.0, spread=0.0):
-    pose = {}
-    for side, s, lag in (('left', -1, 0.0), ('right', 1, 1.9)):
-        pose[f'chain_{side}'] = {'r': (5 * size * sin(4 * a + lag) + 2 * sin(7 * a), 0, s * (-1 + spread) + 4 * size * sin(5 * a + lag))}
-        pose[f'chain_{side}_tip'] = {'r': (15 * size * sin(4 * a + lag - 1.3), 0, s * (-2 + spread) + 9 * size * sin(5 * a + lag - 1.2))}
-    return pose
+def lid_turn(deg, chatter=0.0):
+    """The domed lid opens about its hinge, which lies a little askew on the truck."""
+    z = Matrix.Rotation(math.radians(-6), 3, 'Z')
+    return z @ Matrix.Rotation(math.radians(-deg), 3, 'Y') @ Matrix.Rotation(math.radians(chatter), 3, 'X') @ z.transposed()
 
 
-def spin(turns):
-    x = 360 * turns
-    return {'wheel_left': {'r': (x, 0, 0)}, 'wheel_right': {'r': (x, 0, 0)}, 'axle': {'r': (x, 0, 0)}}
+def wheel_turn(name, deg, tilt=7.0):
+    out = Matrix.Rotation(math.radians(deg), 3, 'X')
+    return out @ Matrix.Rotation(math.radians(tilt), 3, 'Z') if name == WOBBLY else out
 
 
 def clips(stage):
-    bpy.data.objects['wheel_left'].delta_rotation_euler = [math.radians(v) for v in (0, 12, 46)]
-    bpy.data.objects['wheel_right'].delta_rotation_euler = [math.radians(v) for v in (0, -20, -38)]
-
     def fly(u, t, angles):
-        a, k = TAU * u, knock(u * 4)
-        chatter = abs(sin(4 * a + 0.3)) ** 0.8
-        return {
-            'root': {'l': (0.034 * sin(a) + 0.010 * sin(9 * a), 0.02 * sin(4 * a), 0.040 * k + 0.030 * sin(2 * a)), 'r': (3.0 * k + 2.5 * sin(2 * a + 1), 2.6 * sin(3 * a) + 1.2 * k, 3.5 * sin(a + 0.8))},
-            'head': {'r': (1.5 * sin(8 * a), 1.2 * sin(11 * a), 0)},
-            'jaw': {'r': (5 + 19 * chatter + 4 * k, 1.6 * sin(9 * a), 0)},
-            'keys': {'l': (0.012 * sin(13 * a), 0, 0.035 * abs(sin(8 * a + 0.7))), 'r': (5 * sin(8 * a), 6 * sin(9 * a + 1), 4 * sin(7 * a))},
-            'lantern': {'r': (-7 + 12 * sin(4 * a - 0.8) + 5 * k, 13 * sin(3 * a - 0.9) + 5 * sin(6 * a), 14 * sin(2 * a))},
-            'shards': {'r': (0, 360 * u, 0)}, **spin(5 * u), **gallop(u), **streaming(a),
+        a, k = TAU * u, knock(u * 8)
+        late = lambda d: knock(u * 8 - d)
+        pose = {
+            'root': {'l': (0.012 * sin(2 * a), 0, 0), 'r': (0, 0, 0.8 * sin(2 * a + 1))},
+            'body': {'l': (0.008 * sin(5 * a), 0, 0.024 * k + 0.008 * sin(3 * a)), 'r': (1.7 * k + 1.2 * sin(2 * a), 2.4 * sin(3 * a) + 1.0 * late(0.3), 0)},
+            'stack': {'l': (0, 0, 0.012 * max(0, late(0.10))), 'r': (-1.8 * late(0.12) - 1.6 * sin(2 * a - 0.9), 3.2 * sin(3 * a - 0.8), 1.8 * sin(3 * a - 0.5))},
+            'top': {'l': (0.030 * sin(3 * a - 1.3), -0.012 * late(0.2), 0.030 * max(0, late(0.16))), 'r': (-3.0 * late(0.22) - 3.0 * sin(2 * a - 1.5) + 2.0, 6.0 * sin(3 * a - 1.4), 3.0 * sin(2 * a - 1))},
+            'lid_1': {'r': angles('lid_1', lid_turn(clap(u * 4 - 0.05, (56, 34, 64, 40)[int((u * 4 - 0.05) % 4)]), 1.5 * sin(16 * a)))},
+            'lid_2': {'l': (0.015 * sin(6 * a), 0, clap(u * 5 - 0.35, 0.115)), 'r': (-clap(u * 5 - 0.35, 17), clap(u * 5 - 0.30, 9), 10 * sin(5 * a))},
+            'tray': {'l': (0.40 * (ease(sin(3 * a + 0.4), -0.55, 0.75)) + 0.010 * k, 0, 0), 'r': (0, 2.5 * ease(sin(3 * a + 0.4), -0.2, 0.9), 0)},
+            'clothes': {'s': (0.30,) * 3, 'l': (0.03, 0, -0.12 + 0.05 * clap(u * 4 - 0.1))},
+            'bell': {'r': (46 * sin(6 * a - 0.4) + 6 * k, 24 * sin(4 * a), 0)},
         }
+        for name, (s, y) in AXLES.items():
+            deg = 360 * TURNS * u + 40 * (y > 0) + 20 * s
+            lift = 0.014 * max(0.0, knock(u * 8 - (0.0 if y < 0 else 0.30))) + (0.012 * (1 + sin(10 * a)) if name == WOBBLY else 0)
+            pose[name] = {'r': angles(name, wheel_turn(name, deg)), 'l': (0, 0, lift)}
+        f = u * 8 % 1.0  # a few sparks at every joint of the rails
+        on = f < 0.10 or 0.30 <= f < 0.38
+        pose['sparks'] = {'s': (1, 0.75, 0.6) if on else HID}
+        return pose
     play(stage, 'fly', 60, fly)
 
-    # It clangs its gate shut, rears, and throws everything it has at you.
-    howl = between([
-        (0.00, {'tilt': (3,), 'roll': (0,), 'turn': (0,), 'push': (0,), 'up': (0,), 'jaw': (12,), 'legs': (0,), 'keys': (0,)}),
-        (0.09, {'tilt': (20,), 'roll': (-7,), 'turn': (4,), 'push': (-0.10,), 'up': (-0.04,), 'jaw': (-19,), 'legs': (-16,), 'keys': (0,)}),
-        (0.13, {'tilt': (21,), 'roll': (-8,), 'turn': (4,), 'push': (-0.11,), 'up': (-0.04,), 'jaw': (-20,), 'legs': (-18,), 'keys': (0,)}),
-        (0.23, {'tilt': (-13,), 'roll': (6,), 'turn': (-3,), 'push': (0.32,), 'up': (0.05,), 'jaw': (40,), 'legs': (26,), 'keys': (0.12,)}),
-        (0.34, {'tilt': (-7,), 'roll': (-6,), 'turn': (5,), 'push': (0.30,), 'up': (0.03,), 'jaw': (33,), 'legs': (18,), 'keys': (0.02,)}),
-        (0.60, {'tilt': (-10,), 'roll': (5,), 'turn': (-4,), 'push': (0.37,), 'up': (0.04,), 'jaw': (39,), 'legs': (24,), 'keys': (0.05,)}),
-        (0.90, {'tilt': (-9,), 'roll': (3,), 'turn': (0,), 'push': (0.40,), 'up': (0.03,), 'jaw': (31,), 'legs': (18,), 'keys': (0.0,)})])
+    # ---- it brakes, stands up on its hind wheels, and everything on it comes over.
+    HIND = Vector((0, 0.62, RADIUS))
+    rear = between([
+        (0.00, {'pitch': (0,), 'push': (0,), 'dip': (0,), 'stack': (0, 0, 0), 'top': (0, 0, 0), 'lid': (6,), 'hat': (0, 0, 0), 'tray': (0.05,), 'cloth': (0.30, 0, 0), 'bell': (0,)}),
+        (0.10, {'pitch': (0,), 'push': (-0.06,), 'dip': (6,), 'stack': (5, 0, 0), 'top': (9, 0, 0), 'lid': (0,), 'hat': (0, 0, 0), 'tray': (0.0,), 'cloth': (0.30, 0, 0), 'bell': (40,)}),
+        (0.28, {'pitch': (-40,), 'push': (0.12,), 'dip': (-5,), 'stack': (-7, 0, 0), 'top': (-13, 0, 0.03), 'lid': (58,), 'hat': (0.02, 0.02, 0.16), 'tray': (0.42,), 'cloth': (0.42, 0, 0.10), 'bell': (-60,)}),
+        (0.38, {'pitch': (-44,), 'push': (0.18,), 'dip': (0,), 'stack': (4, 0, 0), 'top': (2, 0, 0.05), 'lid': (44,), 'hat': (0.03, -0.04, 0.22), 'tray': (0.30,), 'cloth': (0.45, 0, 0.12), 'bell': (35,)}),
+        (0.55, {'pitch': (-40,), 'push': (0.24,), 'dip': (0,), 'stack': (46, 0.08, 0.05), 'top': (56, 0.16, 0.10), 'lid': (96,), 'hat': (0.10, -0.10, 0.45), 'tray': (0.46,), 'cloth': (0.62, 0, 0.20), 'bell': (-30,)}),
+        (0.74, {'pitch': (-31,), 'push': (0.30,), 'dip': (0,), 'stack': (100, 0.46, 0.02), 'top': (118, 0.74, 0.02), 'lid': (124,), 'hat': (0.30, -0.10, 0.55), 'tray': (0.52,), 'cloth': (0.82, 0, 0.30), 'bell': (20,)}),
+        (0.90, {'pitch': (-24,), 'push': (0.32,), 'dip': (0,), 'stack': (114, 0.92, -0.46), 'top': (142, 1.28, -0.42), 'lid': (140,), 'hat': (0.45, -0.05, 0.60), 'tray': (0.52,), 'cloth': (0.92, 0, 0.30), 'bell': (-8,)})])
 
     def scream(u, t, angles):
-        q = {k: v[0] for k, v in howl(t).items()}
-        a, rage = TAU * t / 0.9, ease(t, 0.16, 0.26) * (1 - 0.45 * ease(t, 0.6, 0.9))
-        shake = rage * sin(t * 62)
+        q = rear(t)
+        rage = ease(t, 0.16, 0.28) * (1 - 0.6 * ease(t, 0.55, 0.85))
+        shake = rage * sin(t * 70)
+        turn = Matrix.Rotation(math.radians(q['pitch'][0]), 3, 'X')
+        l = HIND - turn @ HIND
         pose = {
-            'root': {'l': (0.012 * shake, -q['push'], q['up']), 'r': (q['tilt'] + 1.5 * shake, q['roll'] + 2.6 * rage * sin(t * 47), q['turn'] + 2.2 * rage * sin(t * 55))},
-            'head': {'r': (0, 0, 0)}, 'jaw': {'r': (q['jaw'] + 3.5 * rage * sin(t * 74), 3 * rage * sin(t * 40), 0)},
-            'keys': {'l': (0.02 * shake, -0.3 * q['keys'], q['keys'] + 0.025 * rage * abs(sin(t * 58))), 'r': (10 * rage * sin(t * 51), 8 * rage * sin(t * 43), 0)},
-            'lantern': {'r': (-30 * rage + 18 * sin(t * 24), 26 * rage * sin(t * 21), 20 * sin(t * 17))},
-            'shards': {'r': (0, 300 * t, 0), 's': (1 + 0.20 * rage, 1, 1 + 0.20 * rage)}, **spin(2.6 * t), **streaming(a, 0.9, -4 * rage)}
-        for k, s in SIDE.items():
-            b = t * 34 + PHASE[k] * TAU
-            pose[k] = {'r': (-q['legs'] + 6 * rage * sin(b), -s * 0.15 * q['legs'] + s * 3 * rage * cos(b), 0)}
+            'root': {'l': (0.012 * shake, l.y - q['push'][0], l.z), 'r': (q['pitch'][0], 1.6 * rage * sin(t * 47), 1.4 * shake)},
+            'body': {'r': (q['dip'][0] + 1.2 * shake, 1.5 * rage * sin(t * 53), 0)},
+            'stack': {'r': (q['stack'][0], 3.0 * shake, 2 * rage * sin(t * 41)), 'l': (0, -q['stack'][1], q['stack'][2])},
+            'top': {'r': (q['top'][0], 5 * rage * sin(t * 45), 9 * ease(t, 0.4, 0.9)), 'l': (0.02 * shake, -q['top'][1], q['top'][2])},
+            'lid_1': {'r': angles('lid_1', lid_turn(q['lid'][0] + 8 * shake))},
+            'lid_2': {'l': (-q['hat'][0], q['hat'][1], q['hat'][2]), 'r': (-60 * q['hat'][2], 30 * q['hat'][2], 200 * q['hat'][0])},
+            'tray': {'l': (q['tray'][0], 0, 0), 'r': (0, 10 * q['tray'][0], 0)},
+            'clothes': {'s': (q['cloth'][0],) * 3, 'l': (0.03, q['cloth'][1], q['cloth'][2]), 'r': (0, 0, 30 * t)},
+            'bell': {'r': (q['bell'][0] + 12 * shake, 20 * rage * sin(t * 33), 0)}, 'sparks': {'s': HID}}
+        for i, (name, (s, y)) in enumerate(AXLES.items()):
+            free = y < 0
+            pose[name] = {'r': angles(name, wheel_turn(name, 20 * s + 1500 * (t if free else min(t, 0.12) + 0.10 * max(0, t - 0.12))))}
+        k = (1 - ease(t, 0.06, 0.24))
+        pose['sparks'] = {'s': (1, 1, 1) if k > 0.05 and int(t * 30) % 2 == 0 else HID}
         return pose
     play(stage, 'scream', 27, scream)
 
-    # The crucifix: it jumps the rails, bursts apart and is crushed like a tin.
-    ruin = between([
-        (0.00, {'size': (1,), 'tilt': (0,), 'roll': (0,), 'turn': (0,), 'back': (0,), 'jaw': (12,), 'burst': (0,), 'squash': (1,)}),
-        (0.08, {'size': (1.08,), 'tilt': (-26,), 'roll': (-9,), 'turn': (12,), 'back': (0.12,), 'jaw': (42,), 'burst': (0.04,), 'squash': (0.94,)}),
-        (0.18, {'size': (1.04,), 'tilt': (-14,), 'roll': (13,), 'turn': (-15,), 'back': (0.22,), 'jaw': (30,), 'burst': (0.06,), 'squash': (1.04,)}),
-        (0.30, {'size': (1.08,), 'tilt': (-24,), 'roll': (-15,), 'turn': (13,), 'back': (0.28,), 'jaw': (44,), 'burst': (0.12,), 'squash': (0.90,)}),
-        (0.42, {'size': (1.02,), 'tilt': (-12,), 'roll': (10,), 'turn': (-8,), 'back': (0.34,), 'jaw': (36,), 'burst': (0.22,), 'squash': (1.03,)}),
-        (0.54, {'size': (1.08,), 'tilt': (-20,), 'roll': (-6,), 'turn': (4,), 'back': (0.38,), 'jaw': (46,), 'burst': (0.34,), 'squash': (0.84,)}),
-        (0.68, {'size': (0.80,), 'tilt': (30,), 'roll': (24,), 'turn': (0,), 'back': (0.46,), 'jaw': (10,), 'burst': (0.30,), 'squash': (0.62,)}),
-        (0.84, {'size': (0.40,), 'tilt': (140,), 'roll': (70,), 'turn': (0,), 'back': (0.55,), 'jaw': (0,), 'burst': (0.12,), 'squash': (0.55,)}),
-        (1.00, {'size': (0.01,), 'tilt': (300,), 'roll': (120,), 'turn': (0,), 'back': (0.60,), 'jaw': (0,), 'burst': (0,), 'squash': (0.6,)})])
+    # ---- the sign at the door: brakes, sparks, and the load goes on without the truck.
+    G, BURST = 11.0, 0.34
+    luck = random.Random(8)
+    rests = {'stack': STACK, 'top': TOP, 'lid_1': HINGE_1, 'lid_2': HINGE_2, 'tray': TRAY, 'bell': BELL, **{n: Vector((s * GAUGE, y, RADIUS)) for n, (s, y) in AXLES.items()}}
+    LOW = {'stack': 0.42, 'top': 0.30, 'lid_1': 0.12, 'lid_2': 0.10, 'tray': 0.12, 'bell': 0.12}
+    throw = {'stack': (0.36, (0.10, -1.5, 1.5), (120, 14, 20)), 'top': (0.32, (-0.50, -2.0, 2.4), (190, 50, 60)), 'lid_1': (0.34, (-1.7, -0.3, 2.9), (90, -330, 60)), 'lid_2': (0.30, (0.7, -2.2, 3.4), (-420, 60, 300)),
+             'tray': (0.35, (2.4, -0.6, 1.6), (60, 250, 90)), 'bell': (0.42, (1.0, -1.1, 1.9), (300, 120, 0))}
+    BODY = Vector((0, 0, 0.40))
 
     def banish(u, t, angles):
-        q = {k: v[0] for k, v in ruin(t).items()}
-        jolt, b = 1 - ease(t, 0.5, 0.7), q['burst']
-        pose = {
-            'root': {'l': (0.02 * jolt * sin(t * 60), q['back'], 0.03 * jolt * sin(t * 47) + 0.55 * b + 0.07 * ease(t, 0, 0.08)), 'r': (q['tilt'], q['roll'], q['turn']), 's': (q['size'],) * 3},
-            'head': {'s': (q['squash'], 1 + 0.4 * (1 - q['squash']), 1 + 0.35 * (1 - q['squash']) if q['squash'] > 0.8 else 1.07 - (0.8 - q['squash']))},
-            'jaw': {'r': (q['jaw'] + 4 * jolt * sin(t * 70), 0, 0)}, 'keys': {'l': (0, -0.5 * b, 0.8 * b), 'r': (60 * b, 0, 0)},
-            'lantern': {'r': (30 * sin(t * 22), 40 * sin(t * 19), 0)}, 'shards': {'r': (0, 420 * t * t, 0), 's': (1 + b, 1 + b, 1 + b)}, **streaming(TAU * t, 1.0, 2 * b)}
-        for k, v in spin(3.2 * t * (1 - 0.4 * t)).items():
-            way = {'wheel_left': (-1, -0.4, 0.4), 'wheel_right': (1, -0.5, 0.3), 'axle': (0, 0.5, -0.5)}[k]
-            pose[k] = {**v, 'l': tuple(c * b * 0.8 for c in way)}
-        for k, s in SIDE.items():
-            a = t * 30 + PHASE[k] * TAU
-            pose[k] = {'r': (22 * jolt * sin(a) - 70 * b, s * (6 * jolt * cos(a) - 24 * b), 0), 'l': (s * 0.22 * b, 0.4 * b, 0.70 * b), 's': (max(0.3, q['size']) ** 0.3,) * 3}
+        slide = -0.55 * (1 - (1 - clamp(t / 0.36)) ** 2)                 # how far it still slides
+        hold = ease(t, 0.0, 0.10) * (1 - ease(t, 0.34, 0.50))
+        nose = 11 * hold + 1.5 * hold * sin(t * 80)                      # its nose goes down
+        drop = ease(t, 0.46, 0.60)                                       # and then the wheels leave it
+        flat_ = 1 - 0.97 * ease(t, 0.90, 1.0)                           # what lies there sinks into the floor
+        front = Vector((0, -0.62, RADIUS))
+        tip = Matrix.Translation(front) @ Matrix.Rotation(math.radians(nose), 4, 'X') @ Matrix.Translation(-front)
+        root = Matrix.Translation((0.010 * hold * sin(t * 90), slide, 0)) @ tip
+        body = root @ Matrix.Translation(BODY + Vector((0, 0, -0.26 * drop + 0.05 * sin(math.pi * clamp((t - 0.60) / 0.14))))) @ Matrix.Rotation(math.radians(4.5 * drop + 1.5 * hold * sin(t * 66)), 4, 'X') @ Matrix.Rotation(math.radians(-5 * drop), 4, 'Y')
+        tilt = {'root': root, 'body': body}
+        local = root.inverted() @ body
+        pose = {'root': {'l': tuple(root.to_translation()), 'r': angles('root', root.to_3x3()), 's': (1, 1, flat_)}, 'body': {'l': tuple(local.to_translation() - BODY), 'r': angles('body', local.to_3x3())}}
+
+        def set_(name, world, parent, base):
+            """The place in the world, as a place under its parent."""
+            m = tilt[parent].inverted() @ world
+            pose[name] = {'l': tuple(m.to_translation() - (rests[name] - base)), 'r': angles(name, m.to_3x3().normalized())}
+            tilt[name] = world
+        for name, (start_, v, w) in throw.items():
+            parent = {'lid_1': 'stack', 'tray': 'stack', 'lid_2': 'top'}.get(name, 'body')
+            base = {'stack': STACK, 'top': TOP, 'body': BODY}[parent]
+            lean = {'stack': 9, 'top': 16}.get(name, 0) * ease(t, 0.04, start_)
+            held = tilt[parent] @ Matrix.Translation(rests[name] - base + Vector((0, -0.10 * lean / 9, 0))) @ Matrix.Rotation(math.radians(lean), 4, 'X')
+            if name == 'lid_1':
+                held = held @ lid_turn(18 * ease(t, 0.05, start_)).to_4x4()
+            s = max(0.0, t - start_)
+            if s > 0:
+                p0 = held.to_translation()
+                if name not in thrown:
+                    thrown[name] = p0.copy(), held.to_3x3().copy()
+                p0, m0 = thrown[name]
+                p = p0 + Vector(v) * s + Vector((0, 0, -G / 2 * s * s))
+                p.z = max(p.z, LOW[name])
+                held = Matrix.Translation(p) @ (Euler([math.radians(x * s) for x in w]).to_matrix() @ m0).to_4x4()
+            set_(name, held, parent, base)
+        for name, (s, y) in AXLES.items():
+            away = ease(t, 0.46, 1.0)
+            here = root @ Matrix.Translation(rests[name]) @ wheel_turn(name, 20 * s + 300 * min(t, 0.05) + 20 * hold * sin(t * 50)).to_4x4()
+            if t > 0.46:
+                k = t - 0.46
+                p = here.to_translation() + Vector((s * 1.5 * k, (1.0 if y > 0 else -1.3) * k, 0))
+                fall = ease(t, 0.55, 0.90) * 78
+                p.z = RADIUS * cos(math.radians(fall)) + 0.05
+                here = Matrix.Translation(p) @ Matrix.Rotation(math.radians(-s * fall), 4, 'Y') @ Matrix.Rotation(math.radians(400 * k), 4, 'X')
+            set_(name, here, 'root', Vector((0, 0, 0)))
+        b = max(0.0, t - BURST)
+        spread = lerp(0.30, 1.75, 1 - (1 - clamp(b / 0.5)) ** 2.2)
+        cloud = Matrix.Translation(Vector((0, slide - 0.35 - 1.1 * b, 1.45 + 1.9 * b - 2.9 * b * b))) @ Matrix.Rotation(math.radians(70 * b), 4, 'Z') @ Matrix.Rotation(math.radians(25 * b), 4, 'X') if b > 0 else tilt['stack'] @ Matrix.Translation(CLOTHES - STACK)
+        m = tilt['stack'].inverted() @ cloud
+        pose['clothes'] = {'l': tuple(m.to_translation() - (CLOTHES - STACK)), 'r': angles('clothes', m.to_3x3().normalized()), 's': (spread,) * 3}
+        big = ease(t, 0.0, 0.07) * (1 - ease(t, 0.36, 0.52))
+        i = round(t * 30)
+        pose['sparks'] = {'s': (1 + 0.25 * (i % 3), max(0.001, big * (1.5 + 0.5 * (i % 2))), max(0.001, big * (1.3 + 0.7 * ((i * 2) % 3) / 2))) if big > 0.02 else HID}
         return pose
+    thrown = {}
     play(stage, 'banish', 30, banish)
 
 
 # ================================================================ pictures
-class Set(frights.Studio):
-    """The studio of frights.py, with file names of its own."""
-    label = NAME
-
-    def __init__(self, sky, strength=1.0):
-        super().__init__(sky, strength)
-        # On the processor: several Blenders drawing on one graphics card at a time made its driver give up on all of them.
-        self.scene.render.engine = 'CYCLES'
-        self.scene.cycles.device = 'CPU'
-        self.scene.cycles.use_denoising = True
-        self.scene.cycles.max_bounces = 3
-
-    def shot(self, eye, target, lens, wide, high, samples=12):
-        scene = self.scene
-        self.camera.location, self.camera.data.lens = eye, lens
-        self.camera.rotation_euler = (Vector(target) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler()
-        scene.render.resolution_x, scene.render.resolution_y = wide, high
-        scene.cycles.samples = samples
-        path = os.path.join(tempfile.gettempdir(), f'_{self.label}.png')
-        scene.render.filepath = path
-        bpy.ops.render.render(write_still=True)
-        image = bpy.data.images.load(path, check_existing=False)
-        pixels = np.empty(wide * high * 4, dtype=np.float32)
-        image.pixels.foreach_get(pixels)
-        bpy.data.images.remove(image)
-        os.remove(path)
-        return pixels.reshape(high, wide, 4)
-
-    def save(self, rows, label):
-        image = np.concatenate([np.concatenate(row, axis=1) for row in rows[::-1]], axis=0)
-        out = bpy.data.images.new(label, image.shape[1], image.shape[0])
-        out.pixels.foreach_set(image.ravel())
-        out.filepath_raw = os.path.join(FOLDER, f'{self.label}-{label}.png')
-        out.file_format = 'PNG'
-        out.save()
-        print('PICTURE', out.filepath_raw)
-        bpy.data.images.remove(out)
-
-
-def lights_off(objs, off=True):
-    for o in objs:
-        o.hide_render = off
-
-
-def pictures(wanted):
-    show_colours()
+def pictures_(wanted):
+    frights.show_colours()
     st = Set((0.010, 0.008, 0.009))
-    mark = {m.name: m.frame for m in st.scene.timeline_markers}
-    st.scene.frame_set(mark['fly'] + 4)
-    wall, ground = st.paint('wall', '#5a3526', 0.9), st.paint('ground', '#4a4038', 0.8)
-    hall = [box('floor', ground, (9, 40, 0.1), (0, 10, -1.95)), box('wall', wall, (0.2, 40, 5), (-4, 10, 0.6)), box('wall', wall, (0.2, 40, 5), (4, 10, 0.6))]
-    key = st.lamp((1.4, -3.4, 1.3), '#ffb870', 260, 0.10)
-    over = st.lamp((-2.6, 0.2, 2.6), '#ffc98a', 240, 0.2)
-    cold = st.lamp((2.4, 3.2, 1.6), '#6f8cff', 260, 0.3)
-    glow = st.lamp((0, -2.1, 0.2), '#ff6a24', 60, 0.05)  # the game's own light before its face
+    st.label = NAME
+    scene = st.scene
+    mark = {m.name: m.frame for m in scene.timeline_markers}
+    wall, ground = st.paint('wall', '#5a4636', 0.9), st.paint('ground', '#4a4038', 0.8)
+    rails = [box('rail', st.paint('rail', '#6a6a70', 0.35), (0.06, 40, 0.05), (s * GAUGE, 10, -0.025)) for s in (-1, 1)]
+    hall = [box('floor', ground, (10, 40, 0.1), (0, 10, -0.10)), box('wall', wall, (0.2, 40, 5), (-4, 10, 2.4)), box('wall', wall, (0.2, 40, 5), (4, 10, 2.4))]
+    key = st.lamp((1.9, -3.6, 2.9), '#ffb870', 330, 0.12)
+    over = st.lamp((-2.8, -0.6, 3.6), '#ffc98a', 300, 0.2)
+    cold = st.lamp((2.2, 3.4, 3.2), '#8fa6ff', 260, 0.3)
+    near = st.lamp((0.5, -2.2, 2.2), '#ffd2a8', 0, 0.05)
+    scene.cycles.max_bounces = 2
+    lens = 18 / math.tan(math.radians(36))
     if 'views' in wanted:
-        lights_off([glow])
-        a = st.shot((0.15, -4.6, -0.25), (0, 0, -0.25), 46, 760, 760, 8)
-        b = st.shot((3.0, -3.3, 0.1), (0, 0.25, -0.25), 46, 760, 760, 8)
-        c = st.shot((-3.75, -0.75, 0.3), (0, 0.40, -0.20), 36, 760, 760, 8)
-        lights_off([key, over, cold])
-        lights_off([glow], False)
-        d = st.shot((0.15, -4.6, -0.25), (0, 0, -0.25), 46, 760, 760, 8)
+        scene.frame_set(mark['fly'] + 5)
+        a = st.shot((0.35, -5.0, 1.65), (0, 0, 1.22), 46, 560, 560, 8)
+        b = st.shot((3.3, -3.6, 1.9), (0, 0, 1.22), 46, 560, 560, 8)
+        c = st.shot((-3.75, -0.8, 1.6), (0, 0.05, 1.20), 34, 560, 560, 8)
+        scene.frame_set(mark['fly'] + 20)
+        d = st.shot((0.9, -2.1, 1.75), (0, 0, 1.55), 34, 560, 560, 8)
         st.save([[a, b], [c, d]], 'views')
-        lights_off([key, over, cold], False)
-        e = st.shot((-0.35, -1.9, -0.05), (-0.02, 0, -0.10), 34, 1000, 1000, 8)
-        st.save([[e]], 'face')
-        far = st.shot((0.6, -15, -0.25), (0, 0, -0.2), 40, 760, 420, 8)
-        lights_off([key, over, cold])
-        st.save([[far, st.shot((0.6, -15, -0.25), (0, 0, -0.2), 40, 760, 420, 8)]], 'far')
-        lights_off([key, over, cold], False)
-    lights_off([glow])
+        e = st.shot((0.7, -13, 1.7), (0, 0, 1.3), 40, 560, 320, 6)
+        for o in (key, over, cold):
+            o.data.energy *= 0.04
+        f = st.shot((0.7, -13, 1.7), (0, 0, 1.3), 40, 560, 320, 6)
+        for o in (key, over, cold):
+            o.data.energy /= 0.04
+        st.save([[e, f]], 'far')
+    if 'last' in wanted:
+        near.data.energy = 60
+        scene.cycles.use_denoising = False
+        st.strip('scream', 27, 'scream', ((0, -2.4, EYE), (0, 0, EYE), lens), (240, 240))
     if 'moves' in wanted:
-        view = ((1.5, -4.6, -0.1), (0, 0, -0.25), 40)
-        st.strip('fly', 60, 'fly', view, (400, 400), True)
-        st.strip('scream', 27, 'scream', view)
-        st.strip('banish', 30, 'banish', view)
-
-
-def reaches(low=-1.70, wide=1.50):
-    """Which part goes furthest to the side and down, clip by clip."""
-    scene = bpy.context.scene
-    marks = sorted((m.frame, m.name) for m in scene.timeline_markers)
-    for (frame, clip), after in zip(marks, [f - 10 for f, _ in marks[1:]] + [scene.frame_end]):
-        most = {}
-        for f in range(frame, after + 1):
-            scene.frame_set(f)
-            for o in bpy.data.objects:
-                if o.type == 'MESH':
-                    co = np.empty(len(o.data.vertices) * 3, np.float32)
-                    o.data.vertices.foreach_get('co', co)
-                    m = np.array(o.matrix_world)
-                    p = co.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
-                    a = most.setdefault(o.name.replace('_mesh', ''), [0, 9, -9])
-                    a[0], a[1], a[2] = max(a[0], float(np.abs(p[:, 0]).max())), min(a[1], float(p[:, 2].min())), max(a[2], float(p[:, 2].max()))
-        print(f'  covers most {clip}:', {k: [round(x, 2) for x in v] for k, v in most.items() if v[0] > wide or v[1] < low or v[2] > 1.2})
+        view = ((2.3, -4.4, 1.7), (0, -0.1, 1.15), 36)
+        st.strip('fly', (0, 7, 13, 22, 30, 38, 46, 53), 'fly', view, (300, 300), True)
+        st.strip('banish', (0, 5, 9, 12, 15, 19, 23, 27), 'banish', ((3.0, -5.6, 1.7), (0, -0.6, 1.1), 32), (300, 300))
+        near.data.energy = 60
+        st.strip('scream', 27, 'scream', ((0, -2.4, EYE), (0, 0, EYE), lens), (320, 320))
+        near.data.energy = 0
+        st.strip('scream', 27, 'scream-side', ((-3.8, -1.2, 1.5), (0, -0.7, 1.4), 26), (300, 300))
     scene.frame_set(1)
 
 
-def weight(name):
-    doc, blob, size = read_glb(os.path.join(MODELS, f'{name}.glb'))
-    moving = {s[k] for a in doc['animations'] for s in a['samplers'] for k in ('input', 'output')}
-    bytes_ = lambda i: doc['bufferViews'][doc['accessors'][i]['bufferView']]['byteLength']
-    prims = [p for m in doc['meshes'] for p in m['primitives']]
-    print(f'  parts weigh: movement {sum(map(bytes_, moving)) // 1024} KB, shape {sum(bytes_(i) for p in prims for i in [*p["attributes"].values(), p["indices"]]) // 1024} KB, text {size // 1024} KB, points {sum(doc["accessors"][p["attributes"]["POSITION"]]["count"] for p in prims)}, colours', {(doc['accessors'][p['attributes']['COLOR_0']]['componentType'], doc['accessors'][p['attributes']['COLOR_0']]['type']) for p in prims if 'COLOR_0' in p['attributes']})
-
-
-def store(name):
-    """The finished scene, to open in Blender and look around."""
-    scenes = os.path.join(HERE, 'scenes')
-    os.makedirs(scenes, exist_ok=True)
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(scenes, f'{name}.blend'), compress=True)
-
-
+EYE = 1.45   # how high the camera stands when it comes for you
 if __name__ == '__main__':
     asked = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     export(NAME, build())
-    check(NAME, ('fly',))
+    import slim_glb
+    slim_glb.slim(os.path.join(MODELS, NAME + '.glb'), ('wheel',))
+    slim_glb.look(os.path.join(MODELS, NAME + '.glb'), ('fly',))
     bounds(NAME)
-    reaches()
-    weight(NAME)
-    if set(asked) & {'views', 'moves'}:
-        pictures(asked)
+    if set(asked) & {'views', 'moves', 'last'}:
+        pictures_(asked)
     store(NAME)

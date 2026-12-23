@@ -26,9 +26,10 @@ if (isPlayView) {
   window.addEventListener('error', (event) => reportStartupFailure(event.error ?? event.message));
   window.addEventListener('unhandledrejection', (event) => reportStartupFailure(event.reason));
   if (requestedGame === 'unknown-halls') {
-    setStartStatus('Loading the 3D engine…');
+    const loading = 'Loading the 3D engine…';
+    setStartStatus(loading);
     import('./legacyGame.js')
-      .then(() => { if (window.doorsGame) setStartStatus(''); })
+      .then(() => { if (window.doorsGame && document.getElementById('game-start-status')?.textContent === loading) setStartStatus(''); }) // the game may have put news of its own there
       .catch(reportStartupFailure);
   } else {
     import('./ui/CreatorGameView.js').then(({ default: CreatorGameView }) => {

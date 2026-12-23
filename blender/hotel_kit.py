@@ -18,6 +18,7 @@ from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.normpath(os.path.join(HERE, '..', 'src', 'assets', 'creatures'))
 PREVIEWS = os.path.join(HERE, 'previews')
+KEEP_STILL = False  # True: a part that holds still in a clip, but not in its resting pose, keeps its keys (Blender leaves them out)
 
 
 def start(seed=1):
@@ -321,7 +322,7 @@ def finish(name, previews=(('front', 0, 4), ('three-quarter', 38, 8), ('side', 9
     os.makedirs(MODELS, exist_ok=True)
     path = os.path.join(MODELS, f'{name}.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=True, export_animations=bool(clips),
-                              export_animation_mode='NLA_TRACKS', export_merge_animation='NLA_TRACK', export_anim_slide_to_zero=True, export_force_sampling=True,
+                              export_animation_mode='NLA_TRACKS', export_merge_animation='NLA_TRACK', export_anim_slide_to_zero=True, export_force_sampling=True, export_optimize_animation_keep_anim_object=KEEP_STILL,
                               export_vertex_color='ACTIVE', export_normals=True, export_texcoords=False, export_tangents=False,
                               export_skins=False, export_morph=False, export_extras=False, export_cameras=False, export_lights=False)
     triangles = sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == 'MESH' for p in o.data.polygons)

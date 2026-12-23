@@ -44,9 +44,9 @@ test('a full house brings almost half as many monsters again, on every difficult
     for (let seed = 1; seed <= 60; seed++) {
       let lastEntityRoom = -10;
       for (let roomNum = 1; roomNum < 100; roomNum++) {
-        const { roomType } = createRoomPlan(roomNum, seed);
-        if (['seek', 'library', 'courtyard'].includes(roomType)) continue;
-        const kind = chooseEntityEncounter({ roomType, roomNum, sessionSeed: seed, lastEntityRoom, chance: tier.chance, pause: tier.pause });
+        const { roomType, variation } = createRoomPlan(roomNum, seed);
+        if (['seek', 'library', 'dining'].includes(roomType)) continue; // see evaluateRoomEntitySpawns
+        const kind = chooseEntityEncounter({ roomType, variation, roomNum, sessionSeed: seed, lastEntityRoom, chance: tier.chance, pause: tier.pause });
         if (!kind) continue;
         count += 1;
         if (kind !== 'screech') lastEntityRoom = roomNum;

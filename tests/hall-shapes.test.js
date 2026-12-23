@@ -7,6 +7,7 @@ import { layOutHotel } from '../src/world/hotelLayout.js';
 import { createRoomPlan } from '../src/world/legacyRoomGeneration.js';
 import { innerWalls } from '../src/entities/LegacyEntitySystem.js';
 import { lineClear } from '../src/entities/pathing.js';
+import { FLOORS } from '../src/world/floors.js';
 
 const ORDINARY = ['standard', 'dark', 'locked', 'dupe'];
 const piecesOf = (file) => {
@@ -28,7 +29,7 @@ function* hallways(seeds) {
 
 test('every run has nearly all shapes of hallways, and none comes again within three', () => {
   for (let seed = 1; seed <= 60; seed++) {
-    const kinds = Array.from({ length: 101 }, (_, room) => createRoomPlan(room, seed).roomType);
+    const kinds = Array.from({ length: FLOORS[1].rooms + 1 }, (_, room) => createRoomPlan(room, seed).roomType);
     const met = [...hallShapesOf(seed, (room) => kinds[room]).values()].map(({ shape }) => shape);
     const often = Object.keys(HALL_SHAPES).map((name) => met.filter((one) => one === name).length);
     assert.ok(often.filter(Boolean).length >= 8, `seed ${seed} has only ${often}`);

@@ -28,7 +28,7 @@
 .desk-levels button[aria-pressed='true'] { background: var(--plate); color: #23140a; font-weight: 700; }
 .desk-levels button:disabled:not([aria-pressed='true']) { opacity: 0.4; cursor: default; }
 /* up into the hotel, or down */
-.rules-floors, .desk-floors { grid-template-columns: 1fr 1fr; }
+.rules-floors, .desk-floors { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .rules-floors button, .desk-floors button { display: grid; gap: 4px; place-items: center; min-height: 58px; }
 .rules-floors b, .desk-floors b { font-size: 18px; }
 .rules-floors small, .desk-floors small { font-size: 13px; opacity: 0.85; }

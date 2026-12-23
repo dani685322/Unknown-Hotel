@@ -1,71 +1,68 @@
 # Unknown Hotel
 
-A procedural horror-survival game and creator platform built with Three.js and an authoritative Node.js WebSocket server. Discover Unknown Halls, explore 100 changing rooms, avoid entities, manage supplies, build safe JSON scenes, and play with friends.
+**One night, one hundred doors, and you are not the only guest.**
+
+Unknown Hotel is a horror game you play in the browser, alone or with up to three friends. You come in out of the rain at six in the evening and sign the guest book. If you are still there at six in the morning, you may leave.
+
+This is an original game. Its residents, rooms, rules, story, models, sounds and music are its own and were made for it.
+
+It is built with Three.js and a Node.js server for parties and accounts, and it comes with **Unknown Halls**, a launcher with a Creator Studio for safe scenes of your own.
 
 ## Features
 
-- Two floors: **the Hotel**, Doors 1 to 100, and under it **the Cellars**, Doors 101 to 200, with rooms, lamps, sounds and residents of their own.
-- One hundred doors on each floor in one building, laid out from a seed and built completely at the start of a run, so no door has anything to load.
-- Hallways in five coloured wings and nine shapes: corridors, arches, screens, colonnades, sitting rooms with a fire, service corridors behind the scenes, alcoves and galleries. Between them lie the big rooms: dining hall, kitchen, winter garden, laundry and connecting rooms, besides the library, Seek's hall, the courtyard, the Long Corridor, the Lost Property shop and the power house. Every one is modelled in Blender.
-- Seventeen residents, each with its own way to survive it (see **Who lives here**).
-- Puzzles: keys in drawers, a padlock with five wheels, iron gates with levers, fuses and a main switch, niches behind pictures.
-- Closets to climb into, drawers to search, held things, and hands that reach for what you use.
-- Public and private parties of up to four, with codes, difficulty, live chat, gestures, and helping up whoever has fallen.
+- Three floors with their own rooms, sounds and residents:
+  - **The Hotel**: Doors 001 to 100, the clock turns an hour every eight or nine doors, from six in the evening to six in the morning.
+  - **The Cellars**: Doors C01 to C100, 100 doors under the hotel, from the laundry chute to the coal cage.
+  - **The Back Stairs**: Doors S01 to S36, a race with ten coats behind you.
+- The whole floor is laid out from a seed and built at the start of a run, so no door has anything to load.
+- Hallways in many shapes, and between them big rooms: a ballroom, a swimming bath, a little theatre, a winter garden, a kitchen, an underground lake and more. Every one is modelled in Blender.
+- Eighteen residents. Each follows its trade, and each has its own way to get past it (see **Who lives here**).
+- Things to do: serve dinner, put overdue books back, bolt doors behind you, and at the last door flick the four levers of the fuse box.
+- Wardrobes to climb into (somebody rents them), drawers to search, and hands that reach for what you use.
+- Public and private parties of up to four, with codes, guest accounts, a chat that pops up with tabs and whispers, gestures, and helping up whoever has fallen.
 - Five difficulties, Easy to Hell, and nine house rules that make a run harder or kinder, for more or less gold.
 - Hats and coats for your guest, seen by your friends.
-- A guest register with a painted portrait of everybody you have met, and badges.
-- Admin terminal and chat commands for Owners. The main owner can make other players Owners.
+- A guest register with a painted portrait of everybody you have met, and twenty badges.
+- **APEX**, a chat of our own beside the game, with spaces, channels and direct messages.
+- A front desk, `launcher.html`: a start page with the lobby, how to play and what is new.
+- Admin terminal and chat commands for Owners; the main owner can make other players Owners.
 - All sounds and music are made while you play; there is not one sound file.
-- Original discovery launcher that opens every game in the current app tab, and a Creator Studio with owner-approved scenes and no executable uploads.
-- Autosave for solo runs, with Resume on the title screen.
+- Autosave for solo runs in the Hotel and the Cellars, with Resume on the title screen. Runs from older versions go on.
 
-## Setup Details
-Create a clean, ready-to-publish README.md so players can immediately understand what the game is and start playing right away. Format with clear Markdown headings and code blocks, avoid unnecessary placeholders, and include two easy launch options:
+## Play right away
 
-Option 1: Play via GitHub Codespaces (Easiest — No local setup)
+### In the browser, with GitHub Codespaces
 
-Click the green Code button on the repository page
-Switch to the Codespaces tab and click Create codespace on main
-Once the editor loads, open the terminal (if it isn't already open) and run npm install followed by npm run dev (with a brief note that if the start script differs, use npm start)
-Click the popup link (or check the Ports tab) to open the running game in the browser
-Option 2: Play via ZIP Download (Local)
+1. Click the green **Code** button on the repository page, open the **Codespaces** tab and choose **Create codespace on main**.
+2. When the editor has loaded, open the terminal and run:
 
-Click the green Code button on the repository page and select Download ZIP
-Extract/unzip the downloaded folder (Unknown-Hotel-main)
-Open a terminal inside the extracted folder (make sure Node.js v18+ is installed)
-Run npm install
-Run npm run dev (with a brief note that if the start script differs, use npm start)
-Open the local URL printed in the terminal in a web browser
+   ```bash
+   npm install
+   npm run dev
+   ```
 
-## Controls
+3. Open the link that pops up, or port `5173` in the **Ports** tab.
 
-| Key | Action |
-| --- | ------ |
-| `W` `A` `S` `D` | Move. Unlocked doors open when you walk into them |
-| Mouse | Look |
-| `Shift` | Run |
-| `C` | Crouch (press again to stand) |
-| `E` | Use: doors, drawers, wardrobes, books, levers, the padlock, and helping a fallen teammate |
-| `Q` | Use the item in your hand |
-| `F` | Light on or off |
-| `1` to `6` | Choose an item |
-| `G` | Gestures, then a number. In the chat: `/e dance` |
-| `T` | Chat. `Tab` changes the tab: everything, your party, or a whisper to one teammate |
-| `O` | Options (pauses a solo run) |
-| `/` | Admin terminal (with a role that has commands) |
-| `X` | Give up while you lie on the floor |
+### On your own computer, from a ZIP
 
-At the padlock, type the digits or use the arrow keys; `Enter` tries the lock, `E` steps back. Any key skips the ride in the lift at the start. Playing needs a keyboard; touch gestures can still turn the camera.
+1. Click the green **Code** button and choose **Download ZIP**, then unpack it.
+2. Install [Node.js](https://nodejs.org/) 22 or newer.
+3. Open a terminal in the unpacked folder and run:
 
-## Play on a Chromebook or another device
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+4. Open `http://localhost:5173`.
 
 ### As one file, without a server or internet
 
-[`chromebook/Unknown-Halls.html`](chromebook/Unknown-Halls.html) is the whole game in a single page of about 41 MB. Download it with the **Download raw file** button, then open it from the Files app; it opens in Chrome.
+[`chromebook/Unknown-Halls.html`](chromebook/Unknown-Halls.html) is the whole game in a single page. Download it with the **Download raw file** button and open it, on a Chromebook from the Files app; it opens in Chrome.
 
 - It is for playing alone. Parties, chat, accounts and the admin terminal need the server, so their buttons are not in this copy.
 - Settings and saved runs stay in the browser of that device.
-- Or download the whole project with **Code > Download ZIP**, unpack it, and open `index.html`: it leads to the packed game by itself. Unpack the ZIP first; do not open the page inside it.
+- Or download the whole project as a ZIP, unpack it, and open `index.html`: it leads to the packed game by itself. Unpack the ZIP first; do not open the page inside it.
 
 Make it again after every change of the game with `npm run build:chromebook`.
 
@@ -80,6 +77,70 @@ Make it again after every change of the game with `npm run build:chromebook`.
 - It only ever fetches our own game file.
 - At school, use it only in the times your school allows.
 
+## Controls
+
+| Key | Action |
+| --- | ------ |
+| `W` `A` `S` `D` | Move. Unlocked doors open when you walk into them |
+| Mouse | Look |
+| `Shift` | Run |
+| `C` | Crouch (press again to stand) |
+| `E` | Use: doors, drawers, wardrobes, mirrors, chairs, bolts, things to carry, and helping a fallen teammate |
+| `Q` | Use the item in your hand. In a wardrobe: pay the rent |
+| `F` | Light on or off |
+| `1` to `6` | Choose an item |
+| `G` | Gestures, then a number. In the chat: `/e dance` |
+| `T` | Chat. `Tab` changes the tab: everything, your party, or a whisper to one teammate |
+| `1` to `4` | At the fuse box of the last door: flick the levers |
+| `O` | Options (pauses a solo run) |
+| `/` | Admin terminal (with a role that has commands) |
+| `X` | Give up while you lie on the floor |
+
+Any key skips the arrival. Playing needs a keyboard; touch gestures can still turn the camera.
+
+## Who lives here
+
+### In the Hotel
+
+| Name | From door | How to get past |
+| --- | --- | --- |
+| The Rosace | 004 | Plaster falls: stand in a door frame, under an arch or in a wardrobe |
+| The Miscount | 004 | On a false door the number and the handle are the wrong way round |
+| The Gazelier | 005 | Walk with the dark between its beams. When it hisses, it turns the other way |
+| Gloam | 008 | Keep your light burning, or hide |
+| The Girandole | 012 | Turn both mirrors to the wall, but not while the glass burns |
+| The Porter | 014 | Keep walking while his wheels squeak. Do not hide |
+| Linen | 022 | Put your light out until she has crawled past |
+| The Sitter | 030 | Keep your eyes on her and walk backwards |
+| The Butler | 037 and 100 | Whoever sits is a guest: take a chair when he comes. At 100, crouch |
+| The Concierge | 050 | When he calls a number, stand at that door before he rings again |
+| The Latchkey | 071 | Shut the doors behind you |
+| The Latchling | dark rooms | Your keys jingle by themselves: stand still for a moment |
+| The Lodger | wardrobes | When he knocks, pay the rent with `Q` or climb out |
+| Thimble | drawers | He borrows five gold. Catch him, and he gives back ten |
+
+### In the Cellars and on the Back Stairs
+
+| Name | From door | How to get past |
+| --- | --- | --- |
+| Clatter | C04 | It cannot leave the rails. When they hum, stand against the wall |
+| The Drip | C04 | Walk round where water falls, and stop when it twitches |
+| The Stoker | C77 and C100 | He cannot bear an open furnace. Open one, and be somewhere else. At C100, crouch |
+| The Livery | S01 | You cannot hide. Keep walking, and wind every clock you see |
+
+Choose the floor on the title screen under **House rules**, or at the party desk.
+
+## Playing with friends
+
+1. Press **Party** on the title screen and log in, sign up, or choose **Play as guest**: a name is enough.
+2. Open a party: give it a name, choose a difficulty, and decide whether it appears in the list.
+3. Tell your friends the code on the brass plate, or let them pick the party from the list.
+4. The leader chooses the floor, the difficulty and the house rules. With two guests or more (a hotel buddy counts) the leader starts the night.
+
+Everyone walks through the same hotel, and what you carry, serve, bolt or answer counts for the whole party. What lies in the drawers is there for each of you. Whoever loses all health lies on the floor for up to 28 seconds, less each time: stand beside them, press `E` and keep still to help them up.
+
+Everybody needs the same version of the game. After an update, reload the page before you join.
+
 ### With a friend somewhere else
 
 The game stays on your PC, and VS Code gives it an address on the internet for as long as you play:
@@ -89,175 +150,77 @@ The game stays on your PC, and VS Code gives it an address on the internet for a
 3. Right-click the row, **Port Visibility**, **Public**. Copy the **Forwarded Address**, add `?play=1`, and send it to your friend.
 4. When you have finished playing, right-click the row and choose **Stop Forwarding Port**. While it is on, everybody who has the link can open the game.
 
-### From your PC, over Wi-Fi
+### Over your home network
 
-The game runs on your PC, and other devices on the same Wi-Fi open it in Chrome:
+Other devices on the same Wi-Fi can open the game that runs on your PC:
 
-1. On the PC, run `npm run dev` and keep it open. It prints a **Network** address, for example `http://192.168.68.68:5173`.
+1. On the PC, run `npm run dev` and keep it open. It prints a **Network** address.
 2. Let the game through the Windows firewall once. In PowerShell opened **as administrator**:
 
    ```powershell
    New-NetFirewallRule -DisplayName "Unknown Halls game" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow -Profile Private -RemoteAddress LocalSubnet
    ```
 
-3. On the Chromebook, open that address with `/?play=1` at the end, and sign in with an account of its own.
+3. On the other device, open that address with `/?play=1` at the end, and sign in with an account of its own.
 
-The first time, the game picks lighter graphics on Chromebooks and other modest machines; the lightest preset is **Lowest**. If it still runs slowly it turns them down by itself; **Options** has a switch for that, and choosing a preset yourself keeps your choice.
+This is plain `http`. Some managed devices only open `https` pages; use the single file there.
 
-## Multiplayer
+The first time, the game picks lighter graphics on Chromebooks and other modest machines; the lightest preset is **Lowest**. If it still runs slowly it turns them down by itself. **Options** has a switch for that, and choosing a preset yourself keeps your choice.
 
-1. Press **Party** on the title screen and log in, sign up, or choose **Play as guest**: a name is enough, without an account or password.
-2. Open a party: give it a name, choose a difficulty, and decide whether it appears in the list.
-3. Tell your friends the code on the brass plate, or let them pick the party from the list.
-4. The leader chooses the floor, the difficulty and the house rules, and with two guests or more (a hotel buddy counts) presses **Enter the hotel**.
-
-Everyone walks through the same hotel. Books, fuses, levers and doors count for the whole party; what lies in the drawers is there for each of you. Whoever loses all health lies on the floor for up to 28 seconds, less each time: stand beside them, press `E` and keep still to help them up.
-
-## Who lives here
-
-| Name | From door | How to survive |
-| --- | --- | --- |
-| Rush | 4 | The lamps flicker: climb into a wardrobe until it has passed |
-| Ambush | 12 | The same, but it turns round up to three times. Stay hidden |
-| Screech | dark rooms | "Psst!" Turn round and look at it |
-| Eyes | 5 | Look at the floor while you pass |
-| Gloam | 8 | Keep your light burning, or hide |
-| Dupe | 4 | It copies doors. The next door has the next number |
-| Hide | wardrobes | Do not stay longer than you must. It waits while something hunts you |
-| Timothy | drawers | He bites a little. It is his drawer |
-| The Porter | 14 | Keep walking while his wheels squeak. Do not hide |
-| The Concierge | the Long Corridor | Walk away from his blue light. When the bell rings twice, turn round |
-| Linen | 22 | Put your light out until she has crawled past |
-| The Sitter | 30 | Keep your eyes on her and walk backwards |
-| Seek | 35 | Run, and follow the pale blue lamps |
-| The Figure | 50 and 100 | It is blind. Crouch, and hide when it comes near |
-
-In the Cellars you also meet:
-
-| Name | From door | How to survive |
-| --- | --- | --- |
-| Clatter | 104 | Iron rattles far away: climb into a wardrobe until it has passed |
-| The Drip | 104 | Water falls from it. Walk round it, stop when it twitches, and if it gets you press `E` again and again |
-| The Stoker | 150 and 200 | He is blind. Crouch, and hide when he comes near |
-
-### The way down
-
-Choose the floor on the title screen under **Difficulty**, or at the party desk. Whoever has escaped from the hotel finds a button **Down to the Cellars** on the last page.
-
-## Getting Started
+## For developers
 
 ### Requirements
 
-Before starting the game, install:
+- [Node.js](https://nodejs.org/) 22 or newer, with npm.
+- A modern desktop browser such as Chrome, Edge or Firefox.
 
-- [Node.js](https://nodejs.org/) 22 or newer.
-- npm, included with Node.js.
-- A modern desktop browser such as Chrome, Edge, or Firefox.
-- Two browser windows or devices only if you want to test multiplayer.
-
-### 1. Download and install
+### Start
 
 ```bash
 git clone https://github.com/dani685322/Unknown-Hotel.git
 cd Unknown-Hotel
 npm install
-```
-
-If the project is already downloaded, open its folder in VS Code and skip the clone command.
-
-### 2. Start the game
-
-Start the browser app and multiplayer backend together with one command:
-
-```bash
 npm run dev
 ```
 
-Keep the terminal open while playing. This command starts:
+`npm run dev` starts the game in Vite on `http://localhost:5173`, the only port the browser needs, and the API and WebSocket server on port `8080`. Vite passes `/api` and `/ws` on to it. In Codespaces or another forwarded environment, open the forwarded address of port `5173`. Stop both with `Ctrl+C`.
 
-- The game in Vite on `http://localhost:5173` (the only browser-facing game port).
-- The API and WebSocket server on `http://localhost:8080`.
-- `/api` and `/ws` requests proxied internally through port `5173`.
+Separately: `npm run dev:frontend` starts only the page (playing alone works without the server), `npm run server` only the server.
 
-Open [http://localhost:5173](http://localhost:5173) in the browser. For GitHub Codespaces or another forwarded environment, open the forwarded HTTPS address for port `5173`, not a direct `localhost:8080` address.
-
-To stop the servers, press `Ctrl+C` in the terminal running `dev:all`. Restart with the same command after source changes or server restarts.
-
-### 3. Start a single-player run
-
-1. Open `http://localhost:5173`.
-2. Select **Play** on the Unknown Halls discovery card; the hotel opens in the current app tab. Use the browser Back button to return to Discover.
-3. Use the mouse to look and `W A S D` to move.
-4. Press `E` to interact with doors and lockers.
-5. Reach and unlock the next door to progress through the run.
-
-### 4. Start a multiplayer party
-
-1. Open the game and select **Party**.
-2. Sign up for a new account or log in.
-3. Open a party with a name and a difficulty.
-4. Share the code, or let friends pick the party from the list.
-5. The leader can call a hotel buddy or wait for one to three players.
-6. Press **Enter the hotel** when at least two are there.
-
-Refresh both browser tabs after restarting the backend or applying source changes.
-
-### Start the services separately
-
-Start only the browser app (authentication and multiplayer need the backend):
-
-```bash
-npm run dev:frontend
-```
-
-Start only the API and WebSocket backend:
-
-```bash
-npm run server
-```
-
-Use separate terminals if both services need to run independently. The browser app still expects the backend on port `8080`.
-
-### Build and validation
-
-Create a production build:
+### Build and tests
 
 ```bash
 npm run build
-```
-
-Check the server JavaScript and README worktree:
-
-```bash
+npm run build:chromebook
+node --test
 node --check server/index.js
-git diff --check
 ```
 
-## Creatures
+### Models
 
-Everything you see is modelled and animated in Blender by the scripts in `blender/`: `hotel_kit.py` holds the shared tools, `moves.py` the first animations, and every newer creature and room has a script of its own. To rebuild one after changing it:
+Everything you see is modelled and animated in Blender by the scripts in `blender/`. `hotel_kit.py` and `trade_kit.py` hold the shared tools, and every creature and room has a script of its own. To rebuild one after changing it:
 
 ```powershell
 blender --background --factory-startup --python blender/figure.py
 ```
 
-This writes the `.glb` for the game, a scene to open in Blender, and preview pictures. Finished scenes for looking around are on the Desktop in **Unknown Hotel Monsters** and **Unknown Hotel Map**; press `Space` there to play the animations.
+This writes the `.glb` for the game, a scene to open in Blender, and preview pictures. Some files still carry the short working names from the first months:
 
 | In the game | Script and model |
 | --- | --- |
-| Rush, Ambush, Screech | `rosace`, `girandole`, `latchling` |
-| Eyes, Figure, Seek | `eyes`, `figure`, `latchkey` |
-| The Porter, Linen, The Sitter, The Concierge | `porter`, `linen`, `sitter`, `concierge` |
+| The Rosace, the Girandole, the Latchling | `rosace`, `girandole`, `latchling` |
+| The Gazelier, the Butler, the Latchkey | `eyes`, `figure`, `latchkey` |
+| Thimble, the Miscount, the Lodger | `thimble` (timothy), `miscount` (dupe), `lodger` (hide) |
+| Gloam | `small_ones` |
+| The Porter, Linen, the Sitter, the Concierge | `porter`, `linen`, `sitter`, `concierge` |
+| Clatter, the Drip, the Stoker, the Livery | `clatter`, `drip`, `stoker`, `livery` |
 | Mister Lost, small frights, hats | `keeper`, `frights`, `hats` |
-| Timothy, Dupe, Hide, Gloam | `small_ones` |
-| Clatter, The Drip, The Stoker | `clatter`, `drip`, `stoker` |
 | Players and their gestures | `explorer`, `explorer_gestures` |
-| Rooms | `library`, `seek_hall`, `courtyard`, `exit_room`, `dining_room`, `kitchen_room`, `glasshouse_room`, `laundry_room`, `bedrooms_room`, `lostproperty_room`, `longhall_room`, `dawn_room`, `arrival` |
-| The Cellars | `vault_kit`, `works_kit`, `mine_kit`, `winehall_room`, `cistern_room`, `icehouse_room`, `cavern_room`, `workshop_room`, `railway_room`, `boilerhouse_room`, `lake_room`, `winder_room` |
-| Hallway kits, furniture, hands and puzzles | `hall_kit`, `hall_parts`, `service_kit`, `furniture_wood`, `furniture_decor`, `furniture_live`, `items` |
-| Title picture and portraits | `title_art`, `portraits` |
+| Building kits | `hall_kit`, `hall_parts`, `service_kit`, `backstairs_kit`, `vault_kit`, `works_kit`, `luggage_kit` |
+| Things to hold and to carry | `items`, `errands` |
+| Rooms | every script that ends in `_room`, and `library`, `courtyard`, `seek_hall`, `arrival` |
 
-A big room is one `.glb` with its pieces and one `-layout.json` that says where they stand, what you bump into, and where wardrobes, dressers and lamps are. `src/world/setRooms.js` puts it together, and the tests check that every one can be crossed.
+A big room is one `.glb` with its pieces and one `-layout.json` that says where they stand, what you bump into, and where wardrobes, dressers and lamps are. `src/world/setRooms.js` puts it together, and the tests check that every one can be crossed. What a floor consists of stands in one table, `src/world/floors.js`.
 
 ## Admin
 
@@ -265,32 +228,31 @@ Admin commands need a signed-in account that is listed in `Secret Folder/Usernam
 
 Most commands can be aimed at a player: add a name, `@name` or `all`. Without one they affect only you.
 
-Useful commands:
-
 ```text
 /help [command]
-/rooms [all|dark|locked|dupe|...]
-/tp <room> [player|all]   012, +5, -3, next, prev, back, lobby, seek, library, shop, courtyard, finale, dark, locked, dupe,
-                          dining, kitchen, glasshouse, laundry, bedrooms, longhall,
+/rooms [all|dark|locked|...]
+/tp <room> [player|all]   48, +5, -3, next, prev, back, lobby, library, shop, dinner, concierge, chase, courtyard, finale,
+                          dark, locked, kitchen, glasshouse, laundry, bedrooms, bath, ballroom, theatre,
                           narrow, arches, screens, columns, salon, service, alcove, gallery.
-                          In the Cellars: 101 to 200, winehall, cistern, icehouse, cavern, workshop, railway,
-                          boilerhouse, lake, winder, drift
+                          In the Cellars also: winehall, cistern, icehouse, cavern, workshop, railway, lake,
+                          boilerhouse, winder
 /tp <player>          go to a player
 /tp all               bring everyone to you
 /bring <player|all>
 /open                 unlock and open the way to the next room
 /seed [number]        show the run seed, or restart on a chosen one
-/floor [1|2]          1 is the hotel, 2 are the Cellars: starts a new run there
+/floor [1|2|3]        1 the Hotel, 2 the Cellars, 3 the Back Stairs: starts a new run there
 /restart
-/spawn <rush|ambush|screech|eyes|gloam|figure|seek|porter|linen|sitter|concierge|clatter|stoker> [room]
-/kill <type|id|all>   for the whole party
-/entities
+/spawn <rosace|girandole|latchling|gazelier|gloam|porter|linen|sitter|concierge|butler|latchkey|clatter|stoker> [room]
+/kill <name|id|all>   for the whole party
+/guests               who is about
+/coats <0 to 5>       how many pairs of coats follow you on the Back Stairs
 /god [on|off] [player|all]
 /noclip [on|off] [player|all]
 /heal [player|all] [amount]
 /damage <amount> [player|all]
 /revive [player|all]
-/give <lighter|flashlight|vitamins|lockpick|crucifix|key> [player|all]
+/give <lighter|torch|coffee|passkey|sign|key> [player|all]
 /fuel [player|all]
 /gold [amount] [player|all]
 /speed <0 to 4>       for the whole party
@@ -302,9 +264,7 @@ Useful commands:
 /close
 ```
 
-The strip along the top shows the live room, vitality, stamina and active entities. Suggestions appear while typing; `Tab` completes and the arrow keys recall earlier commands.
-
-Prefixing commands with `/` is optional. Press `Escape` or use `/close` or `/terminal` to dismiss the terminal.
+Suggestions appear while typing; `Tab` completes and the arrow keys recall earlier commands. The `/` before a command is optional. `Escape`, `/close` or `/terminal` dismiss the terminal.
 
 There is one role: **Owner**, with every command. Everybody else is an ordinary player without commands. The role is saved on the account, and only the main owner can give it or take it away.
 
@@ -326,6 +286,35 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-23: 1.2.0.0, one night in our own hotel
+
+Every resident, room, thing and rule is now our own. Entries below this one use the working names of earlier versions.
+
+**The night**
+- The Hotel has 100 doors now: twelve hours, from six in the evening to six in the morning, shared out over the doors, so the clock turns an hour every eight or nine doors. The hour stands under the door number, and the clock strikes on the first door of each hour.
+- You come in through the revolving door and sign the guest book. At Door 100, six in the morning, five fuses, the fuse box and its four levers bring the lift, as before, and the morning waits upstairs.
+- The Cellars have 100 doors under the hotel, C01 to C100, with a new stretch: the Luggage Tunnels. At C100 the same fuse box and levers in the Winding House call up the cage.
+- The hunters (the Butler above, the Stoker below) move at three quarters of their old speed everywhere, and close by every heavy step shakes your view.
+- **A third floor: the Back Stairs**, 36 doors, S01 to S36. Ten empty coats march behind you. Wind the clocks on the walls to send them away.
+
+**The residents** have new looks, new voices and new rules
+- The Rosace tears along the ceiling, Clatter runs on rails, the Girandole crosses from mirror to mirror, and the Gazelier turns four beams of gaslight over the carpet.
+- The Butler serves dinner at Door 037. Bring three dishes to the right tables, and sit down when he comes.
+- The Latchkey, a rolling ring of forty keys, chases you at Door 071. Shut the doors behind you.
+- The Concierge calls room numbers at midnight. The Stoker shuts his furnace doors. The Lodger wants his rent.
+- The Latchling hangs on your keys, Thimble borrows your gold, and behind the Miscount's false door stand only more doors.
+
+**Rooms and things**
+- The Library: put four overdue books back. No codes and no padlock any more.
+- Lost Property: Mister Lost swaps. Bring him lost things from the drawers and choose something from the counter.
+- New things: night coffee, a pass key, a Do Not Disturb sign, and oil for the Night Lamp, which wakes you at the last full hour.
+- Everything you hold shows its real colours in the dark.
+
+**Good to know**
+- Runs saved before this version go on: you stand at the same door of the same floor with your gold, health and things, and the room's puzzle starts fresh. A thing the hotel no longer has is paid out in gold; a room key is not kept, because the room is new. Hats, coats, badges and the guest register stay.
+- Among screens and in narrow halls the Girandole's candle light now shows half a second longer, so there is always time to step off it.
+- Everybody in a party has to reload the page once.
 
 ### 2026-12-22: 1.1.9.5, smoother, lighter, more lifelike
 

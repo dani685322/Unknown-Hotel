@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CELLAR_SEED, castOf, doorName, floorOfRun, readFloor, sceneOf, seedForFloor } from '../src/world/floors.js';
+import { CELLAR_SEED, FLOORS, castOf, doorName, floorOfRun, isOut, lastRoomOf, placeOf, readFloor, sceneOf, seedForFloor } from '../src/world/floors.js';
 import { createRoomPlan } from '../src/world/legacyRoomGeneration.js';
-import { DEPTHS, WINGS, WING_STARTS, newWing, styleOf, wingOf } from '../src/world/wings.js';
+import { DEPTHS, WINGS, newWing, styleOf, wingOf } from '../src/world/wings.js';
 import { planHallway, belowThings } from '../src/world/hallway.js';
 import { layOutHotel } from '../src/world/hotelLayout.js';
 import { createWalkGrid, findPath } from '../src/entities/pathing.js';
@@ -22,22 +22,31 @@ test('the seed says which floor a run is on, and the hotel keeps every seed it h
     assert.equal(seedForFloor(below, 1), seed);
     assert.equal(seedForFloor(below, 2), below);
   }
-  assert.deepEqual([undefined, null, '2', 2, 3, {}].map(readFloor), [1, 1, 2, 2, 1, 1]);
-  assert.deepEqual([doorName(7, 5), doorName(7, seedForFloor(5, 2)), doorName(100, seedForFloor(5, 2))], ['007', '107', '200']);
+  assert.deepEqual([undefined, null, '2', 2, 3, 9, {}].map(readFloor), [1, 1, 2, 2, 3, 1, 1]);
+  assert.deepEqual([0, 7, 100, 101].map((room) => doorName(room, 5)), ['000', '007', '100', '000'], 'you leave by the door you came in');
+  assert.deepEqual([0, 7, 100, 101].map((room) => doorName(room, seedForFloor(5, 2))), ['C00', 'C07', 'C100', 'UP']);
+  assert.deepEqual([5, seedForFloor(5, 2)].map((seed) => [lastRoomOf(seed), isOut(lastRoomOf(seed), seed), isOut(lastRoomOf(seed) + 1, seed)]), [[100, false, true], [100, false, true]]);
+  assert.deepEqual([placeOf('library', 5), placeOf('library', seedForFloor(5, 2)), placeOf('seek', seedForFloor(5, 2)), placeOf('constructor', 5)], [85, 77, -1, -1]);
   assert.deepEqual([sceneOf('library', 5), sceneOf('library', seedForFloor(5, 2)), sceneOf('dark', seedForFloor(5, 2))], ['library', 'boilerhouse', 'dark']);
   assert.deepEqual([castOf('figure', 5), castOf('figure', seedForFloor(5, 2)), castOf('eyes', seedForFloor(5, 2))], ['figure', 'stoker', 'eyes']);
 });
 
-test('the Cellars go down through six depths, always in the same order', () => {
+test('the Cellars go down through five depths, always in the same order', () => {
+  const { stretches } = FLOORS[2];
+  assert.deepEqual(stretches.map(({ from, style }) => [from, style]), [[0, 'vaults'], [17, 'works'], [37, 'luggage'], [57, 'drowned'], [77, 'engine']]);
   const names = new Set();
   for (const n of [3, 77, 4242]) {
     const seed = seedForFloor(n, 2);
-    assert.deepEqual(WING_STARTS.map((start) => wingOf(start, seed)), Object.keys(DEPTHS));
-    WING_STARTS.slice(1).forEach((start) => names.add(newWing(start, seed)));
+    stretches.forEach(({ from, style, name }, i) => {
+      assert.deepEqual([wingOf(from, seed), wingOf((stretches[i + 1]?.from ?? 101) - 1, seed)], [style, style]);
+      assert.equal(newWing(from, seed), i ? name : null);
+      assert.equal(newWing(from + 1, seed), null);
+      if (i) names.add(newWing(from, seed));
+    });
     assert.equal(createRoomPlan(5, seed).kit, 'vault');
     assert.equal(createRoomPlan(5, n).kit, null);
   }
-  assert.equal(names.size, 5);
+  assert.equal(names.size, 4);
   Object.values(DEPTHS).forEach((depth) => { assert.ok(belowThings(depth.kit)); assert.equal(depth.tones.length, 3); });
   Object.keys({ ...WINGS, ...DEPTHS }).forEach((name) => assert.ok(styleOf(name).lamp));
 });
@@ -45,7 +54,7 @@ test('the Cellars go down through six depths, always in the same order', () => {
 test('every hall of the Cellars can be crossed, and its wardrobes, dressers and levers can be used', () => {
   let looked = 0;
   const shapes = new Set();
-  for (let n = 1; n <= 12; n++) {
+  for (let n = 1; n <= 20; n++) {
     const seed = seedForFloor(n * 97, 2);
     for (const { roomNum, roomType, entranceX, exitX } of layOutHotel(seed)) {
       if (!['standard', 'dark', 'locked', 'dupe'].includes(roomType)) continue;
@@ -71,9 +80,9 @@ test('every hall of the Cellars can be crossed, and its wardrobes, dressers and 
 
 test('a key carries the number of its door, and fits it on both floors', () => {
   const seed = seedForFloor(5, 2);
-  assert.equal(roomKey(7, seed).name, 'Key 107');
-  assert.equal(slotNote(roomKey(7, seed)), '107');
-  assert.equal(findLabel({ kind: 'roomkey', door: 7 }, seed), 'Key to Door 107');
+  assert.equal(roomKey(7, seed).name, 'Key C07');
+  assert.equal(slotNote(roomKey(7, seed)), '07');
+  assert.equal(findLabel({ kind: 'roomkey', door: 7 }, seed), 'Key to Door C07');
   assert.ok(keyFits(roomKey(7, seed), 7) && !isSpentKey(roomKey(7, seed), 6) && isSpentKey(roomKey(7, seed), 7));
   assert.equal(roomKey(7, 5).name, 'Key 007');
 });
@@ -88,14 +97,11 @@ test('each floor has a best door of its own', () => {
 
 test('tp understands the numbers on the doors of both floors, and the names down there', () => {
   const below = { floor: 2, current: 10 };
-  assert.equal(resolveRoomTarget('150', below), 50);
-  assert.equal(resolveRoomTarget('50', below), 50);
-  assert.equal(resolveRoomTarget('200', below), 100);
-  assert.equal(resolveRoomTarget('100', below), 0, 'the Lower Reception');
-  assert.equal(resolveRoomTarget('201', below), -1);
-  assert.equal(resolveRoomTarget('boilerhouse', below), 50);
-  assert.equal(resolveRoomTarget('150', { current: 10 }), -1);
-  assert.equal(resolveRoomTarget('boilerhouse', { current: 10 }), -1);
+  assert.deepEqual(['C77', 'c07', '77', 'door C100', 'C00'].map((text) => resolveRoomTarget(text, below)), [77, 7, 77, 100, 0]);
+  assert.deepEqual(['C101', '101', 'S07'].map((text) => resolveRoomTarget(text, below)), [-1, -1, -1]);
+  assert.deepEqual(['boilerhouse', 'stoker', 'library', 'barrow', 'railway', 'lake', 'winder'].map((text) => resolveRoomTarget(text, below)), [77, 77, 77, 17, 37, 57, 100]);
+  assert.equal(resolveRoomTarget('C46', { current: 10 }), -1);
+  assert.equal(resolveRoomTarget('railway', { current: 10 }), -1);
   assert.equal(rulesInWords('Normal', [], 2), 'Cellars');
   assert.equal(rulesInWords('Hard', ['thin_skin'], 2), 'Cellars, Hard, 1 rule');
   assert.equal(rulesInWords('Normal', []), 'Normal');

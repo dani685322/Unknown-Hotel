@@ -21,6 +21,7 @@ const picture = {
   clatter: new URL('../assets/portraits/clatter.webp', import.meta.url).href,
   drip: new URL('../assets/portraits/drip.webp', import.meta.url).href,
   stoker: new URL('../assets/portraits/stoker.webp', import.meta.url).href,
+  livery: new URL('../assets/portraits/livery.webp', import.meta.url).href,
   locked: new URL('../assets/portraits/locked.webp', import.meta.url).href,
 };
 export const portraitOf = (id) => picture[id] ?? picture.locked;
@@ -124,7 +125,7 @@ export class GuestRegister {
     const stats = loadRunStats();
     this.left.append(element('h2', '', 'Your stay'));
     const facts = element('dl', 'book-facts');
-    for (const [what, value] of [['Best door', door(stats.bestDoor)], ...(stats.bestBelow ? [['Deepest door', door(stats.bestBelow + 100)]] : []), ['Runs', stats.runs], ['Left by the lift', stats.escapes], ['Never left', Math.max(0, stats.runs - stats.escapes)], ['Most gold', stats.bestGold], ['Drawers searched', drawers], ['Badges', `${badges.length} of ${BADGES.length}`]]) facts.append(element('dt', '', what), element('dd', '', String(value)));
+    for (const [what, value] of [['Best door', door(stats.bestDoor)], ...(stats.bestBelow ? [['Deepest door', door(stats.bestBelow + 100)]] : []), ...(stats.bestStairs ? [['Back Stairs', `Door S${String(stats.bestStairs).padStart(2, '0')}${stats.fastStairs ? `, out in ${Math.floor(stats.fastStairs / 60)}:${String(stats.fastStairs % 60).padStart(2, '0')}` : ''}`]] : []), ['Runs', stats.runs], ['Left by the lift', stats.escapes], ['Never left', Math.max(0, stats.runs - stats.escapes)], ['Most gold', stats.bestGold], ['Drawers searched', drawers], ['Badges', `${badges.length} of ${BADGES.length}`]]) facts.append(element('dt', '', what), element('dd', '', String(value)));
     this.left.append(facts);
     this.right.append(element('h2', '', 'Who lives here'), element('p', '', `You have met ${RESIDENTS.filter(({ id }) => met[id]).length} of ${RESIDENTS.length}.`));
     const gallery = element('div', 'book-gallery');
@@ -145,7 +146,8 @@ export class GuestRegister {
   }
 
   showBadges({ badges }) {
-    const half = Math.ceil(BADGES.length / 2);
+    const shown = BADGES.filter(({ id, retired }) => !retired || badges.includes(id)); // a badge nobody can earn any more shows only to its owner
+    const half = Math.ceil(shown.length / 2);
     const list = (some) => {
       const rows = element('ul', 'book-badges');
       for (const { id, name, text } of some) {
@@ -159,7 +161,7 @@ export class GuestRegister {
       }
       return rows;
     };
-    this.left.append(element('h2', '', 'Badges'), list(BADGES.slice(0, half)));
-    this.right.append(element('p', 'book-count', `${badges.length} of ${BADGES.length} earned`), list(BADGES.slice(half)));
+    this.left.append(element('h2', '', 'Badges'), list(shown.slice(0, half)));
+    this.right.append(element('p', 'book-count', `${badges.length} of ${shown.length} earned`), list(shown.slice(half)));
   }
 }

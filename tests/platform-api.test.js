@@ -5,9 +5,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { createConnection, createServer } from 'node:net';
 import test, { after, before } from 'node:test';
 import WebSocket from 'ws';
+import { BUILD } from '../src/world/floors.js';
 
 const ownerPassword = randomBytes(32).toString('base64url');
 const alicePassword = randomBytes(24).toString('base64url');
@@ -79,7 +81,7 @@ async function api(path, { token, method = 'GET', body } = {}) {
   }
 }
 
-function connectPlayer(token, gameSlug) {
+function connectPlayer(token, gameSlug, more = {}) {
   const socket = new WebSocket(websocketUrl);
   const messages = [];
   const waiters = [];
@@ -111,7 +113,7 @@ function connectPlayer(token, gameSlug) {
   };
   const connected = new Promise((resolve, reject) => {
     socket.once('open', () => {
-      socket.send(JSON.stringify({ type: 'join', token, gameSlug }));
+      socket.send(JSON.stringify({ type: 'join', token, gameSlug, build: BUILD, ...more }));
       waitFor((message) => message.type === 'joined').then(resolve, reject);
     });
     socket.once('error', reject);
@@ -119,8 +121,22 @@ function connectPlayer(token, gameSlug) {
   return { socket, waitFor, connected };
 }
 
+/** The server has to get on with the database of an earlier version, so all these tests begin with two rows of one. */
+function writeOldDatabase() {
+  const old = new DatabaseSync(join(tempDirectory, 'platform.sqlite'));
+  old.exec(`
+    CREATE TABLE games (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', creator_username TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+      scene_json TEXT NOT NULL DEFAULT '{}', thumbnail TEXT NOT NULL DEFAULT 'hotel', version TEXT NOT NULL DEFAULT '1.0.0', visits INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, approved_at INTEGER, rejection_reason TEXT);
+    CREATE TABLE cosmetics (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, kind TEXT NOT NULL, price INTEGER NOT NULL, description TEXT NOT NULL DEFAULT '');
+    INSERT INTO games (slug, title, description, creator_username, status, scene_json, version, visits, created_at, updated_at) VALUES ('unknown-halls', 'Unknown Halls', 'One hundred doors.', 'HuNao', 'published', '{"doors":100}', '1.0.2.4', 12, 1, 1);
+    INSERT INTO cosmetics (slug, name, kind, price, description) VALUES ('guiding-star', 'Old name', 'badge', 500, 'Old words.');
+  `);
+  old.close();
+}
+
 before(async () => {
   tempDirectory = await mkdtemp(join(tmpdir(), 'unknown-halls-test-'));
+  writeOldDatabase();
   await startServer();
 });
 
@@ -345,7 +361,7 @@ test('a party can start, share a run, and hand over the lead without trusting it
 
   // A member cannot spawn monsters or move the party, and cannot pretend to be someone else.
   mate.send({ type: 'coop', data: { type: 'spawnEntity', entityType: 'rush' } });
-  mate.send({ type: 'coop', data: { type: 'warp', room: 100 } });
+  mate.send({ type: 'coop', data: { type: 'warp', room: 84 } });
   mate.send({ type: 'coop', data: { type: 'state', id: 'Lead', name: 'Lead', x: 1, y: 1.7, z: -4 } });
   const state = await leader.coop('state');
   assert.deepEqual([state.from, state.data.id, state.data.name, state.data.x], ['Mate', 'Mate', 'Mate', 1]);
@@ -407,7 +423,7 @@ test('the Owner role is given by the main owner only, and the server decides wha
 
   // An ordinary player gets nowhere, whatever they claim to be.
   guest.admin('damage', ['50']);
-  guest.send({ type: 'coop', data: { type: 'warp', room: 99, role: 'Owner', name: 'HuNao' } });
+  guest.send({ type: 'coop', data: { type: 'warp', room: 83, role: 'Owner', name: 'HuNao' } });
   guest.send({ type: 'promote_user', username: 'Guest', role: 'Owner' });
   await guest.refused('not allowed');
   await assert.rejects(owner.waitFor((message) => message.type === 'coop', 200));
@@ -566,6 +582,55 @@ test('the leader takes the party down to the Cellars, and nobody else does', asy
   guest.socket.close();
 });
 
+test('the Back Stairs have thirty-six doors, and a party waits until everybody has reloaded the page', async () => {
+  const token = async (username) => (await api('/api/auth/register', { method: 'POST', body: { username, password: charliePassword } })).data.token;
+  const join = async (login, more) => { const player = connectPlayer(login, undefined, more); await player.connected; return player; };
+  const [first, second] = [await token('Stella'), await token('Otto')];
+  const leader = await join(first);
+  const old = await join(second, { build: 1 }); // this page is still open from before the update
+  leader.socket.send(JSON.stringify({ type: 'create_party', name: 'Stairs', visibility: 'private', difficulty: 'Normal' }));
+  const party = await leader.waitFor((message) => message.type === 'party');
+  old.socket.send(JSON.stringify({ type: 'join_party', code: party.code }));
+  assert.match((await old.waitFor((message) => message.type === 'error')).message, /Reload the page/);
+  old.socket.close();
+  leader.socket.send(JSON.stringify({ type: 'set_floor', floor: 3 }));
+  await leader.waitFor((message) => message.type === 'party' && message.floor === 3);
+  const guest = await join(second);
+  guest.socket.send(JSON.stringify({ type: 'join_party', code: party.code }));
+  await guest.waitFor((message) => message.type === 'party' && message.members.length === 2);
+  leader.socket.send(JSON.stringify({ type: 'start_party' }));
+  const started = await guest.waitFor((message) => message.type === 'party_started');
+  assert.ok(started.runSeed > 2 ** 33 && started.runSeed < 3 * 2 ** 32, 'the seed says which floor it is');
+
+  const opened = [];
+  leader.socket.on('message', (raw) => { const message = JSON.parse(raw.toString()); if (message.type === 'coop' && message.data.type === 'doorOpened') opened.push(message.data.newRoomNum); });
+  const say = (player, data) => player.socket.send(JSON.stringify({ type: 'coop', data }));
+  say(guest, { type: 'doorOpened', newRoomNum: 38 });
+  say(guest, { type: 'doorOpened', newRoomNum: 37 });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.deepEqual(opened, [37], 'OUT is the last one');
+  for (const [player, roomNum] of [[leader, 36], [guest, 37]]) say(player, { type: 'state', roomNum });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  say(leader, { type: 'state', roomNum: 37 });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  leader.socket.send(JSON.stringify({ type: 'set_difficulty', difficulty: 'Hard' }));
+  assert.equal((await guest.waitFor((message) => message.type === 'party' && message.difficulty === 'Hard')).finished, true, 'everybody is out');
+  leader.socket.close();
+  guest.socket.close();
+});
+
+test('a database from before the hotel was rebuilt speaks of the new one, and nothing else in it changes', async () => {
+  const { data } = await api('/api/games/unknown-halls');
+  assert.match(JSON.stringify(data), /One night, one hundred doors, and you are not the only guest\./);
+  assert.doesNotMatch(JSON.stringify(data), /eighty/i);
+  const kept = new DatabaseSync(join(tempDirectory, 'platform.sqlite'), { readOnly: true });
+  const game = kept.prepare("SELECT title, visits, created_at, scene_json, description FROM games WHERE slug = 'unknown-halls'").get();
+  assert.deepEqual([game.title, game.visits >= 12, game.created_at, JSON.parse(game.scene_json).doors], ['Unknown Halls', true, 1, 100]);
+  assert.equal(kept.prepare("SELECT description FROM game_versions WHERE game_id = (SELECT id FROM games WHERE slug = 'unknown-halls') AND version = '1.0.2.4'").get().description, game.description);
+  assert.deepEqual({ ...kept.prepare("SELECT name, price, description FROM cosmetics WHERE slug = 'guiding-star'").get() }, { name: 'Lamplighter', price: 500, description: 'For whoever keeps a light burning for the others.' });
+  kept.close();
+});
+
 test('doors open for a party one by one, however fast somebody cheats', async () => {
   const join = async (username) => { const { data } = await api('/api/auth/register', { method: 'POST', body: { username, password: charliePassword } }); const player = connectPlayer(data.token); await player.connected; return player; };
   const [leader, cheater] = [await join('Lea'), await join('Chris')];
@@ -581,7 +646,7 @@ test('doors open for a party one by one, however fast somebody cheats', async ()
   await new Promise((resolve) => setTimeout(resolve, 400));
   assert.deepEqual(opened, [1]);
   await new Promise((resolve) => setTimeout(resolve, 500));
-  for (const wrong of ['3', 2.5, -1, 102, null, { a: 1 }]) cheater.socket.send(JSON.stringify({ type: 'coop', data: { type: 'doorOpened', newRoomNum: wrong } })); // none of these is a door
+  for (const wrong of ['3', 2.5, -1, 0, 102, null, { a: 1 }]) cheater.socket.send(JSON.stringify({ type: 'coop', data: { type: 'doorOpened', newRoomNum: wrong } })); // none of these is a door
   cheater.socket.send(JSON.stringify({ type: 'coop', data: { type: 'doorOpened', newRoomNum: 2 } }));
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.deepEqual(opened, [1, 2], 'an ordinary door later is no problem');
@@ -682,7 +747,7 @@ test('the speed of a party survives a short break of the connection, but not the
   assert.equal((await again.party((party) => party.speed === null)).members.length, 2); // his new connection has only heard of the changed speed so far
 
   // Lena is out, Milo is not. When she goes, he leads, and the run is still going on.
-  lena.coop({ type: 'state', x: 0, y: 1.7, z: 0, yaw: 0, hp: 100, roomNum: 101 });
+  lena.coop({ type: 'state', x: 0, y: 1.7, z: 0, yaw: 0, hp: 100, roomNum: 101 }); // Door 101 is the way out
   again.coop({ type: 'state', x: 0, y: 1.7, z: 0, yaw: 0, hp: 100, roomNum: 40 });
   await lena.waitFor((message) => message.type === 'coop' && message.data.roomNum === 40);
   const third = await join('Nora');

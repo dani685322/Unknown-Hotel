@@ -31,10 +31,23 @@ export function plainShader(source) {
   return text;
 }
 
-Object.assign(THREE.MeshStandardMaterial.prototype, {
+const everySurface = {
   onBeforeCompile(shader) { if (plain) shader.fragmentShader = plainShader(shader.fragmentShader); },
   customProgramCacheKey: () => (plain ? 'plain' : 'full'),
-});
+};
+Object.assign(THREE.MeshStandardMaterial.prototype, everySurface);
+/** For materials that change more of their shader: what every surface does first, and the name that goes with it. */
+export const surfaceShader = everySurface.onBeforeCompile;
+export const surfaceKey = everySurface.customProgramCacheKey;
+
+/** The glow of a surface takes on its own colour. A plain glow would lie over everything like grey dust. */
+export const tintedGlow = (source) => source.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= diffuseColor.rgb;');
+
+/** Gives one material a tinted glow, with simple surfaces as well as with full ones. All of these share their shaders. */
+export function tintGlow(material) {
+  material.onBeforeCompile = (shader) => { everySurface.onBeforeCompile(shader); shader.fragmentShader = tintedGlow(shader.fragmentShader); };
+  material.customProgramCacheKey = () => `${everySurface.customProgramCacheKey()}-tinted`;
+}
 
 /** The renderer builds its shaders anew when the number of lights changes, which always happens together with this. */
 export function setPlainSurfaces(on) { plain = Boolean(on); }

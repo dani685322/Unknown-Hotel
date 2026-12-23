@@ -1,3 +1,5 @@
+import { FLOORS } from '../world/floors.js';
+
 const SAVE_KEY = 'unknown-hotel.save-data';
 const SAVE_VERSION = 2;
 
@@ -45,7 +47,8 @@ export function loadSavedRun() {
   return run && typeof run === 'object' ? run : null;
 }
 
-const EMPTY_STATS = { bestDoor: 0, bestBelow: 0, // the furthest room in the hotel, and in the Cellars
+/** The furthest room in the hotel, in the Cellars and on the Back Stairs, and the seconds of the fastest way through those. */
+const EMPTY_STATS = { bestDoor: 0, bestBelow: 0, bestStairs: 0, fastStairs: 0,
   runs: 0, deaths: 0, escapes: 0, bestGold: 0 };
 
 export function loadRunStats() {
@@ -54,20 +57,24 @@ export function loadRunStats() {
   if (stats && typeof stats === 'object') {
     for (const key of Object.keys(EMPTY_STATS)) {
       const value = Number(stats[key]);
-      if (Number.isFinite(value) && value >= 0) clean[key] = Math.floor(value);
+      const most = FLOORS[{ bestDoor: 1, bestBelow: 2, bestStairs: 3 }[key]]?.rooms ?? Infinity; // older buildings had more doors
+      if (Number.isFinite(value) && value >= 0) clean[key] = Math.min(most, Math.floor(value));
     }
   }
   return clean;
 }
 
+const BEST = { 1: 'bestDoor', 2: 'bestBelow', 3: 'bestStairs' };
+
 /** Records the end of a run and returns the updated stats plus whether a new best door was set. */
-export function recordRunResult({ door = 0, gold = 0, escaped = false, below = false, again = false, abandoned = false } = {}) {
-  const best = below ? 'bestBelow' : 'bestDoor';
+export function recordRunResult({ door = 0, gold = 0, escaped = false, below = false, floor = below ? 2 : 1, seconds = 0, again = false, abandoned = false } = {}) {
+  const best = BEST[floor] ?? BEST[1];
   const stats = loadRunStats();
-  const safeDoor = Math.max(0, Math.min(100, Math.floor(Number(door) || 0)));
+  const safeDoor = Math.max(0, Math.min(FLOORS[floor]?.rooms ?? 100, Math.floor(Number(door) || 0)));
   const isNewBest = safeDoor > stats[best];
   stats[best] = Math.max(stats[best], safeDoor);
   stats.bestGold = Math.max(stats.bestGold, Math.max(0, Math.floor(Number(gold) || 0)));
+  if (floor === 3 && escaped && seconds > 0) stats.fastStairs = Math.min(stats.fastStairs || Infinity, Math.ceil(seconds));
   if (!again) stats.runs += 1; // one run, however often you got up again in it
   if (escaped) stats.escapes += 1; else if (!abandoned) stats.deaths += 1;
   try {
