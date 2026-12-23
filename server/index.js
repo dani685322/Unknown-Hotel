@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { WebSocketServer, WebSocket } from 'ws';
 import { commandsFor, findRole, isAdminUsername } from '../Secret Folder/UsernameAdmin.js';
 import { GUESTS, createGuestDoor, guestName, isGuestName } from './guests.js';
+import { createApex } from './apex.js';
 import { normalizeBlueprint } from '../src/core/BlueprintGraph.js';
 import { readRules } from '../src/data/houseRules.js';
 import { readFloor, seedForFloor } from '../src/world/floors.js';
@@ -730,8 +731,12 @@ function ensureWallet(username) {
   }
 }
 
+// The chat app beside the game, with tables, addresses and connections of its own.
+const apex = createApex({ database, sessions, authorize, filterChat, chatRole, sendJson });
+
 async function handleRequest(request, response) {
   if (request.method === 'OPTIONS') return sendJson(response, 204, {});
+  if (request.url.startsWith('/api/apex/')) return apex.handle(request, response);
 
   if ((request.url === '/' || request.url === '/api/health') && request.method === 'GET') {
     return sendJson(response, 200, {
@@ -1280,7 +1285,8 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 websocketServer.on('close', () => clearInterval(heartbeat));
 
-websocketServer.on('connection', (socket) => {
+websocketServer.on('connection', (socket, request) => {
+  if (apex.takesSocket(socket, request)) return; // APEX connections never count as players
   socket.isAlive = true;
   socket.on('pong', () => { socket.isAlive = true; });
   socket.on('error', () => {}); // a frame that breaks the rules: the library closes the connection by itself

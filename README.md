@@ -327,6 +327,16 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-22: 1.1.9.4, APEX, a chat of our own beside the game
+
+- **APEX** opens from the launcher (`launcher.html`, the APEX button) or at `apex.html`. It is its own page, not part of the game screen, and it uses the game's accounts. Guests cannot use it.
+- **Spaces and channels.** Everybody is in **Unknown Halls**. You can make up to 5 spaces of your own and let friends in with their invite code (30 spaces at most). The maker adds and removes channels; in Unknown Halls the Owner does.
+- **Talking:** messages of up to 500 letters and 20 lines, direct messages between two people, an "is writing" line, unread marks, who is here, editing and deleting your own. The maker of a space and the site's Owner can delete any message in it.
+- **Report and block** use the same report book and block list as the game's chat. Blocking also stops old direct messages from being rewritten. A report of a direct message tells the Owner who and why, never the words.
+- **Settings:** display colour and compact view, kept in your browser. It works on a phone too, where the menu button counts what is unread.
+- It works while the host's game server is running; the copy on GitHub Pages only says so. Restart the server after updating: it makes its new tables (`apex_...`) by itself. 11 new tests in `tests/apex.test.js`.
+- 1.1.9.4 also holds the lever board, our own chase theme, the new heartbeat and the Chromebook loader below.
+
 ### 2026-12-22: the lever board at the last door, and a hunter that remembers
 
 - With all five fuses, opening the box at Door 100 (and 200) plays out: the heavy door swings open, the fuses click into their clips one after another, a brass shutter rolls up and you are brought up close to four knife switches.

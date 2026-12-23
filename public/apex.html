@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>APEX</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%230a1315'/%3E%3Cpath d='M4 26 16 4l12 22h-6.5L16 15.5 10.5 26z' fill='%23ff9a62'/%3E%3Cpath d='m16 20 3 4-3 4-3-4z' fill='%23ff9a62'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="apex.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="apex-mark" viewBox="0 0 32 32"><path d="M4 26 16 4l12 22h-6.5L16 15.5 10.5 26z"/><path d="m16 20 3 4-3 4-3-4z"/></symbol>
+</svg>
+
+<!-- Shown alone when no game server answers, as on the copy of the site that is only web pages. -->
+<p id="asleep" class="asleep" hidden>APEX is asleep just now. It works while the host's game server is running.</p>
+
+<main id="door" hidden>
+  <form id="sign" class="card">
+    <svg class="mark" aria-hidden="true"><use href="#apex-mark"/></svg>
+    <h1>APEX</h1>
+    <p class="lead">Talk above Unknown Halls. Use the account you play with, or make one here.</p>
+    <label for="name">Account name</label>
+    <input id="name" name="username" maxlength="24" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" maxlength="64" autocomplete="current-password" required>
+    <p id="signProblem" class="problem" role="alert"></p>
+    <button class="primary" type="submit" value="login">Sign in</button>
+    <button class="quiet" type="submit" value="register">Make a new account</button>
+    <a href="launcher.html">Back to the front desk</a>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header id="top">
+    <button type="button" id="navToggle" class="icon" aria-label="Spaces and channels">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h12M3 18h18"/></svg>
+    </button>
+    <div class="brand"><svg class="mark" aria-hidden="true"><use href="#apex-mark"/></svg><b>APEX</b></div>
+    <div class="where"><h1 id="placeName"></h1><span id="placeSub"></span></div>
+    <span id="lost" role="status" hidden>Reconnecting…</span>
+    <button type="button" id="peopleToggle" class="icon" aria-label="People">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5.5a3 3 0 0 1 0 5.800M18 14.5c2.400.8 3.500 2.700 3.500 5.500"/></svg>
+    </button>
+    <button type="button" id="settingsToggle" class="icon" aria-label="Settings" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg>
+    </button>
+  </header>
+
+  <nav id="rail" aria-label="Spaces"></nav>
+  <aside id="side" aria-label="Channels and direct messages"></aside>
+
+  <section id="talk" aria-label="Messages">
+    <div id="log" tabindex="0">
+      <div id="start"></div>
+      <ol id="messages"></ol>
+    </div>
+    <p id="typing" aria-live="polite"></p>
+    <p id="problem" role="alert"></p>
+    <form id="composer">
+      <textarea id="say" rows="1" maxlength="500" aria-label="Your message"></textarea>
+      <span id="left" aria-hidden="true"></span>
+      <button class="primary" type="submit">Send</button>
+    </form>
+  </section>
+
+  <aside id="people" aria-label="People"></aside>
+
+  <section id="settings" aria-label="Settings" hidden>
+    <h2>Settings</h2>
+    <fieldset id="colours"><legend>Display colour</legend></fieldset>
+    <label class="check"><input type="checkbox" id="compact"> Compact view</label>
+    <h3>Blocked people</h3>
+    <ul id="blocked"></ul>
+    <p id="signedAs"></p>
+    <button type="button" id="signOut" class="quiet">Sign out</button>
+    <a href="launcher.html">Back to the front desk</a>
+  </section>
+
+  <div id="shade"></div>
+</div>
+
+<dialog id="dialog"></dialog>
+<noscript><p class="asleep">APEX needs JavaScript.</p></noscript>
+<script src="apex.js" defer></script>
+</body>
+</html>
