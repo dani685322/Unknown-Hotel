@@ -316,6 +316,10 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-22: a new heartbeat
+
+- When somebody hunts you, your heart now goes **lub-dub**, like a real one, made by code (`src/audio/heartbeat.js`). It beats faster the closer he is.
+
 ### 2026-12-22: the front desk, a start page
 
 - `public/launcher.html` is a start page of our own: the lobby, how to play and what is new, with holiday lights in December. The web link opens it first; `?play=1` still goes straight into the hotel.

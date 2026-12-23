@@ -55,6 +55,7 @@ import { ShaderWarmup } from './graphics/ShaderWarmup.js';
 import { PropLibrary } from './props/Props.js';
 import './ui/mainmenu.css';
 import './ui/hud.css';
+import { dubAfter, heartSound } from './audio/heartbeat.js';
 import './ui/chat.css';
 import { ChatWindow } from './ui/ChatWindow.js';
 import { bubbleSprite } from './ui/chatBubble.js';
@@ -291,18 +292,21 @@ import './ui/admin-terminal.css';
                 const now = this.ctx.currentTime;
                 if (now < (this.nextHeart ?? 0)) return; // one heart, however many reasons to be afraid
                 this.nextHeart = now + gap;
-                [0, Math.min(0.18, gap * 0.4)].forEach(offset => {
-                    const osc = this.ctx.createOscillator();
+                // "lub" and "dub", made once by code (audio/heartbeat.js)
+                this.heartSounds ??= ['lub', 'dub'].map((kind) => {
+                    const samples = heartSound(kind, this.ctx.sampleRate);
+                    const buffer = this.ctx.createBuffer(1, samples.length, this.ctx.sampleRate);
+                    buffer.getChannelData(0).set(samples);
+                    return buffer;
+                });
+                [0, dubAfter(gap)].forEach((offset, i) => {
+                    const source = this.ctx.createBufferSource();
                     const gain = this.ctx.createGain();
-                    osc.type = 'sine';
-                    osc.frequency.setValueAtTime(60, now + offset);
-                    osc.frequency.exponentialRampToValueAtTime(28, now + offset + 0.12);
-                    gain.gain.setValueAtTime(0.45 * level, now + offset);
-                    gain.gain.exponentialRampToValueAtTime(0.005, now + offset + 0.14);
-                    osc.connect(gain);
+                    source.buffer = this.heartSounds[i];
+                    gain.gain.value = 0.85 * level;
+                    source.connect(gain);
                     gain.connect(this.masterGain);
-                    osc.start(now + offset);
-                    osc.stop(now + offset + 0.15);
+                    source.start(now + offset);
                 });
             }
         }
