@@ -69,6 +69,17 @@ At the padlock, type the digits or use the arrow keys; `Enter` tries the lock, `
 
 Make it again after every change of the game with `npm run build:chromebook`.
 
+### Always the newest version: the loader
+
+[`chromebook/Open-Unknown-Halls.html`](chromebook/Open-Unknown-Halls.html) is a small page that fetches the newest `Unknown-Halls.html` from this project on GitHub each time you open it, so there is nothing to download again after an update.
+
+1. Open the file on GitHub and press **Download raw file**, or copy its text into the Text app and save it as `Open-Unknown-Halls.html`.
+2. Open it from the Files app. It counts the MB as they arrive, then the hotel opens.
+
+- It needs internet. Without it, it says so and offers **Try again**; the downloaded one-file copy still works offline.
+- It only ever fetches our own game file.
+- At school, use it only in the times your school allows.
+
 ### With a friend somewhere else
 
 The game stays on your PC, and VS Code gives it an address on the internet for as long as you play:
@@ -315,6 +326,10 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-22: a loader for the Chromebook
+
+- `chromebook/Open-Unknown-Halls.html` opens the newest version of the game from GitHub each time, so a Chromebook needs no new download after an update. It fetches only our own game file, and says so plainly when there is no internet.
 
 ### 2026-12-22: our own chase theme
 
