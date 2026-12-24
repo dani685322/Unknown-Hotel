@@ -29,6 +29,7 @@ import boilerhouse from '../assets/rooms/boilerhouse-layout.json';
 import winder from '../assets/rooms/winder-layout.json';
 import backhall from '../assets/rooms/backhall-layout.json';
 import timeoffice from '../assets/rooms/timeoffice-layout.json';
+import keyoffice from '../assets/rooms/keyoffice-layout.json';
 import { createWater } from '../graphics/water.js';
 import { createFloorMap } from '../graphics/floorMap.js';
 import { copyPiece, hasSetPieces, placeSetPieces } from '../props/hotelModels.js';
@@ -80,6 +81,8 @@ const SETS = { library: { file: 'library', plan: library }, courtyard: { file: '
   bedrooms: { file: 'bedrooms', plan: bedrooms },
   laundry: { file: 'laundry', plan: laundry },
   glasshouse: { file: 'glasshouse', plan: glasshouse },
+  // Door 049: where the chase of the Turnkey ends. The layout also says where the board and its forty hooks are, where you are set down and where the ring stops.
+  keyoffice: { file: 'keyoffice', plan: keyoffice },
   // the Cellars
   lowerlobby: { file: 'lowerlobby', plan: lowerlobby },
   winehall: { file: 'winehall', plan: winehall },

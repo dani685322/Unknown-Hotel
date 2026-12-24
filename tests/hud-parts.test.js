@@ -49,15 +49,16 @@ test('every part of the screens that the game fills is in the page', () => {
 test('whatever the code asks the page for is there, or the code makes it itself', () => {
   const root = new URL('../src/', import.meta.url);
   const code = fs.readdirSync(root, { recursive: true }).filter((name) => name.endsWith('.js') && !/(roomtest|^game[\\/])/.test(name)).map((name) => [name, fs.readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8')]);
-  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const all = `${page}${code.map(([, text]) => text).join('')}`;
+  // RModel is a page of its own (rmodel.html), with its own parts; everything else belongs to the game's page.
+  const own = (name) => (/^rmodel[\\/]/.test(name) ? 'rmodel' : 'index');
+  const all = Object.fromEntries(['index', 'rmodel'].map((pageName) => [pageName, `${fs.readFileSync(new URL(`../${pageName}.html`, import.meta.url), 'utf8')}${code.filter(([name]) => own(name) === pageName).map(([, text]) => text).join('')}`]));
   const older = ['mobile-controls-wrapper', 'btn-touch-toggle', 'btn-download-start', 'btn-copy-start', 'admin-room-value', 'admin-hp-value', 'admin-entity-value']; // only used if a page has them
   const missing = [];
   let asked = 0;
   for (const [name, text] of code) for (const [, id] of text.matchAll(/(?:getElementById|byId)\('([\w-]+)'\)/g)) {
     asked++;
     if (older.includes(id)) continue;
-    if (!new RegExp(`(?:id="|id: '|\\.id = '|create\\w*\\([^)]*')${id}["']`).test(all)) missing.push(`${name}: ${id}`);
+    if (!new RegExp(`(?:id="|id: '|\\.id = '|create\\w*\\([^)]*')${id}["']`).test(all[own(name)])) missing.push(`${name}: ${id}`);
   }
   assert.ok(asked > 150, `${asked}`);
   assert.deepEqual([...new Set(missing)], []);

@@ -14,7 +14,7 @@ import { SYMBOLS } from './core/puzzles.js';
 import { turnBetween } from './core/closeUp.js';
 import { createCreature } from './entities/monsterModels.js';
 import { RoomLight } from './graphics/LightPool.js';
-import { FIRE_DOOR, IN_PAN, SHOVEL, carriedThing, chairLinen, coalPan, errandMark, errandThing, fireDoor, freeHook, signPlate } from './props/errandPieces.js';
+import { FIRE_DOOR, IN_PAN, SHOVEL, bookGlow, carriedThing, chairLinen, coalPan, errandMark, errandThing, fireDoor, freeHook, gapArrow, signPlate } from './props/errandPieces.js';
 import { copyPiece } from './props/hotelModels.js';
 
 const byId = (id) => document.getElementById(id);
@@ -38,12 +38,13 @@ const SITS_IN = 0.45;
 const BOWS = 2.4;
 const GRABS = 0.9;
 const CAGE_DEPTH = 9; // how far below the cage hangs
+const ARROW_HIGH = 2.25; // where the point of the library's arrow hangs, above the brass plate and the keyhole
 const TRAIN_WAY = Math.PI; // toward the cage
 const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Words on the prompt for each kind of thing and place. */
 const NAMES = {
-  book: ({ sign }) => [`An overdue book with ${a(sign)}`, 'Take it to the gap with the same sign'],
+  book: ({ sign }) => [`An overdue book with ${a(sign)}`, 'Take it where the arrow points'],
   dish: ({ sign }) => [`The ${sign}`, 'Take it to the table that has ordered it'],
   shovel: () => ['A coal shovel', 'Take it back to its hook'],
   sack: () => ['A sack of coal', 'Carry it to the pan beside the cage'],
@@ -60,7 +61,7 @@ const PANEL = {
   boilerhouse: ['Missing shovels', (done, all) => `${done} of ${all} hang on their hooks`],
   winding: ['Coal for the pan', (done, all) => `${done} of ${all} sacks are in`],
 };
-const CARRIES = { book: () => 'You carry a book.', dish: ({ sign }) => `You carry the ${sign}.`, shovel: () => 'You carry a shovel.', sack: () => 'You carry a sack.' };
+const CARRIES = { book: () => 'You carry a book: follow the arrow.', dish: ({ sign }) => `You carry the ${sign}.`, shovel: () => 'You carry a shovel.', sack: () => 'You carry a sack.' };
 const SHUT = {
   library: (left) => `🔒 ${left} ${left === 1 ? 'bolt is' : 'bolts are'} still shut. Put the overdue books back.`,
   dinner: (left) => `🔒 Nobody leaves before dinner is served. ${left} ${left === 1 ? 'table is' : 'tables are'} still waiting.`,
@@ -91,8 +92,10 @@ export const errandMethods = {
     er.things = layout.things.map((thing, i) => {
       const mesh = errandThing(thing);
       group.add(mesh);
+      const glow = kind === 'library' ? bookGlow() : null; // an overdue book shines until it is home
+      if (glow) { glow.visible = false; group.add(glow); }
       const [title, desc] = NAMES[thing.kind](thing);
-      return { mesh, item: add({ type: 'errand', near: true, reach: REACH, worldPos: at(thing.x, 0, thing.z), title, desc, onInteract: () => this.takeErrand(er, i) }) };
+      return { mesh, glow, item: add({ type: 'errand', near: true, reach: REACH, worldPos: at(thing.x, 0, thing.z), title, desc, onInteract: () => this.takeErrand(er, i) }) };
     });
     er.places = layout.places.map((place, i) => {
       const mark = errandMark(kind === 'winding' ? 1.2 : 0.7);
@@ -112,7 +115,9 @@ export const errandMethods = {
         hook.rotation.y = place.rotY;
         group.add(hook);
       }
-      return { mark, item: add({ type: 'errand', near: true, reach: REACH, worldPos: at(place.x, y, place.z), title: '', desc: '', onInteract: () => this.bringErrand(er, i) }) };
+      const arrow = kind === 'library' ? gapArrow() : null;
+      if (arrow) { arrow.position.set(place.x + Math.sin(place.rotY) * 0.1, ARROW_HIGH, place.z + Math.cos(place.rotY) * 0.1); group.add(arrow); }
+      return { mark, arrow, item: add({ type: 'errand', near: true, reach: REACH, worldPos: at(place.x, y, place.z), title: '', desc: '', onInteract: () => this.bringErrand(er, i) }) };
     });
 
     if (kind === 'library') { // nobody reaches a book or a gap through the bookcase from behind
@@ -168,13 +173,21 @@ export const errandMethods = {
     const all = errand.things.length;
     const done = countDone(errand);
     let inPan = 0;
-    er.things.forEach(({ mesh, item, front = null }, i) => {
+    er.things.forEach(({ mesh, item, front = null, glow }, i) => {
       const { is } = errand.now[i];
       const at = whereIs(errand, i);
       const thing = errand.things[i];
       item.done = is === 'held' || is === 'put' || mine >= 0;
       item.front = is === 'home' ? front : null; // on the floor it can be taken from every side
       mesh.visible = Boolean(at);
+      if (glow) {
+        const lies = is === 'home' || is === 'down';
+        glow.visible = Boolean(er.here && at && lies);
+        if (glow.visible) {
+          const out = is === 'home' ? 0.16 : 0; // in front of the shelf, so that the bookcase does not swallow it
+          glow.position.set(at.x + Math.sin(at.rotY) * out, is === 'down' ? 0.25 : at.y + 0.17, at.z + Math.cos(at.rotY) * out);
+        }
+      }
       if (mesh.userData.light) mesh.userData.light.intensity = is === 'home' || is === 'down' ? 0.75 : 0;
       if (!at) return;
       mesh.position.set(at.x, at.y, at.z);
@@ -193,13 +206,15 @@ export const errandMethods = {
       } else if (mesh.parent === er.pan) er.pan.parent.add(mesh); // two have thrown in the same sack, and one of them falls out again
       item.worldPos.set(at.x, is === 'down' ? 0.2 : at.y + (thing.kind === 'shovel' ? 0.6 : 0.2), at.z).add(origin);
     });
-    er.places.forEach(({ item, mark, menu }, i) => {
+    er.places.forEach(({ item, mark, menu, arrow }, i) => {
       const left = roomLeft(errand, i);
       const [title, desc] = PLACES[kind](layout.places[i], mine >= 0, all - done);
       item.title = title;
       item.desc = desc;
       item.done = left <= 0;
-      mark.visible = mine >= 0 && left > 0;
+      // In the library only the gap with the same sign lights up, and the arrow hangs over it.
+      mark.visible = mine >= 0 && left > 0 && (kind !== 'library' || fits(errand, mine, i));
+      if (arrow) arrow.visible = mark.visible;
       if (menu) menu.visible = left > 0; // the dish stands behind it
     });
     er.chairs?.forEach(({ item }, i) => {
@@ -278,13 +293,20 @@ export const errandMethods = {
   enterErrands(room) {
     const er = room.errands;
     er.heardAt = performance.now();
+    er.here = true;
     this.spawnFigure(room);
     if (er.kind === 'library') this.spawnHunter?.(room); // nobody carries there: the Butler walks his round and listens
     this.layErrands(er);
-    this.showBanner(er.open ? 'The door on the other side is open.' : er.texts.enter, 6000);
+    if (!this.keyRunBreath?.()) this.showBanner(er.open ? 'The door on the other side is open.' : er.texts.enter, 6000); // not in the middle of the Run Chase
   },
   /** Whatever somebody still holds stays in the room it belongs to. */
   leaveErrands(next = null) {
+    const left = this.currentRoomData?.errands;
+    if (left && left !== next) { // nothing of it is to be seen through the walls from the next room
+      left.here = false;
+      left.things.forEach(({ glow }) => { if (glow) glow.visible = false; });
+      left.places.forEach(({ arrow }) => { if (arrow) arrow.visible = false; });
+    }
     if (this.carried && this.carried.er !== next) this.dropErrand();
   },
   /** Forgets everything about the last run. */
@@ -478,7 +500,10 @@ export const errandMethods = {
           if (er.kind === 'dinner') { if (own) this.showBanner(`⚡ ${texts.wrong}`, 4200); break; }
           this.sound.playLockClick(0.6);
           if (event.first && this.multiplayer.decidesMonsters(er.roomNum)) this.spawnEyes(this.hotelRooms.get(er.roomNum));
-          if (own || event.first) this.showBanner(event.first ? `⚡ ${texts.firstWrong}` : texts.wrong, 5000); // after its own warning, because this says why
+          if (own) { // after the monster's own warning, because this says why; a guest hears of the monster a moment later
+            const why = () => this.showBanner(event.first ? `⚡ ${texts.firstWrong}` : texts.wrong, 5000);
+            if (event.first && this.multiplayer.mode === 'client') setTimeout(why, 700); else why();
+          }
           break;
         case 'lost': this.showBanner('Somebody else was quicker.', 2400); break;
         case 'down': case 'home':
@@ -653,12 +678,32 @@ export const errandMethods = {
       if (events.length) this.doErrand(er, events);
     }
     if (kind === 'winding') this.updateWindingHouse(er, dt);
+    if (kind === 'library') this.shineLibrary(er, dt);
     this.moveFigure(er, dt);
     if (er.moves) this.moveErrandDoors(er, dt);
     if (alone) return;
     this.carryForOthers(er);
     if (steps && (er.checkIn -= dt) <= 0) { er.checkIn = 0.5; this.missGuests(er); }
     if (multiplayer.mode === 'host' && (er.tellIn -= dt) <= 0) { er.tellIn = TELLS[kind]; this.tellPuzzle('errands', { room: er.roomNum, id: this.errandName(), state: roomState(room) }); }
+  },
+  /** The books breathe slowly and the arrow bobs, so that the eye finds them. Nothing flashes. */
+  shineLibrary(er, dt) {
+    er.shine = (er.shine ?? 0) + dt;
+    const breathe = 1 + Math.sin(er.shine * 2.6) * 0.09;
+    er.things.forEach(({ glow }) => glow?.scale.setScalar(breathe));
+    er.places.forEach(({ arrow }) => { if (arrow?.visible) arrow.position.y = ARROW_HIGH + Math.sin(er.shine * 3.2) * 0.07; });
+  },
+  /** Where the leader has the hunter of the library or of a last room, and what he is at. Kept for hunter.js, which walks him there;
+   *  nobody is believed but the leader. */
+  hearHunter(msg, from) {
+    const room = this.currentRoomData;
+    const f = this.figureEntity;
+    if (!f || f.errands || !this.huntsIn?.(room) || this.multiplayer.mode !== 'client') return;
+    if ((this.multiplayer.party ? from : String(msg.id ?? from)) !== this.errandLeader()) return;
+    const x = Number(msg.x) + (room.origin.x ?? 0);
+    const z = Number(msg.z) + room.origin.z;
+    const turn = Number(msg.turn);
+    if (Number.isFinite(x) && Number.isFinite(z)) f.told = { x, z, turn: Number.isFinite(turn) ? turn : null, mode: ['prowl', 'listen', 'charge'].includes(msg.mode) ? msg.mode : 'prowl', next: Math.trunc(Number(msg.next)) || 0, at: performance.now() };
   },
   addGuest(er, id, { x, z }, hidden) {
     const guest = known[guests.length] ??= { id: '', x: 0, z: 0, hidden: false };

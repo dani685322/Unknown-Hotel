@@ -8,6 +8,7 @@ import { suitsShape } from '../world/hallShapes.js';
 import { createSeededRng } from '../world/legacyRoomGeneration.js';
 import { LINEN, PORTER, SITTER, inSight, linenStep, porterStep, sitterPose, sitterStep } from './guestRules.js';
 import { approach } from '../core/smoothing.js';
+import { underCover } from './coverRules.js';
 
 /** Which rooms they can walk through: the ordinary hallways, never a big scene. Only the Porter also comes to the last room, to complain at the switchboard. */
 const HALLWAYS = new Set(['standard', 'locked', 'dupe', 'dark']);
@@ -119,7 +120,11 @@ export const guestMethods = {
     const at = p.mesh.position;
     const { origin } = p.room;
     const distance = flat(at, this.playerPos);
-    const speed = porterStep(p.state, dt, { playerSpeed: this.guestSpeed, hiding: this.isHiding, distance, here: this.playerPos.z < origin.z + 1 });
+    // Whoever shelters from the Rosace or Gloam as their warnings say (in a wardrobe, a doorway or under an arch) is not luggage: the
+    // Porter may come at the same time.
+    const rosace = this.rushEntity?.kind === 'rush' ? this.rushEntity : null;
+    const sheltering = (Boolean(this.isHiding) && (Boolean(rosace) || Boolean(this.gloamEntity))) || Boolean(rosace?.cover && underCover(this.playerPos, rosace.cover));
+    const speed = porterStep(p.state, dt, { playerSpeed: this.guestSpeed, hiding: this.isHiding, distance, here: !sheltering && this.playerPos.z < origin.z + 1 });
     const mode = p.state.mode;
     if (mode !== p.shown) {
       p.creature.play(mode === 'rush' ? 'rush' : mode === 'notice' ? 'notice' : 'walk', mode === 'notice' ? { next: 'walk' } : { fade: 0.25 });
@@ -147,7 +152,7 @@ export const guestMethods = {
     p.creature.update(dt);
     p.sound -= dt * Math.max(0.4, speed / PORTER.walk);
     if (p.sound <= 0 && speed > 0) { p.sound = 0.62; this.sound.playSqueak?.(near(distance, 24)); }
-    const safe = this.atPeace?.() || (outside && Math.abs(prey.x - doorX) > 0.9);
+    const safe = sheltering || this.atPeace?.() || (outside && Math.abs(prey.x - doorX) > 0.9);
     if (mode === 'rush' && !safe && flat(at, prey) < PORTER.reach) {
       if (this.guestCatches('porter', PORTER.damage, 'The Porter collects whatever stands still, and he looks into wardrobes. Keep walking until his wheels have gone.')) return;
       Object.assign(p.state, { mode: 'walk', done: true, still: 0 }); // he has what he came for

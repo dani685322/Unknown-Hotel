@@ -26,7 +26,7 @@ test('the seed says which floor a run is on, and the hotel keeps every seed it h
   assert.deepEqual([0, 7, 100, 101].map((room) => doorName(room, 5)), ['000', '007', '100', '000'], 'you leave by the door you came in');
   assert.deepEqual([0, 7, 100, 101].map((room) => doorName(room, seedForFloor(5, 2))), ['C00', 'C07', 'C100', 'UP']);
   assert.deepEqual([5, seedForFloor(5, 2)].map((seed) => [lastRoomOf(seed), isOut(lastRoomOf(seed), seed), isOut(lastRoomOf(seed) + 1, seed)]), [[100, false, true], [100, false, true]]);
-  assert.deepEqual([placeOf('library', 5), placeOf('library', seedForFloor(5, 2)), placeOf('seek', seedForFloor(5, 2)), placeOf('constructor', 5)], [85, 77, -1, -1]);
+  assert.deepEqual([placeOf('library', 5), placeOf('library', seedForFloor(5, 2)), placeOf('seek', seedForFloor(5, 2)), placeOf('constructor', 5)], [50, 77, -1, -1]);
   assert.deepEqual([sceneOf('library', 5), sceneOf('library', seedForFloor(5, 2)), sceneOf('dark', seedForFloor(5, 2))], ['library', 'boilerhouse', 'dark']);
   assert.deepEqual([castOf('figure', 5), castOf('figure', seedForFloor(5, 2)), castOf('eyes', seedForFloor(5, 2))], ['figure', 'stoker', 'eyes']);
 });

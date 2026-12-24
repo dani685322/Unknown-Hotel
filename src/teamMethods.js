@@ -115,6 +115,7 @@ export const teamMethods = {
     byId('help-bar').classList.add('hidden');
     if (state !== 'done') return;
     this.multiplayer.broadcast({ type: 'helpUp', target: av.id });
+    if (this.multiplayer.mode === 'host') this.keepHunterClear?.(av.group.position); // the leader steers the hunter, and never hears his own word
     av.downed = 0;
     this.sound.playPickupChime();
     this.award('helping_hand');

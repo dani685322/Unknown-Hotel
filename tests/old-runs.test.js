@@ -115,7 +115,7 @@ test('a run saved in the middle of a room that this building builds otherwise st
   liveDevice(reading);
   assert.equal(carryOldRun().door, '050');
   const run = loadSavedRun();
-  assert.equal(FLOORS[1].fixed[50].roomType, 'longhall', 'here Door 050 is another room');
+  assert.equal(FLOORS[1].fixed[50].roomType, 'library', 'here Door 050 is the library again, built anew');
   assert.deepEqual([run.currentRoomNum, run.gold, run.inventory[0].name, roomStateOf(run)], [50, 77, 'Torch', []]);
 
   // The live game's last door: its fuse box was never written down, and here the Power House starts with five fuses to find.
@@ -205,6 +205,14 @@ test('a save that cannot be understood ends as before: its gold goes to the Cloa
   }
 });
 
+test('a Cellars run of the building before goes on as it was, without a word: only hotel doors were rebuilt', () => {
+  const run = { mode: 'legacy', building: 3, runId: 'c3', sessionSeed: 2 ** 32 + 99, currentRoomNum: 45, hp: 55, gold: 12, errands: { now: 'x' }, playerPos: { x: 1, z: -900 } };
+  const values = new Map([['unknown-hotel.save-data', JSON.stringify({ ...AROUND, run })]]);
+  globalThis.localStorage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(carryOldRun(), null);
+  assert.deepEqual(loadSavedRun(), { ...run, building: BUILDING });
+});
+
 test('a run of this building, and a device without one, are left as they are', () => {
   const now = { mode: 'legacy', building: BUILDING, runId: 'now', sessionSeed: 12, currentRoomNum: 12, gold: 5, playerPos: { x: 1, z: -200 }, errands: { now: 'x' } };
   const values = new Map([['unknown-hotel.save-data', JSON.stringify({ ...AROUND, run: now })]]);
@@ -215,4 +223,11 @@ test('a run of this building, and a device without one, are left as they are', (
   values.set('unknown-hotel.save-data', JSON.stringify(AROUND));
   assert.equal(carryOldRun(), null);
   assert.equal(loadSavedRun(), null);
+});
+
+test('a carried run keeps the lost things found, and the library at Door 050 still has its entrance to make', () => {
+  const run = { mode: 'legacy', building: 3, runId: 'b3', sessionSeed: 12, currentRoomNum: 50, hp: 90, gold: 3, inventory: [], lost: { found: ['x'] } };
+  const carried = carryRun(run, BUILDING).run;
+  assert.deepEqual(carried.lost, run.lost);
+  assert.equal(carried.libraryMet, false);
 });

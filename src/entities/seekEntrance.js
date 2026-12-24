@@ -61,7 +61,7 @@ function follow(one, { x, z }, stands, { origin, length, keyRing: { hall } }) {
 }
 
 /** Shows a clip at a place of our choice, so that the ring turns exactly as far as it has rolled. */
-function showAt(creature, clip, share) {
+export function showAt(creature, clip, share) {
   creature.play(clip);
   const { current } = creature;
   if (!current) return; // a stand-in without clips
@@ -275,11 +275,11 @@ export const keyRingMethods = {
   hearOfRing(room, { type, door, id }) {
     const { me, ring, doors } = room.keyRing;
     const runs = !me.out && !me.through && !ring.caught.me; // whoever it has passed need not be hurried
-    if (type === 'rolls' || type === 'recovers') { if (this.isAlive || this.down) this.sound.playHoopDrop(); }
-    else if (type === 'crashes') {
+    if (type === 'rolls' || (type === 'recovers' && runs)) { if (this.isAlive || this.down) this.sound.playHoopDrop(); }
+    else if (type === 'crashes' && runs) { // only whoever it is after: not who is through already, nor who has not come in
       this.sound.playDoorSlam?.();
       this.screenShake = Math.max(this.screenShake, 0.12);
-      if (runs) this.showBanner(`✨ ${RING_WORDS.crashes}`, 2400);
+      this.showBanner(`✨ ${RING_WORDS.crashes}`, 2400);
     }
     else if (type === 'rattles' && runs && !doors[door].told) this.showBanner(`🔒 ${RING_WORDS.bolted}`);
     else if (type === 'opens' && runs) this.showBanner(`⚡ ${RING_WORDS.opens}`);
@@ -406,6 +406,7 @@ export const keyRingMethods = {
 
   /** The chase has its music only for whoever is still in there with it. */
   playRingMusic() {
+    if (this.seekEntity?.kind === 'turnkey') return; // the Run Chase looks after its own music (keyRunMethods.js)
     const { roomType, depth } = this.currentRoomData;
     const { me } = this.longWayRound()?.keyRing ?? {};
     if (this.seekEntity && me && !me.through) this.sound.setMusic('chase');

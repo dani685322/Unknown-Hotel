@@ -24,7 +24,7 @@ test('seeded room plans remain reproducible and hold every fixed room of the flo
 
 test('the rooms with a scene of their own stand where the night wants them', () => {
   const at = (floor, rooms) => rooms.map((room) => createRoomPlan(room, seedForFloor(8675309, floor)).roomType);
-  assert.deepEqual(at(1, [0, 17, 25, 37, 50, 71, 85, 100]), ['reception', 'courtyard', 'lostproperty', 'dining', 'longhall', 'seek', 'library', 'finale']);
+  assert.deepEqual(at(1, [0, 17, 25, 37, 50, 71, 85, 100]), ['reception', 'courtyard', 'lostproperty', 'dining', 'library', 'seek', 'longhall', 'finale']);
   assert.deepEqual(at(2, [0, 17, 37, 57, 77, 100]), ['reception', 'lostproperty', 'railway', 'lake', 'library', 'finale']);
   assert.deepEqual(at(3, [0, 36]), ['backhall', 'timeoffice']);
 });

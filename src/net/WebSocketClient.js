@@ -1,7 +1,7 @@
 import { BUILD } from '../world/floors.js';
 
 export class WebSocketClient {
-  constructor({ url, username, token, gameSlug = 'unknown-halls', onOpen, onClose, onError, onJoined, onPlayers, onGamePlayers, onParty, onPublicParties, onMessage, onGameChat, onGameTyping, onModeration, onPlayerState, onPartyLeft, onPartyJoined, onPartyStarted, onRoomState, onRoleUpdated, onCoop }) {
+  constructor({ url, username, token, gameSlug = 'unknown-halls', onOpen, onClose, onError, onJoined, onPlayers, onGamePlayers, onParty, onPublicParties, onMessage, onGameChat, onGameTyping, onModeration, onPlayerState, onPartyLeft, onPartyJoined, onPartyStarted, onRoomState, onRoleUpdated, onCoop, onVoice }) {
     this.url = url;
     this.username = username;
     this.token = token;
@@ -25,6 +25,7 @@ export class WebSocketClient {
     this.onRoomState = onRoomState;
     this.onRoleUpdated = onRoleUpdated;
     this.onCoop = onCoop;
+    this.onVoice = onVoice;
     this.socket = null;
     this.connectionTimeout = null;
     this.authenticated = false;
@@ -87,6 +88,7 @@ export class WebSocketClient {
       if (message.type === 'player_state') this.onPlayerState?.(message);
       if (message.type === 'room_state') this.onRoomState?.(message);
       if (message.type === 'coop' && message.data && typeof message.data === 'object') this.onCoop?.(message.from, message.data);
+      if (message.type === 'voice' && message.data && typeof message.data === 'object') this.onVoice?.(message.from, message.data);
       if (message.type === 'party_left') this.onPartyLeft?.();
     });
     socket.addEventListener('close', (event) => {
@@ -198,6 +200,11 @@ export class WebSocketClient {
   /** Relays a shared-run message to the rest of the party, or to one member when `to` is given. */
   sendCoop(data, to) {
     return this.send({ type: 'coop', data, ...(to === undefined ? {} : { to }) });
+  }
+
+  /** A voice-call message to one member (net/voiceRules.js). The server passes it on in private parties only. */
+  sendVoice(data, to) {
+    return this.send({ type: 'voice', to, data });
   }
 
   sendChat(text) {

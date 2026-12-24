@@ -11,6 +11,7 @@ import { normalizeBlueprint } from '../src/core/BlueprintGraph.js';
 import { readRules } from '../src/data/houseRules.js';
 import { BUILD, isOut, lastRoomOf, readFloor, seedForFloor } from '../src/world/floors.js';
 import { CODE_LENGTH, CODE_LETTERS, COOP_MESSAGES_PER_SECOND, DOOR_MS, START_MS, filterChat, mayRelayCoop as mayRelay } from '../src/net/partyRules.js';
+import { VOICE_LENGTH, VOICE_ON, cleanVoice, voiceAllowance } from '../src/net/voiceRules.js';
 
 /** A party cannot start two runs within this time: everybody would lose what they packed in the shop. */
 
@@ -246,6 +247,8 @@ const parties = new Map();
 const chatRate = new WeakMap();
 const gameTypingRate = new WeakMap();
 const gameStateRate = new WeakMap();
+const voiceRate = new WeakMap();
+const voiceHeard = new WeakMap(); // socket → sender's socket → the voice session last passed on from them
 
 function makePartyCode() {
   let code;
@@ -1410,6 +1413,29 @@ websocketServer.on('connection', (socket, request) => {
         if (data.type === 'chat' && hasBlocked(member.user, socket.user)) continue;
         member.send(payload);
       }
+      return;
+    }
+
+    // Voice calls: what one member tells another to set a call up (src/net/voiceRules.js). Private parties only, before
+    // the run too; the sound itself goes straight between their computers.
+    if (message.type === 'voice') {
+      const party = partyFor(socket);
+      const data = cleanVoice(message.data);
+      if (!VOICE_ON || !party || party.visibility !== 'private' || !data || raw.length > VOICE_LENGTH || !voiceAllowance(voiceRate, socket)) return;
+      const target = partySockets(party.code).find((member) => member !== socket && member.user === message.to);
+      if (!target || target.readyState !== WebSocket.OPEN) return;
+      if (hasBlocked(target.user, socket.user) || hasBlocked(socket.user, target.user)) {
+        // Blocked in the middle of a call: the sound goes straight between their computers, so both pages are told to hang up.
+        for (const [to, from] of [[target, socket], [socket, target]]) {
+          const sid = voiceHeard.get(to)?.get(from);
+          if (!sid) continue;
+          voiceHeard.get(to).delete(from);
+          to.send(JSON.stringify({ type: 'voice', from: from.user, data: { type: 'voice', kind: 'leave', sid } }));
+        }
+        return;
+      }
+      voiceHeard.set(target, (voiceHeard.get(target) ?? new WeakMap()).set(socket, data.sid));
+      target.send(JSON.stringify({ type: 'voice', from: socket.user, data })); // the name comes from the login, never from the message
       return;
     }
 

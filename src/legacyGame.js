@@ -64,23 +64,12 @@ const COFFEE = { awake: 8, shaky: 15 };
 /** The door sign: seconds you can hold it up, and seconds until you can lift it again. */
 const SIGN = { up: 3, rest: 5 };
 import { BUILDING, carryOldRun, discardSavedRun } from './data/rebuilt.js';
-import { floorUnder, installHotelSounds } from './audio/hotelSounds.js';
-import { installMonsterSounds, voicesOf } from './audio/monsterSounds.js';
-import { installCoverSounds } from './audio/coverSounds.js';
-import { installSmallSounds } from './audio/smallSounds.js';
-import { installLobbySounds } from './audio/lobbySounds.js';
-import { installWeatherSounds, stormAround } from './audio/weatherSounds.js';
 import { COVER_WORDS } from './entities/coverRules.js';
 import { coverSamples } from './entities/coverDrawing.js';
-import { installRoomSounds, soundsOf } from './audio/roomSounds.js';
-import { installDrizzleSounds } from './audio/drizzleSounds.js';
 import { drizzleSamples } from './entities/drizzleDrawing.js';
 import { DRIZZLE_WORDS } from './entities/drizzleRules.js';
-import { installWakeupSounds } from './audio/wakeupSounds.js';
 import { WAKEUP_WORDS } from './entities/wakeupRules.js';
-import { installAuditorSounds } from './audio/auditorSounds.js';
 import { AUDIT_WORDS } from './entities/auditorRules.js';
-import { installRunnerSounds } from './audio/runnerSounds.js';
 import { runnerSamples } from './entities/runnerDrawing.js';
 import { RUNNER_WORDS, runnerRooms } from './entities/runnerRules.js';
 import { createClocks } from './entities/visitClock.js';
@@ -98,245 +87,18 @@ import { LightPool, RoomLight } from './graphics/LightPool.js';
 import { ShaderWarmup } from './graphics/ShaderWarmup.js';
 import { PropLibrary } from './props/Props.js';
 import './ui/mainmenu.css';
+import { SoundEngine } from './audio/soundEngine.js';
+import { floorUnder } from './audio/hotelSounds.js';
+import { voicesOf } from './audio/monsterSounds.js';
+import { stormAround } from './audio/weatherSounds.js';
+import { soundsOf } from './audio/roomSounds.js';
 import './ui/hud.css';
-import { dubAfter, heartSound } from './audio/heartbeat.js';
 import './ui/chat.css';
 import { ChatWindow } from './ui/ChatWindow.js';
 import { bubbleSprite } from './ui/chatBubble.js';
 import { CHAT } from './core/chatRules.js';
 import { fuelLevel, iconFor, playerCount, readMessage, slotNote } from './ui/hudParts.js';
 import './ui/admin-terminal.css';
-
-        /***********************************************************************
-         * 1. PROCEDURAL WEB AUDIO API SOUND SYNTHESIZER
-         ***********************************************************************/
-        class SoundEngine {
-            constructor() {
-                this.ctx = null;
-                this.masterGain = null;
-                this.ambientOsc = null;
-                this.ambientGain = null;
-            }
-
-            setVolume(volume) {
-                this.volume = Math.max(0, Math.min(1, Number(volume)));
-                if (this.masterGain) this.masterGain.gain.value = this.volume;
-            }
-
-            init() {
-                try {
-                    if (this.ctx) {
-                        if (this.ctx.state === 'suspended') this.ctx.resume();
-                        return;
-                    }
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (!AudioCtx) return;
-                    this.ctx = new AudioCtx();
-                    this.masterGain = this.ctx.createGain();
-                    this.masterGain.gain.value = this.volume ?? 0.55;
-                    // Many sounds at once must not crackle: the loudest moments are held down.
-                    const limiter = this.ctx.createDynamicsCompressor();
-                    Object.entries({ threshold: -9, knee: 6, ratio: 14, attack: 0.003, release: 0.18 }).forEach(([name, value]) => { limiter[name].value = value; });
-                    this.masterGain.connect(limiter);
-                    // And nothing ever goes above -1 dBFS: the very top of the loudest moments is rounded off, never cut.
-                    const ceiling = this.ctx.createWaveShaper();
-                    ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => { const x = i / 1024 - 1; return Math.abs(x) < 0.7 ? x : Math.sign(x) * (0.7 + 0.19 * Math.tanh((Math.abs(x) - 0.7) / 0.19)); });
-                    limiter.connect(ceiling);
-                    ceiling.connect(this.ctx.destination);
-                    this.startAmbientHum();
-                } catch (err) {
-                    console.warn('Audio init skipped:', err);
-                }
-            }
-
-            startAmbientHum() {
-                if (!this.ctx) return;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.value = 44;
-                gain.gain.value = 0.035;
-                osc.connect(gain);
-                gain.connect(this.masterGain);
-                osc.start();
-                this.ambientOsc = osc;
-                this.ambientGain = gain;
-            }
-
-            setRoomMood(roomType) {
-                if (!this.ctx || !this.ambientOsc || !this.ambientGain) return;
-                const moods = {
-                    dark: [35, 0.052], seek: [51, 0.03], library: [40, 0.028],
-                    courtyard: [54, 0.022], finale: [48, 0.034], dawn: [66, 0.004], standard: [44, 0.035],
-                    vaults: [41, 0.036], works: [62, 0.036], mine: [34, 0.04], luggage: [46, 0.036], drowned: [38, 0.038], deep: [30, 0.045], engine: [56, 0.045],
-                };
-                const [frequency, volume] = moods[roomType] ?? SPECIAL_ROOMS[roomType]?.hum ?? moods.standard;
-                const now = this.ctx.currentTime;
-                this.ambientOsc.frequency.cancelScheduledValues(now);
-                this.ambientGain.gain.cancelScheduledValues(now);
-                this.ambientOsc.frequency.setTargetAtTime(frequency, now, 0.8);
-                this.ambientGain.gain.setTargetAtTime(volume, now, 0.8);
-                this.setAir(...({ courtyard: [800, 0.025], dawn: [3200, 0.009], vaults: [380, 0.012], works: [300, 0.05], mine: [220, 0.03], luggage: [420, 0.02], drowned: [800, 0.028], deep: [180, 0.045], engine: [240, 0.08] }[roomType] ?? SPECIAL_ROOMS[roomType]?.air ?? [1500, 0.011])); // elsewhere the storm is only a whisper behind the windows
-            }
-
-            /** A steady hiss behind everything, dulled to `pitch` hertz: rain when it is high, big machines when it is low. */
-            setAir(pitch, volume) {
-                const now = this.ctx.currentTime;
-                if (!this.air && volume > 0) {
-                    const buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 3, this.ctx.sampleRate);
-                    const data = buffer.getChannelData(0);
-                    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-                    const source = this.ctx.createBufferSource();
-                    source.buffer = buffer;
-                    source.loop = true;
-                    const filter = this.ctx.createBiquadFilter();
-                    filter.type = 'lowpass';
-                    filter.frequency.value = pitch;
-                    const gain = this.ctx.createGain();
-                    gain.gain.value = 0;
-                    source.connect(filter);
-                    filter.connect(gain);
-                    gain.connect(this.masterGain);
-                    source.start();
-                    this.air = { filter, gain };
-                }
-                if (!this.air) return;
-                if (volume > 0) this.air.filter.frequency.setTargetAtTime(pitch, now, 0.3);
-                this.air.gain.gain.cancelScheduledValues(now);
-                this.air.gain.gain.setTargetAtTime(volume, now, 0.7);
-            }
-
-            playFootstep(crouching = false) {
-                if (!this.ctx) return;
-                const now = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(crouching ? 72 : 108, now);
-                osc.frequency.exponentialRampToValueAtTime(26, now + 0.09);
-                gain.gain.setValueAtTime(crouching ? 0.04 : 0.16, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-                osc.connect(gain);
-                gain.connect(this.masterGain);
-                osc.start(now);
-                osc.stop(now + 0.1);
-            }
-
-            playDoorOpen() {
-                if (!this.ctx) return;
-                const now = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(150, now);
-                osc.frequency.linearRampToValueAtTime(220, now + 0.18);
-                osc.frequency.exponentialRampToValueAtTime(60, now + 0.42);
-                gain.gain.setValueAtTime(0.18, now);
-                gain.gain.exponentialRampToValueAtTime(0.005, now + 0.45);
-                osc.connect(gain);
-                gain.connect(this.masterGain);
-                osc.start(now);
-                osc.stop(now + 0.45);
-            }
-
-            playDrawerSlide() {
-                if (!this.ctx) return;
-                const now = this.ctx.currentTime;
-                const bufferSize = this.ctx.sampleRate * 0.18;
-                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-                const data = buffer.getChannelData(0);
-                for (let i = 0; i < bufferSize; i++) {
-                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.5));
-                }
-                const noise = this.ctx.createBufferSource();
-                noise.buffer = buffer;
-                const filter = this.ctx.createBiquadFilter();
-                filter.type = 'bandpass';
-                filter.frequency.value = 620;
-                const gain = this.ctx.createGain();
-                gain.gain.value = 0.22;
-                noise.connect(filter);
-                filter.connect(gain);
-                gain.connect(this.masterGain);
-                noise.start(now);
-            }
-
-            playLightFlicker() {
-                if (!this.ctx) return;
-                const now = this.ctx.currentTime;
-                for (let i = 0; i < 4; i++) {
-                    const t = now + i * 0.11;
-                    const osc = this.ctx.createOscillator();
-                    const gain = this.ctx.createGain();
-                    osc.type = 'sawtooth';
-                    osc.frequency.setValueAtTime(120 + Math.random() * 420, t);
-                    gain.gain.setValueAtTime(0.13, t);
-                    gain.gain.exponentialRampToValueAtTime(0.005, t + 0.07);
-                    osc.connect(gain);
-                    gain.connect(this.masterGain);
-                    osc.start(t);
-                    osc.stop(t + 0.08);
-                }
-            }
-
-            playPickupChime() {
-                if (!this.ctx) return;
-                const now = this.ctx.currentTime;
-                [523.25, 659.25, 783.99].forEach((freq, idx) => {
-                    const osc = this.ctx.createOscillator();
-                    const gain = this.ctx.createGain();
-                    osc.type = 'sine';
-                    osc.frequency.value = freq;
-                    gain.gain.setValueAtTime(0.14, now + idx * 0.06);
-                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.25);
-                    osc.connect(gain);
-                    gain.connect(this.masterGain);
-                    osc.start(now + idx * 0.06);
-                    osc.stop(now + idx * 0.06 + 0.26);
-                });
-            }
-
-            playDoorSign() {
-                if (!this.ctx) return;
-                const now = this.ctx.currentTime;
-                [261.63, 329.63, 392.00, 523.25, 659.25].forEach((f, i) => {
-                    const osc = this.ctx.createOscillator();
-                    const gain = this.ctx.createGain();
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(f, now + i * 0.08);
-                    gain.gain.setValueAtTime(0.22, now + i * 0.08);
-                    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
-                    osc.connect(gain);
-                    gain.connect(this.masterGain);
-                    osc.start(now + i * 0.08);
-                    osc.stop(now + 1.45);
-                });
-            }
-
-            /** `gap`: seconds until the next beat, `level`: how loud (0 to 1). */
-            playHeartbeat({ gap = 0.75, level = 0.8 } = {}) {
-                if (!this.ctx) return;
-                const now = this.ctx.currentTime;
-                if (now < (this.nextHeart ?? 0)) return; // one heart, however many reasons to be afraid
-                this.nextHeart = now + gap;
-                // "lub" and "dub", made once by code (audio/heartbeat.js)
-                this.heartSounds ??= ['lub', 'dub'].map((kind) => {
-                    const samples = heartSound(kind, this.ctx.sampleRate);
-                    const buffer = this.ctx.createBuffer(1, samples.length, this.ctx.sampleRate);
-                    buffer.getChannelData(0).set(samples);
-                    return buffer;
-                });
-                [0, dubAfter(gap)].forEach((offset, i) => {
-                    const source = this.ctx.createBufferSource();
-                    const gain = this.ctx.createGain();
-                    source.buffer = this.heartSounds[i];
-                    gain.gain.value = 0.85 * level;
-                    source.connect(gain);
-                    gain.connect(this.masterGain);
-                    source.start(now + offset);
-                });
-            }
-        }
 
         /***********************************************************************
          * 2. HIGH-DEFINITION PROCEDURAL PBR TEXTURE & SPRITE FACTORY
@@ -559,7 +321,7 @@ import './ui/admin-terminal.css';
          * Allows Hosting/Joining via 4-letter Room Codes + Optional AI Co-Op Bot
          ***********************************************************************/
         /** What a game tells by itself, by its clock or because somebody asked. The other messages about puzzles mean that a hand has touched something. */
-        const CLOCKWORK = new Set(['race', 'ring', 'errands', 'round', 'board', 'mirrors', 'beams', 'train', 'ask', 'state', 'lamp', 'drizzle', 'wakeup', 'audit', 'runner']);
+        const CLOCKWORK = new Set(['race', 'ring', 'errands', 'hunter', 'scene', 'round', 'board', 'mirrors', 'beams', 'train', 'ask', 'state', 'lamp', 'drizzle', 'wakeup', 'audit', 'runner']);
 
         class MultiplayerManager {
             constructor(game) {
@@ -817,7 +579,7 @@ import './ui/admin-terminal.css';
                     if (Number.isInteger(msg.lastEntityRoom)) this.game.lastEntityRoom = Math.min(msg.lastEntityRoom, this.game.currentRoomNum);
                     this.game.restorePuzzles(msg.puzzles, senderPeerId);
                     this.game.takeRace(msg.race, senderPeerId, true);
-                    this.game.showBanner(`👥 Synced into Co-Op Room ${this.roomCode} (Door ${doorName(msg.currentRoomNum, msg.sessionSeed)})!`);
+                    if (!this.game.hasAnnouncedMonster()) this.game.showBanner(`👥 Synced into Co-Op Room ${this.shownCode()} (Door ${doorName(msg.currentRoomNum, msg.sessionSeed)})!`); // never over a warning
                 } else if (msg.type === 'state') {
                     const pid = msg.id || senderPeerId;
                     if (pid === this.myId) return;
@@ -888,6 +650,7 @@ import './ui/admin-terminal.css';
                 } else if (msg.type === 'helpUp') {
                     this.act(senderPeerId, 'use');
                     if (msg.target === this.myId) this.game.getUp(String(msg.name || senderPeerId).slice(0, 24));
+                    else if (this.game.multiplayer.mode === 'host') this.game.keepHunterClear?.(this.game.multiplayer.remotePlayers.get(msg.target)?.group.position); // the leader steers the hunter
                 } else if (msg.type === 'puzzle') {
                     if (!(CLOCKWORK.has(msg.what) || msg.news?.what === 'staff') || msg.used === true || msg.turns === true) this.act(senderPeerId, 'use');
                     this.game.receivePuzzle(msg, senderPeerId);
@@ -1096,7 +859,8 @@ import './ui/admin-terminal.css';
                 const box = document.getElementById('coop-hud-list');
                 if (!box) return;
                 // Players report many times a second; only touch the page when something shown here has changed.
-                const shown = JSON.stringify([this.mode, this.roomCode, this.remotePlayers.size, ...[...this.remotePlayers.values()].map((av) => [av.name, av.cssColor, Math.ceil(av.hp), av.downed, av.hiding, Boolean(av.rolledAt), this.isApart(av) && av.roomNum])]);
+                const voice = this.game.accountMenu?.voice; // marks who is in the voice call
+                const shown = JSON.stringify([this.mode, this.shownCode(), this.remotePlayers.size, ...[...this.remotePlayers.values()].map((av) => [av.name, av.cssColor, Math.ceil(av.hp), av.downed, av.hiding, Boolean(av.rolledAt), this.isApart(av) && av.roomNum, voice?.markOf(av.id)])]);
                 if (shown === this.shownHUD) return;
                 this.shownHUD = shown;
                 if (this.mode === 'solo' && this.remotePlayers.size === 0) {
@@ -1109,7 +873,7 @@ import './ui/admin-terminal.css';
                     const header = document.createElement('div');
                     header.className = 'flex items-center justify-between text-emerald-300 font-bold pb-1 border-b border-emerald-800/50';
                     const code = document.createElement('span');
-                    code.textContent = `👥 ROOM ${String(this.roomCode).slice(0, 8)}`;
+                    code.textContent = `👥 ROOM ${this.shownCode()}`;
                     const count = document.createElement('span');
                     count.textContent = playerCount(this.remotePlayers.size + 1);
                     header.append(code, count);
@@ -1126,10 +890,15 @@ import './ui/admin-terminal.css';
                     name.textContent = String(av.name ?? 'Teammate').slice(0, 24);
                     const status = document.createElement('span');
                     status.className = 'font-mono-code text-[10px]';
-                    status.textContent = statusIcon;
+                    status.textContent = [voice?.markOf(av.id), statusIcon].filter(Boolean).join(' ');
                     row.append(name, status);
                     box.append(row);
                 });
+            }
+
+            /** The party code as the screen may show it: hidden while you are in the voice call, as whoever reads it can come in and listen. */
+            shownCode() {
+                return this.party && this.game.accountMenu?.voice?.joined ? '••••••' : String(this.roomCode).slice(0, 8);
             }
 
             /** Tells the others where this player is and how they are, about fifteen times a second. */
@@ -1249,17 +1018,6 @@ import './ui/admin-terminal.css';
                 this.canvas = document.getElementById('game-canvas');
                 this.device = describeDevice();
                 this.settings = loadSettings(this.device);
-                installHotelSounds(SoundEngine);
-                installMonsterSounds(SoundEngine);
-                installCoverSounds(SoundEngine);
-                installSmallSounds(SoundEngine);
-                installLobbySounds(SoundEngine);
-                installRoomSounds(SoundEngine);
-                installDrizzleSounds(SoundEngine);
-                installWakeupSounds(SoundEngine);
-                installAuditorSounds(SoundEngine);
-                installRunnerSounds(SoundEngine);
-                installWeatherSounds(SoundEngine);
                 this.sound = new SoundEngine();
                 this.sound.setVolume(this.settings.volume);
                 this.highQuality = true;
@@ -1394,6 +1152,8 @@ import './ui/admin-terminal.css';
                     },
                     onRules: (party, onChange) => this.openPartyRules(party, onChange),
                     onCoop: (from, data) => { if (this.multiplayer.party) this.multiplayer.handleMessage(from, data); },
+                    onVoiceChange: () => this.multiplayer.updateCoopHUD(), // who talks, beside the names
+                    volume: () => this.settings.volume, // of the chime when somebody comes
                 });
                 this.accountMenu.restoreSession();
 
@@ -1674,6 +1434,8 @@ import './ui/admin-terminal.css';
                         return;
                     }
                     if (this.arrival && !this.arrival.over) { if (!e.repeat) this.skipArrival(); return; }
+                    if (this.keyRunEnding && /^(Key[EQFCG]|Digit\d)$/.test(code)) return; // your hands are busy
+                    if (this.libraryScene) { if (!e.repeat) this.skipLibraryScene(); return; }
                     // Rolled up by the Runner: A and D rock the roll, and nobody walks.
                     if (this.rolled && /^(Key[AD]|Arrow(Left|Right))$/.test(code)) { e.preventDefault(); if (!e.repeat) this.rockRoll(code === 'KeyA' || code === 'ArrowLeft' ? -1 : 1); return; }
                     // At the lever board the keys are its own: the feet stay where they are, and a held key does nothing more.
@@ -1746,9 +1508,13 @@ import './ui/admin-terminal.css';
                 document.getElementById('btn-end-rules').addEventListener('click', () => this.openRulesForNextRun());
                 document.getElementById('btn-end-down').addEventListener('click', () => this.goDown());
                 document.getElementById('options-abandon')?.addEventListener('click', () => this.askToAbandon());
+                document.getElementById('options-voice')?.addEventListener('click', () => { // join or leave the voice call during a run
+                    this.closeOptions();
+                    this.accountMenu.voicePanel.toggle();
+                });
                 document.getElementById('options-leave-party')?.addEventListener('click', () => {
                     this.closeOptions();
-                    this.accountMenu.ws?.leaveParty();
+                    this.accountMenu.leaveParty();
                 });
                 document.getElementById('options-account')?.addEventListener('click', () => {
                     this.closeOptions();
@@ -2007,6 +1773,8 @@ import './ui/admin-terminal.css';
                 this.bankedSpent = saved ? Math.max(0, Math.floor(Number(saved.bankedSpent) || 0)) : 0;
                 document.getElementById('death-modal')?.classList.add('hidden');
                 this.clearAllEntities();
+                this.openKeyRun(saved, startRoom);
+                this.openLibraryScene(saved, sameHotel);
 
                 if (this.starterChoice === 'lighter') {
                     this.addItem({ id: 'lighter', name: 'Lighter', icon: '🔥', charges: 100, maxCharges: 100 });
@@ -2139,6 +1907,8 @@ import './ui/admin-terminal.css';
                     selectedSlot: this.selectedSlot,
                     itemLightOn: this.itemLightOn,
                     playerPos: { x: this.playerPos.x, z: this.playerPos.z },
+                    libraryMet: this.libraryMet === true,
+                    ...this.keyRunSave?.(), // after the position: in the middle of the Key Run the save stands at Door 045
                     yaw: this.yaw,
                     pitch: this.pitch,
                     assisted: this.assisted === true,
@@ -2266,7 +2036,7 @@ import './ui/admin-terminal.css';
                 }
                 if (choice === 'rejoin') { this.rejoinParty(); return; }
                 if (this.multiplayer.party) { // everyone else has gone
-                    this.accountMenu.ws?.leaveParty();
+                    this.accountMenu.leaveParty();
                     this.multiplayer.endParty();
                 }
                 this.showGameScreen();
@@ -2430,7 +2200,7 @@ import './ui/admin-terminal.css';
                 if (adminHp) adminHp.textContent = `${Math.ceil(this.hp)} / 100`;
                 if (adminEntity) {
                     const activeEntity = this.liveryEntity ? 'LIVERY' : this.rushEntity ? ({ ambush: 'GIRANDOLE', clatter: 'CLATTER' }[this.rushEntity.kind] ?? 'ROSACE')
-                        : this.seekEntity ? 'LATCHKEY' : this.figureEntity ? (this.figureEntity.kind === 'stoker' ? 'STOKER' : 'BUTLER')
+                        : this.seekEntity ? (this.seekEntity.kind === 'turnkey' ? 'TURNKEY' : 'LATCHKEY') : this.figureEntity ? ({ stoker: 'STOKER', hush: 'HUSH' }[this.figureEntity.kind] ?? 'BUTLER')
                             : this.eyesEntity ? 'GAZELIER' : this.screechEntity ? 'LATCHLING' : 'CLEAR';
                     const quiet = this.gloamEntity ? 'GLOAM' : this.porterEntity ? 'PORTER' : this.linenEntity ? 'LINEN' : this.sitterEntity ? 'SITTER' : 'CLEAR';
                     adminEntity.textContent = activeEntity === 'CLEAR' ? quiet : activeEntity;
@@ -2544,7 +2314,8 @@ import './ui/admin-terminal.css';
             }
 
             isMenuOpen() {
-                return [this.optionsModal, this.shopModal, this.guestRegister?.root, this.houseRules?.root].some((modal) => modal && !modal.classList.contains('hidden')) || !this.accountMenu.root.hidden;
+                return [this.optionsModal, this.shopModal, this.guestRegister?.root, this.houseRules?.root].some((modal) => modal && !modal.classList.contains('hidden')) || !this.accountMenu.root.hidden
+                    || Boolean(this.accountMenu.voicePanel?.asks); // the notice before the first voice call
             }
 
             initSettingsPanel() {
@@ -2799,7 +2570,7 @@ import './ui/admin-terminal.css';
                 this.isAlive = false;
                 this.forgetSavedRun();
                 if (this.multiplayer.party) {
-                    this.accountMenu.ws?.leaveParty();
+                    this.accountMenu.leaveParty();
                     this.multiplayer.endParty();
                 }
                 this.arrival = null;
@@ -2858,7 +2629,7 @@ import './ui/admin-terminal.css';
                     boilerhouse: 'Four shovels have to hang on their hooks again. The Stoker cannot bear an open furnace: open one, and be somewhere else.',
                     winder: 'Five fuses lie about in here. Put them into the box beside the cage, flick its four levers, pull the main one, and keep away from the Stoker until the cage has come up.',
                     finale: 'Five fuses lie about in here. Put them into the box beside the lift, flick its four levers, pull the main one, and keep away from the Butler until the lift has come.',
-                    library: 'Four overdue books stick out of the shelves somewhere, each with a sign on its spine. Put each one into the gap with the same sign, and the door opens.',
+                    library: 'Four overdue books glow in the shelves, each with a sign on its spine. Pick one up and an arrow shows its gap.',
                     dining: 'Guests sit, staff carry. Bring each table its dish, and take a chair when the Butler comes.',
                     checkout: 'The switchboard stands on the front desk. Lift the receiver and listen. Then plug the cord into the name of the room you have heard.',
                     longhall: CALL_WORDS.tip, glasshouse: FLOWER_WORDS.tip,
@@ -2887,7 +2658,7 @@ import './ui/admin-terminal.css';
 
             showBanner(text, duration = 3800) {
                 const banner = document.getElementById('event-banner');
-                if (!banner) return;
+                if (!banner || this.holdsNews) return; // in the Run Chase the news of the rooms ahead waits (keyRunMethods.js)
                 const { kind, words } = readMessage(text);
                 banner.textContent = words;
                 banner.dataset.kind = kind;
@@ -3337,6 +3108,8 @@ import './ui/admin-terminal.css';
                 if (roomType === 'glasshouse') this.plantFlowers(roomObj, plan);
                 if (roomType === 'longhall') this.numberGuestDoors(roomObj);
                 if (roomType === 'seek') this.hangKeyRing(roomObj);
+                this.hangWallKeys(roomObj);
+                if (roomType === 'keyoffice') this.setupKeyOffice(roomObj);
                 if (depthKit && hall) this.layRails(roomObj); // where Clatter can come
                 if (depthKit && hall && roomNum > 0) this.hangDrips(roomObj, hall, depthKit, exitX, entranceX);
                 if (depthKit === 'works' && hall && !roomObj.drips?.length) this.leakSteam(roomObj, hall); // one thing to look out for at a time
@@ -3383,13 +3156,14 @@ import './ui/admin-terminal.css';
                 this.lockView = null;
                 document.getElementById('lock-help')?.classList.add('hidden');
                 this.strikeClock(roomNum); // first, so that whatever else happens here is said after it
+                this.noteKeys?.(roomNum);
                 this.setAir(roomObj);
                 this.airElsewhere = false;
                 const wingName = newWing(roomNum, this.sessionSeed);
                 if (wingName) this.showBanner(`✨ ${wingName}`, 4200);
 
                 this.heardRoom = null; // animate() sets hum, rain and floor from the room you stand in
-                this.sound.setMusic(roomType === 'seek' ? 'dark' : roomObj.depth && !['library', 'finale', 'dark'].includes(roomType) ? 'cellar' : roomType);
+                this.sound.setMusic(this.keyRunBreath?.() ? 'chase' : roomType === 'seek' ? 'dark' : roomObj.depth && !['library', 'finale', 'dark'].includes(roomType) ? 'cellar' : roomType);
                 roomLights.forEach((entry) => { if (!entry.dead) entry.dim = lampsOut(this.difficulty.rules, roomType) ? 0 : 1; });
                 this.updateHotelView(true);
                 this.lights.snap();
@@ -3405,7 +3179,7 @@ import './ui/admin-terminal.css';
 
                 // A note from housekeeping for the first time each kind of room shows up.
                 const roomHint = roomNum === 1 ? 'drawers' : roomObj.gate ? 'gate' : (['dark', 'locked', 'dupe', 'library', 'dining', 'finale', 'longhall', 'glasshouse'].includes(roomType) ? sceneOf(roomType, this.sessionSeed) : null);
-                if (roomHint) setTimeout(() => { if (this.currentRoomData === roomObj && this.isAlive) this.maybeShowHint(roomHint); }, 1800);
+                if (roomHint) setTimeout(() => { if (this.currentRoomData === roomObj && this.isAlive && !this.keyRunBreath?.()) this.maybeShowHint(roomHint); }, 1800);
 
                 // One player picks each room's monsters and tells the others in it.
                 if (roomNum > 0 && !this.suppressSpawns && (lateIn || this.multiplayer.decidesMonsters(roomNum))) {
@@ -3516,8 +3290,11 @@ import './ui/admin-terminal.css';
                     this.triggerVictory();
                     return;
                 }
+                this.holdsNews = this.holdsNewsFor?.(newRoomNum);
                 this.showBanner(`👥 Teammate opened Door ${this.doorNo(newRoomNum)}!`); // first, so a monster's warning replaces it
+                this.burstForOthers?.(newRoomNum);
                 this.enterRoom(this.currentRoomNum, this.multiplayer.leaderIsIn(this.currentRoomNum));
+                if (this.holdsNews) this.stayInTheChase();
                 // Noclip skips the walls that would otherwise carry a player into the new room.
                 if (this.noclip && together && this.playerPos.z > nextOriginZ) this.playerPos.set(0, 1.7, nextOriginZ - 0.55);
                 this.saveRunSnapshot();
@@ -3710,6 +3487,7 @@ import './ui/admin-terminal.css';
                 this.assisted = true;
                 if (!fromNetwork && this.multiplayer.mode === 'client' && !this.multiplayer.party) return false; // the old peer-to-peer mode follows its host
                 this.clearAllEntities();
+                this.keyRunArrive?.(target);
                 this.entityHazard = null;
                 if (target < this.lastEntityRoom) this.lastEntityRoom = -10; // going back must not switch encounters off
                 if (this.arrival) this.sound.stopArrival();
@@ -3886,7 +3664,7 @@ import './ui/admin-terminal.css';
                 }
                 if (!this.isAlive || !this.currentRoomData || this.isMenuPaused()) {
                     // The rest of the party keeps playing: keep their avatars moving and let them see who is down.
-                    if (this.multiplayer.party && this.currentRoomData) { this.multiplayer.update(dt, elapsed); this.updateKeyRing(dt); this.updateErrands(dt); this.updateConcierge(dt); this.updateBoard(dt); this.updatePowerHouse(dt); this.updateCover(dt, elapsed); this.updateHunter(dt); this.updateLeavingEntities(dt); this.stepVisits?.(dt); } // none of them waits for whoever is down, not the lift of the last room nor its hunter either
+                    if (this.multiplayer.party && this.currentRoomData) { this.multiplayer.update(dt, elapsed); this.updateKeyRing(dt); this.updateKeyRun(dt); this.updateErrands(dt); this.updateConcierge(dt); this.updateBoard(dt); this.updatePowerHouse(dt); this.updateCover(dt, elapsed); this.updateHunter(dt); this.updateLeavingEntities(dt); this.stepVisits?.(dt); } // none of them waits for whoever is down, not the lift of the last room nor its hunter either
                     this.halt(); // nobody walks on behind a menu
                     this.updateDown(this.lastFrameDt);
                     this.sound.updateVoices([]);
@@ -3929,13 +3707,13 @@ import './ui/admin-terminal.css';
 
                 // Movement & Hide
                 if (this.isHiding || this.hideView || this.seat || this.lockView) this.catchBreath(dt);
-                if (!this.isHiding && !this.hideView && !this.seat && !this.lockView && !this.miscount && !(this.arrival && !this.arrival.over)) {
+                if (!this.isHiding && !this.hideView && !this.seat && !this.lockView && !this.miscount && !(this.arrival && !this.arrival.over) && !this.keyRunEnding && !this.libraryScene) {
                     let strafe = (this.moveState.right ? 1 : 0) - (this.moveState.left ? 1 : 0);
                     let forward = (this.moveState.forward ? 1 : 0) - (this.moveState.backward ? 1 : 0);
                     const isMoving = strafe !== 0 || forward !== 0;
 
                     // Sprinting spends stamina. Running dry forces a short exhausted jog until it recovers.
-                    if (this.roomOfPlayer().roomType === 'seek') { this.stamina = 100; this.exhausted = false; } // in the Long Way Round nobody runs out of breath
+                    if (this.roomOfPlayer().roomType === 'seek' || this.keyRunBreath?.()) { this.stamina = 100; this.exhausted = false; } // nobody runs out of breath with the Latchkey behind them
                     const wantsSprint = this.isSprinting && isMoving && !this.isCrouching && forward >= 0;
                     const sprinting = wantsSprint && !this.exhausted && this.stamina > 0;
                     if (sprinting) {
@@ -3995,7 +3773,7 @@ import './ui/admin-terminal.css';
                 this.camHeight = settle(eyes, this.camHeight, targetHeight, dt, eyes.rising ? 8 : 14); // getting up off the floor takes longer
                 if (Math.abs(targetHeight - this.camHeight) < 0.03) eyes.rising = false;
                 const strafeInput = (this.moveState.right ? 1 : 0) - (this.moveState.left ? 1 : 0);
-                const busy = this.isHiding || Boolean(this.lockView) || Boolean(this.arrival && !this.arrival.over); // hands and eyes are elsewhere
+                const busy = this.isHiding || Boolean(this.lockView) || Boolean(this.arrival && !this.arrival.over) || Boolean(this.keyRunEnding && !this.keyRunShows) || Boolean(this.libraryScene); // hands and eyes are elsewhere
                 const pace = Math.hypot(this.playerPos.x - (this.feelFrom?.x ?? this.playerPos.x), this.playerPos.z - (this.feelFrom?.z ?? this.playerPos.z)) / Math.max(dt, 0.001);
                 this.feelFrom = { x: this.playerPos.x, z: this.playerPos.z };
                 const sway = stepFeel(this.feel ??= createFeel(), dt, {
@@ -4004,7 +3782,7 @@ import './ui/admin-terminal.css';
                     hurt: Math.max(this.exhausted ? 0.8 : 0, Math.min(1, Math.max(0, (45 - this.hp) / 35))),
                 });
                 this.camera.position.set(this.playerPos.x + shakeX + Math.cos(this.yaw) * sway.x, this.camHeight + sway.y + shakeY, this.playerPos.z - Math.sin(this.yaw) * sway.x);
-                if (this.updateArrival(dt) || this.updateHideView(dt) || this.updateSeat(dt) || this.updateLockView(dt)) { this.camera.position.x += shakeX; this.camera.position.y += shakeY; }
+                if (this.updateArrival(dt) || this.updateKeyRunScene(dt) || this.updateLibraryScene(dt) || this.updateHideView(dt) || this.updateSeat(dt) || this.updateLockView(dt)) { this.camera.position.x += shakeX; this.camera.position.y += shakeY; }
                 this.updatePuzzles(dt);
                 this.updateHelping(dt);
                 this.updateLostProperty(dt);
@@ -4024,7 +3802,7 @@ import './ui/admin-terminal.css';
                 if ((this.hp < 35 || this.exhausted) && this.nextBreath <= 0) { this.nextBreath = this.exhausted ? 1.1 : 2.3; this.sound.playBreath(this.exhausted ? 1 : 0.7); }
 
                 // 3D Viewmodel & Lights
-                const equipped = this.inventory[this.selectedSlot];
+                const equipped = this.keyRunShows ? { id: this.keyRunShows, charges: 1, maxCharges: 1 } : this.inventory[this.selectedSlot]; // the ending puts the sign in your hand
                 this.activeRooms.flatMap((room) => room.roomLights ?? []).forEach((entry, index) => {
                     const base = entry.baseIntensity ?? entry.light.intensity;
                     entry.baseIntensity = base;
@@ -4040,8 +3818,8 @@ import './ui/admin-terminal.css';
                 this.playerPointLight.intensity = 0;
                 this.playerSpotLight.intensity = 0;
                 if (equipped && lampOn && equipped.charges > 0 && !this.isHiding) {
-                    // Low fuel makes the flame stutter, so running dry is telegraphed instead of sudden.
-                    const lowFuel = equipped.charges < 15 ? 0.55 + 0.45 * Math.abs(Math.sin(elapsed * 17)) * (Math.random() < 0.85 ? 1 : 0.2) : 1;
+                    // Low fuel makes the flame sag and swell, so running dry is telegraphed instead of sudden. Slowly: nothing flashes more than 3 times a second.
+                    const lowFuel = equipped.charges < 15 ? 0.72 + 0.2 * Math.sin(elapsed * 4) + 0.08 * Math.sin(elapsed * 9.5) : 1;
                     const burns = this.difficulty.rules?.includes('night_light') ? 0 : dt;
                     if (equipped.id === 'lighter') {
                         this.playerPointLight.intensity = (2.1 + Math.sin(elapsed * 22) * 0.2) * lowFuel;
@@ -4069,7 +3847,7 @@ import './ui/admin-terminal.css';
                 }
 
                 // Proximity Interactables
-                const closest = this.seat && !this.seat.leaving ? this.seat.item : this.hideView || this.seat || this.lockView || this.miscount || this.rolled || (this.arrival && !this.arrival.over) ? null : chooseTarget(this.camera.position, lookDir, [...this.interactables, ...this.fallenTeammates()]) ?? this.putDownPrompt();
+                const closest = this.seat && !this.seat.leaving ? this.seat.item : this.hideView || this.seat || this.lockView || this.miscount || this.rolled || (this.arrival && !this.arrival.over) || this.keyRunEnding || this.libraryScene ? null : chooseTarget(this.camera.position, lookDir, [...this.interactables, ...this.fallenTeammates()]) ?? this.putDownPrompt();
                 this.activeInteractable = closest;
                 const promptEl = document.getElementById('interact-prompt');
                 if (this.hideView) {

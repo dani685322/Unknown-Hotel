@@ -176,7 +176,7 @@ test('in the hotel everybody is still met on every difficulty, the newcomers abo
     const { count, visitors } = measured(chooser, label, 1);
     const before = measured(copyBefore, label, 1);
     assert.deepEqual(Object.keys(count).sort(), [...OLD_KINDS, ...NEW].sort(), label);
-    for (const kind of [...OLD_KINDS, ...NEW]) assert.ok(count[kind] >= (label === 'Normal' ? 1 : 0.9), `${label}: ${kind} comes ${count[kind].toFixed(2)} times a run`);
+    for (const kind of [...OLD_KINDS, ...NEW]) assert.ok(count[kind] >= 0.9, `${label}: ${kind} comes ${count[kind].toFixed(2)} times a run`); // Doors 045 to 049, the Run Chase, take no visitors
     for (const kind of OLD_KINDS) if (kind !== MAKING_ROOM.kind) assert.ok(count[kind] >= before.count[kind] * 0.8, `${label}: ${kind} comes ${count[kind].toFixed(2)} times a run instead of ${before.count[kind].toFixed(2)}`);
     assert.ok(count.rush >= before.count.rush * 0.55, `${label}: the Rosace ${count.rush.toFixed(2)} instead of ${before.count.rush.toFixed(2)}`);
     for (const kind of [...OLD_KINDS, ...NEW]) if (kind !== 'rush' && kind !== 'screech') assert.ok(count[kind] < count.rush, `${label}: ${kind} ${count[kind].toFixed(2)}, the Rosace ${count.rush.toFixed(2)}`);

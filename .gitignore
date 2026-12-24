@@ -165,3 +165,11 @@ vite.config.ts.timestamp-*
 /blender/scenes/
 /blender/previews/
 __pycache__/
+
+# Private notes and tools for long stretches of work
+OVERNIGHT.md
+WEEK-WORK.md
+WEEK-HEARTBEAT.txt
+.week-tools/
+.claude/
+WEEK-RESEARCH.md

@@ -14,6 +14,7 @@ import {
   BUDDY, CHAT_LENGTH, CHAT_MS, CODE_LENGTH, CODE_LETTERS, COOP_LENGTH, COOP_MESSAGES_PER_SECOND, DIFFICULTIES, DOOR_MS, PLACES, START_MS,
   filterChat, mayRelayCoop,
 } from './partyRules.js';
+import { VOICE_LENGTH, VOICE_ON, cleanVoice, readVoice, voiceAllowance } from './voiceRules.js';
 
 const CONNECTING = 0; const OPEN = 1; const CLOSING = 2; const CLOSED = 3; // the numbers of WebSocket, which the menu asks about
 export const TIMES = {
@@ -61,8 +62,8 @@ function compact({ type, id, name, ...state }) {
 }
 
 export class CloudClient {
-  constructor({ openStore, username, guest = false, onOpen, onClose, onError, onJoined, onPlayers, onParty, onPublicParties, onModeration, onPartyLeft, onPartyJoined, onPartyStarted, onRoleUpdated, onCoop, times = TIMES }) {
-    Object.assign(this, { openStore, username, guest, onOpen, onClose, onError, onJoined, onPlayers, onParty, onPublicParties, onModeration, onPartyLeft, onPartyJoined, onPartyStarted, onRoleUpdated, onCoop, times });
+  constructor({ openStore, username, guest = false, onOpen, onClose, onError, onJoined, onPlayers, onParty, onPublicParties, onModeration, onPartyLeft, onPartyJoined, onPartyStarted, onRoleUpdated, onCoop, onVoice, voiceOn = VOICE_ON, times = TIMES }) {
+    Object.assign(this, { openStore, username, guest, onOpen, onClose, onError, onJoined, onPlayers, onParty, onPublicParties, onModeration, onPartyLeft, onPartyJoined, onPartyStarted, onRoleUpdated, onCoop, onVoice, voiceOn, times });
     this.socket = null;
     this.authenticated = false;
     this.store = null;
@@ -510,6 +511,8 @@ export class CloudClient {
       visibility: info.visibility,
       leader: members[this.leaderOf(party)].name,
       members: seats.map((uid) => members[uid].name),
+      // Whose place each name is: it changes when somebody comes in (again), so a voice call cannot stay with another person.
+      seats: Object.fromEntries(seats.map((uid) => [members[uid].name, `${uid} ${members[uid].joinedAt}`])),
       guests: seats.filter((uid) => members[uid].guest).map((uid) => members[uid].name),
       bots: info.bots ? [BUDDY] : [],
       difficulty: info.difficulty ?? 'Normal',
@@ -568,7 +571,29 @@ export class CloudClient {
   takeWhisper(party, key, value) {
     if (this.party !== party) return;
     this.store.write(`${party.base}/inbox/${this.store.uid}/${key}`, null).catch(() => {});
-    if (value && typeof value.d === 'string') this.take(party, value.from, value.d, true);
+    if (!value || typeof value.d !== 'string') return;
+    const voice = readVoice(value.d); // a call is set up in the lobby too, so this comes before the run
+    if (voice) this.takeVoice(party, value.from, voice);
+    else this.take(party, value.from, value.d, true);
+  }
+
+  /** A voice-call message from another member, in a private party only. Who sent it is what the database says. */
+  takeVoice(party, uid, message) {
+    if (!this.voiceOn || uid === this.store.uid || party.info?.visibility !== 'private' || !party.members || !this.seats(party).includes(uid)) return;
+    if (voiceAllowance(party.rates, `voice ${uid}`)) this.onVoice?.(party.members[uid].name, message);
+  }
+
+  /** A voice-call message to one member, through their inbox. Only in private parties. */
+  sendVoice(data, to) {
+    const party = this.party;
+    const message = cleanVoice(data);
+    if (!this.voiceOn || !this.ready() || !message || party?.info?.visibility !== 'private' || !party.members) return false;
+    const uid = this.uidOf(party, to);
+    const text = JSON.stringify(message);
+    if (!uid || uid === this.store.uid || text.length > VOICE_LENGTH) return false;
+    const path = `${party.base}/inbox/${uid}`;
+    this.store.write(`${path}/${this.store.key(path)}`, { from: this.store.uid, d: text }).catch(() => {});
+    return true;
   }
 
   /** Whether a member sends more news than a game ever does. */

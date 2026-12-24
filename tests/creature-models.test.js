@@ -36,6 +36,8 @@ const CREATURES = {
   wakeup: { clips: ['hop', 'ring', 'settle', 'burst'], nodes: ['root', 'body', 'bell_left', 'bell_right', 'hammer', 'hand_hour', 'hand_minute', 'label', 'foot_left', 'foot_right'] },
   runner: { clips: ['creep', 'chase', 'tuck', 'unroll'], nodes: ['root', 'roll', 'tassels_left', 'tassels_right', 'tongue', 'tongue_10', 'tail'] },
   auditor: { clips: ['walk', 'count', 'charge', 'bow', 'banish'], nodes: ['root', 'body', 'lamp', 'keys', 'keys_2', 'crank', 'drawer', 'paper', 'leg_1', 'leg_8'] },
+  turnkey: { clips: ['gather', 'run', 'rattle', 'grab', 'banish'], nodes: ['root', 'chest', 'head', 'keyhole', ...joints] },
+  hush: { clips: ['prowl', 'listen', 'charge', 'grab', 'banish'], nodes: ['root', 'body', 'head', 'horn', ...joints] },
 };
 
 for (const [name, expected] of Object.entries(CREATURES)) {
@@ -55,7 +57,7 @@ test('one-shot clips last as long as the game waits for them', () => {
     const { animations, accessors } = describe(file);
     return Math.max(...animations.find(({ name }) => name === clip).samplers.map(({ input }) => accessors[input].max[0]));
   };
-  const files = { rush: 'rosace', ambush: 'girandole', eyes: 'eyes', screech: 'latchling', seek: 'latchkey', figure: 'figure', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', clatter: 'clatter', stoker: 'stoker', livery: 'livery', drizzle: 'drizzle', runner: 'runner', auditor: 'auditor' };
+  const files = { rush: 'rosace', ambush: 'girandole', eyes: 'eyes', screech: 'latchling', seek: 'latchkey', figure: 'figure', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', clatter: 'clatter', stoker: 'stoker', livery: 'livery', drizzle: 'drizzle', runner: 'runner', auditor: 'auditor', turnkey: 'turnkey' };
   for (const [kind, send] of Object.entries(SEND_OFF)) assert.ok(Math.abs(seconds(files[kind], send.clip) - send.seconds) < 0.05, kind);
   for (const [clip, length] of Object.entries(AVATAR_ACTIONS)) assert.ok(Math.abs(seconds('explorer', clip) - length) < 0.05, clip);
 });

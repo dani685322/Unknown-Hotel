@@ -27,6 +27,8 @@ import { wakeupMethods } from './wakeup.js';
 import { auditorMethods } from './auditor.js';
 import { runnerMethods } from './runner.js';
 import { visitMethods } from './visitMethods.js';
+import { keyRunMethods } from './keyRunMethods.js';
+import { libraryMethods } from './libraryScene.js';
 import { UNVISITED } from './visitClock.js';
 import { floorOfRun } from '../world/floors.js';
 
@@ -50,7 +52,7 @@ function getGloamTexture() {
 // How each creature fills the screen when it gets you: the height of its face, and how close it comes (both in metres).
 const JUMPSCARES = {
   rush: { clip: 'scream', face: 0, near: 2.3 }, ambush: { clip: 'scream', face: 0, near: 2.5 },
-  figure: { clip: 'grab', face: 2.45, near: 2.0 }, seek: { clip: 'grab', face: 1.7, near: 1.6 },
+  figure: { clip: 'grab', face: 2.45, near: 2.0 }, hush: { clip: 'grab', face: 2.5, near: 1.9 }, turnkey: { clip: 'grab', face: 2.4, near: 2.0 }, seek: { clip: 'grab', face: 1.7, near: 1.6 },
   porter: { clip: 'grab', face: 1.96, near: 2.05 }, linen: { clip: 'grab', face: 1.8, near: 1.3 }, sitter: { clip: 'grab', face: 1.98, near: 1.6 },
   concierge: { clip: 'grab', face: 2.2, near: 0.52 },
   clatter: { clip: 'scream', face: 1.45, near: 2.8 }, stoker: { clip: 'grab', face: 2.3, near: 2.1 },
@@ -398,6 +400,7 @@ export const legacyEntityMethods = {
                 this.updateSmallOnes?.(dt);
                 this.updateConcierge?.(dt);
                 this.updateKeyRing?.(dt);
+                this.updateKeyRun?.(dt);
                 this.updateLeavingEntities(dt);
                 this.updateCover?.(dt, elapsed);
                 this.updateHunter(dt);
@@ -406,5 +409,5 @@ export const legacyEntityMethods = {
 };
 
 export function installLegacyEntityMethods(GameClass) {
-  Object.assign(GameClass.prototype, keyRingMethods, coverMethods, lampMethods,guestMethods, conciergeMethods, liveryMethods, smallOneMethods, frightMethods, dripMethods, steamMethods, drizzleMethods, wakeupMethods, auditorMethods, runnerMethods, visitMethods, legacyEntityMethods);
+  Object.assign(GameClass.prototype, keyRingMethods, keyRunMethods, libraryMethods, coverMethods, lampMethods,guestMethods, conciergeMethods, liveryMethods, smallOneMethods, frightMethods, dripMethods, steamMethods, drizzleMethods, wakeupMethods, auditorMethods, runnerMethods, visitMethods, legacyEntityMethods);
 }

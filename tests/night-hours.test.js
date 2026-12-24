@@ -20,10 +20,11 @@ test('a hundred doors are twelve hours, from 6 pm to 6 am, and an hour is eight 
 test('the big rooms lie at the hours the plan gives them', () => {
   const { rooms, clockHours } = floorRecord(seedForFloor(1, 1));
   assert.deepEqual({ rooms, clockHours }, HOTEL_NIGHT, 'the table of the floors says the same');
-  const big = ['reception', 'courtyard', 'lostproperty', 'dining', 'longhall', 'seek', 'library', 'finale'].map((roomType) => placeOf(roomType, 1));
+  const big = ['reception', 'courtyard', 'lostproperty', 'dining', 'library', 'seek', 'longhall', 'finale'].map((roomType) => placeOf(roomType, 1));
   assert.deepEqual(big, [0, 17, 25, 37, 50, 71, 85, 100]);
   assert.deepEqual(big.map((door) => hudHour(door)), ['6 pm', '8 pm', '9 pm', '10 pm', 'Midnight', '2 am', '4 am', '6 am']);
-  assert.equal(hourWords(placeOf('longhall', 1)), 'midnight', 'the Concierge goes on his midnight round');
+  assert.equal(hourWords(placeOf('library', 1)), 'midnight', 'the library is half way through the night');
+  assert.equal(hourWords(placeOf('longhall', 1)), '4 am', 'the Concierge goes on his round in the small hours');
 });
 
 test('nonsense is never later than the morning or earlier than the evening', () => {

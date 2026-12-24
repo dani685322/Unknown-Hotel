@@ -7,6 +7,7 @@ import { DEPTHS, wingOf } from './wings.js';
 import { hasRails } from '../entities/coverRules.js';
 import { NEWCOMER_VISITORS, makingRoom } from './newcomers.js';
 import { runnerFits, runnerRooms } from '../entities/runnerRules.js';
+import { keyRunRoom } from '../entities/keyRun.js';
 
 export function createSeededRng(seed) {
   let a = seed >>> 0;
@@ -105,11 +106,15 @@ export function createRoomPlan(roomNum, sessionSeed) {
     }
   }
 
+  // Doors 040 to 049 of the Hotel are always the same: the Key Run and its Key Office (entities/keyRun.js).
+  const set = floorOfRun(sessionSeed) === 1 ? keyRunRoom(roomNum) : null;
+  if (set) ({ roomType, subtitle, width, length, height, variation, floor } = set);
+
   // Rolled apart from the rest, so that the rooms themselves stay as they are.
   const extra = createSeededRng(sessionSeed + roomNum * 7919 + 0x2b5c9);
-  const gate = roomType === 'standard' && ['corridor', 'narrow', 'screens', 'columns'].includes(variation) && roomNum >= 7 && extra() < 0.24;
+  const gate = !set && roomType === 'standard' && ['corridor', 'narrow', 'screens', 'columns'].includes(variation) && roomNum >= 7 && extra() < 0.24;
   if (gate) subtitle = 'Barred Corridor';
-  const secret = !cellars && ['standard', 'locked', 'dark'].includes(roomType) && variation !== 'salon' && !HALL_SHAPES[variation]?.staff && roomNum >= 2 && extra() < 0.15 ? rollSecret(extra) : null;
+  const secret = !set && !cellars && ['standard', 'locked', 'dark'].includes(roomType) && variation !== 'salon' && !HALL_SHAPES[variation]?.staff && roomNum >= 2 && extra() < 0.15 ? rollSecret(extra) : null;
 
   const kit = cellars ? DEPTHS[wingOf(roomNum, sessionSeed)].kit : null; // the building parts of its halls
   if (kit) floor = 'ground';

@@ -2,6 +2,7 @@
 // others, as it does for the visitors behind the doors. Added to the game's class.
 import { NEVER_TOGETHER, REGULARS, UNVISITED, VISITS, createClocks, tickClocks, visitChance } from './visitClock.js';
 import { runnerFits, runnerRooms } from './runnerRules.js';
+import { keyRunRoom } from './keyRun.js';
 import { visitorFits } from '../world/legacyRoomGeneration.js';
 import { floorOfRun } from '../world/floors.js';
 import { suitsShape } from '../world/hallShapes.js';
@@ -9,7 +10,7 @@ import { NEWCOMERS, newcomerWeight } from '../world/newcomers.js';
 import { SPECIAL_ROOMS } from '../world/specialRooms.js';
 
 /** The shop, the lobby's desk and the set pieces: nobody is sent there, and nobody straight after them. */
-const passedBy = (room) => UNVISITED.includes(room.roomType) || Boolean(SPECIAL_ROOMS[room.roomType]?.quiet);
+const passedBy = (room, door, floor) => UNVISITED.includes(room.roomType) || Boolean(SPECIAL_ROOMS[room.roomType]?.quiet) || (floor === 1 && Boolean(keyRunRoom(door))); // nor on the Key Run
 const RUSHES = new Set(['rush', 'ambush']);
 /** A fallen leader's game goes on leading these two, so it calls them itself. */
 const LED = new Set(['auditor', 'wakeup']);
@@ -30,7 +31,7 @@ export const visitMethods = {
     if (leader && performance.now() - leader.lastSeen > SILENT) return;
     this.visits ??= createClocks();
     tickClocks(this.visits, dt, visitChance(this.difficulty?.chance ?? 1, this.lampChance?.() ?? 0));
-    this.visitRest = passedBy(room) || this.seekEntity || this.leftAlone(dt) ? VISITS.rest : Math.max(0, (this.visitRest ?? 0) - dt);
+    this.visitRest = passedBy(room, this.currentRoomNum, 1) || this.seekEntity || this.leftAlone(dt) ? VISITS.rest : Math.max(0, (this.visitRest ?? 0) - dt);
     this.rusherRest = this.rushEntity ? VISITS.rest : Math.max(0, (this.rusherRest ?? 0) - dt);
     this.arrivalRest = Math.max(0, (this.arrivalRest ?? 0) - dt);
     if (this.visitRest > 0 || this.arrivalRest > 0 || this.mercy > 0) return;
@@ -54,7 +55,7 @@ export const visitMethods = {
   canVisit(kind, room) {
     const floor = floorOfRun(this.sessionSeed);
     const door = this.currentRoomNum;
-    if (door < REGULARS[kind].from || passedBy(room) || !suitsShape(kind, room.variation, floor)) return false;
+    if (door < REGULARS[kind].from || passedBy(room, door, floor) || !suitsShape(kind, room.variation, floor)) return false;
     if (runnerFits(room) && runnerRooms(this.sessionSeed).has(door)) return false; // the Runner lies here: no visitor comes into its hall
     if (this.lockView || this.miscount || this.rolled) return false; // nobody can get away from these in a hurry
     if (this.rushEntity?.kind === 'rush') return false; // the Rosace's one warning is not talked over

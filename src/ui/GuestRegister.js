@@ -26,6 +26,8 @@ const picture = {
   runner: new URL('../assets/portraits/runner.webp', import.meta.url).href,
   auditor: new URL('../assets/portraits/auditor.webp', import.meta.url).href,
   wakeup: new URL('../assets/portraits/wakeup.webp', import.meta.url).href,
+  turnkey: new URL('../assets/portraits/turnkey.webp', import.meta.url).href,
+  hush: new URL('../assets/portraits/hush.webp', import.meta.url).href,
   locked: new URL('../assets/portraits/locked.webp', import.meta.url).href,
 };
 export const portraitOf = (id) => picture[id] ?? picture.locked;

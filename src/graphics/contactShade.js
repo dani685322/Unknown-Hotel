@@ -6,7 +6,7 @@ import { setWoodGrain } from './woodGrain.js';
 import { cornerShade, isFloor } from './floorMap.js';
 
 /** How far the shadow under a creature reaches, in metres. Those that fly or hang have none. */
-const FEET = { explorer: 0.55, porter: 0.8, concierge: 0.7, keeper: 0.65, figure: 0.85, seek: 0.85, stoker: 0.95, clatter: 0.8, sitter: 0.55, watcher: 0.55, creeper: 0.5, auditor: 0.55, wakeup: 0.3 };
+const FEET = { explorer: 0.55, porter: 0.8, concierge: 0.7, keeper: 0.65, figure: 0.85, hush: 0.85, turnkey: 1.1, seek: 0.85, stoker: 0.95, clatter: 0.8, sitter: 0.55, watcher: 0.55, creeper: 0.5, auditor: 0.55, wakeup: 0.3 };
 export const footRadius = (name) => FEET[name] ?? 0;
 
 /** Above the carpet, the runner and the boards beside it. */

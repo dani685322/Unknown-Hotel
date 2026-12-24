@@ -15,6 +15,7 @@ import { createRoomPlan, createSeededRng } from '../world/legacyRoomGeneration.j
 import { floorOfRun, floorRecord } from '../world/floors.js';
 import { NEWCOMERS } from '../world/newcomers.js';
 import { readSeconds } from './coverRules.js';
+import { keyRunRoom } from './keyRun.js';
 
 /** Where the seed lays it: from which door to which, in which share of the halls that suit it, how many doors at least between two, and on which floors. */
 const LAID = NEWCOMERS.runner;
@@ -65,7 +66,7 @@ export function runnerRooms(seed) {
     let before = -Infinity;
     for (let room = 1; room < floorRecord(key).rooms; room++) {
       const roll = rng(); // one number for every door, so that one room does not change all that follow
-      if (room < LAID.doors[0] || room > LAID.doors[1] || room - before < LAID.apart || roll >= LAID.often || !runnerFits(createRoomPlan(room, key))) continue;
+      if (room < LAID.doors[0] || room > LAID.doors[1] || room - before < LAID.apart || roll >= LAID.often || (floor === 1 && keyRunRoom(room)) || !runnerFits(createRoomPlan(room, key))) continue; // none on the Key Run
       rooms.add(room);
       before = room;
     }

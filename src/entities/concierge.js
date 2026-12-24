@@ -1,4 +1,4 @@
-// The Long Corridor, Door 050: the clock strikes twelve and the Concierge goes on his midnight round. He calls a room, four times, and rings again after
+// The Long Corridor, Door 085: the Concierge goes on his round in the small hours. He calls a room, four times, and rings again after
 // a few seconds: whoever stands at its door then is a guest. What he may call and who has come is decided in callRules.js, the lamps over the doors are in
 // callLamps.js. The round belongs to the room and is the same for the whole party; where he glides meanwhile is only for the eye. Added to the game's class.
 import * as THREE from 'three';
@@ -31,7 +31,7 @@ const you = { x: 0, z: 0 };
 
 export const conciergeMethods = {
   // ---------------------------------------------------------------- the corridor
-  /** Puts the numbers on the guest doors while the corridor is built. Door 043 stays shut until his round is over. */
+  /** Puts the numbers on the guest doors while the corridor is built. The door at its end stays shut until his round is over. */
   numberGuestDoors(room) {
     if (this.conciergeEntity) this.takeConciergeAway(); // he stood in a building that has been taken down
     const hall = guestDoors(room.plan, this.sessionSeed);

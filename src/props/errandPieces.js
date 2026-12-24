@@ -157,6 +157,54 @@ export function errandMark(size = 0.7) {
   return mark;
 }
 
+// ---------------------------------------------------------------- the Library's help: shining books and an arrow to the gap
+/** A soft glow round an overdue book, with a faint glint of it that shows through the bookcases, so that nobody searches for ever. */
+export function bookGlow() {
+  const glow = new THREE.Group();
+  const near = createHalo(AMBER, 0.85, 0.8);
+  const far = createHalo(0xffd98a, 0.06, 0.85);
+  far.material.depthTest = false;
+  far.material.sizeAttenuation = false; // a small spark, as large from across the room as from beside it
+  far.renderOrder = 8;
+  near.userData.isGlow = far.userData.isGlow = false; // it shows the way, so it stays on when lamp glow is turned off
+  glow.add(near, far);
+  return glow;
+}
+
+/** A gold arrow pointing down, drawn once. */
+const arrowInk = once(() => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const pen = canvas.getContext('2d');
+  const light = pen.createRadialGradient(64, 62, 8, 64, 62, 64); // a glow of its own, so that no brass behind it hides it
+  light.addColorStop(0, 'rgba(255,214,120,0.9)');
+  light.addColorStop(1, 'rgba(255,214,120,0)');
+  pen.fillStyle = light;
+  pen.fillRect(0, 0, 128, 128);
+  pen.beginPath();
+  [[46, 10], [82, 10], [82, 62], [108, 62], [64, 116], [20, 62], [46, 62]].forEach(([x, y], i) => pen[i ? 'lineTo' : 'moveTo'](x, y));
+  pen.closePath();
+  pen.lineJoin = 'round';
+  pen.lineWidth = 14;
+  pen.strokeStyle = '#1c0d04';
+  pen.stroke();
+  pen.fillStyle = '#fff4cc';
+  pen.fill();
+  const map = new THREE.CanvasTexture(canvas);
+  // As large on the screen from the other end of the room as from beside it, and seen through the bookcases.
+  return shared(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false }));
+});
+/** Hangs over the gap where the book in your hands belongs; its point is where it stands. */
+export function gapArrow() {
+  const arrow = new THREE.Sprite(arrowInk());
+  arrow.center.set(0.5, 0.1);
+  arrow.scale.set(0.15, 0.15, 1);
+  arrow.renderOrder = 9;
+  arrow.frustumCulled = false;
+  arrow.visible = false;
+  return arrow;
+}
+
 /** A white cloth over the back of every chair that is still free: it can be seen from behind as well. */
 export function chairLinen(chairs) {
   const linen = new THREE.InstancedMesh(new THREE.BoxGeometry(0.35, 0.32, 0.1).translate(0, 0.98, -0.25), new THREE.MeshStandardMaterial({ color: paint(0xf2e9d6), roughness: 0.95 }), chairs.length);
@@ -257,4 +305,4 @@ export function coalPan(half) {
 }
 
 /** One of everything that is drawn here, for the warm-up on the title screen. */
-export const errandSamples = () => [signPlate(SIGNS[0]), freeHook(), fireDoor().group, coalPan(0.4), errandMark()];
+export const errandSamples = () => [signPlate(SIGNS[0]), freeHook(), fireDoor().group, coalPan(0.4), errandMark(), bookGlow(), gapArrow()];

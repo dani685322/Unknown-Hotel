@@ -333,7 +333,7 @@ test('painted sounds are the same every time, without offset or click', () => {
 
 test('the game installs the weather and tells it every frame where you stand', () => {
   const game = fs.readFileSync(new URL('../src/legacyGame.js', import.meta.url), 'utf8');
-  assert.ok(game.includes('installWeatherSounds(SoundEngine);'));
+  assert.ok(fs.readFileSync(new URL('../src/audio/soundEngine.js', import.meta.url), 'utf8').includes('installWeatherSounds(SoundEngine);'));
   assert.ok(/this\.sound\.updateStorm\?\.\(stormAround\(this, standsIn\)\)/.test(game));
   assert.ok(game.includes('this.sound.floor = floorUnder(standsIn);'));
 });

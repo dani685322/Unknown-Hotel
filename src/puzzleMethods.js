@@ -11,6 +11,7 @@ import { readIndexes } from './core/runRules.js';
 import { FUSES, FUSE_BOX, chooseFuseSpots, liftRide } from './core/puzzles.js';
 import { LEVERS, PACE, fuseTimes, mainFree, readLevers } from './core/leverBoard.js';
 import { leverMethods } from './leverMethods.js';
+import { KEY_RUN } from './entities/keyRun.js';
 
 const smooth = (t) => { const p = Math.max(0, Math.min(1, t)); return p * p * (3 - 2 * p); };
 const GATE_RISE = 3.45;
@@ -65,6 +66,8 @@ export const puzzleMethods = {
     else if (msg.what === 'bells') this.ringServants(false);
     else if (msg.what === 'lever') this.raiseGate(this.hotelRooms.get(msg.room));
     else if (msg.what === 'errand' || msg.what === 'errands') this.hearErrand(msg, from);
+    else if (msg.what === 'hunter') this.hearHunter?.(msg, from);
+    else if (msg.what === 'scene') this.hearLibraryScene?.(msg, from);
     else if (msg.what === 'board') this.hearBoard(msg, from);
     else if (msg.what === 'sign') this.hearSignature(msg, from);
     else if (msg.what === 'round') this.hearRound(msg, from);
@@ -417,6 +420,7 @@ export const puzzleMethods = {
     const room = this.currentRoomData;
     const { forward, backward, left, right } = this.moveState;
     if (!room || !(forward || backward || left || right) || this.hideView || this.seat || this.lockView || ['dupe', 'finale'].includes(room.roomType) || (room.gate && !room.gate.open)) return;
+    if (room.roomNum === KEY_RUN.last && this.keyRunBreath?.()) return; // in the Run Chase Door 049 is burst through (keyRunMethods.js)
     const { endZ, exitX } = this.hotel[room.roomNum];
     if (this.playerPos.z > endZ + 1.7 || Math.abs(this.playerPos.x - exitX) > 0.95) return;
     const door = room.interactables.find((item) => item.type === 'door');

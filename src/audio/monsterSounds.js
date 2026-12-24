@@ -26,7 +26,7 @@ export function voicesOf({ playerPos: me, rushEntity: rush, seekEntity: seek, ey
     const level = waiting ? (rush.isAmbush ? 0.08 + near(flat(rush.mesh.position, me), 24) * 0.3 : 0.12) : 0.16 + near(flat(rush.mesh.position, me), 52) ** 1.7 * 0.84;
     voices.push({ kind: rush.isAmbush ? 'ambush' : rush.kind === 'clatter' ? 'clatter' : 'rush', level, strain: waiting ? 0 : near(flat(rush.mesh.position, me), 30) });
   }
-  if (seek) { // you hear it roll through the whole hall, and try its keys at a bolted door
+  if (seek && seek.mode !== 'halted') { // you hear it roll through the whole hall, and try its keys at a bolted door
     const away = flat(seek.mesh.position, me);
     voices.push({ kind: seek.mode === 'rattles' ? 'tries' : 'seek', level: seek.mode === 'gathers' ? 0.08 : 0.22 + near(away, 34) ** 1.3 * 0.78, strain: near(away, 20) });
   }
@@ -220,10 +220,12 @@ const SCARES = {
   ambush: { noise: [6200, 2100], chord: [1568, 1661, 2349, 3136], bend: 0.93, type: 'triangle', length: 0.95 }, // a tray of glasses
   screech: { noise: [6500, 2400], chord: [1244, 1318, 1865], bend: 1.35, type: 'square', length: 0.5 },
   figure: { noise: [700, 90], chord: [65, 98, 139, 208], bend: 0.62, type: 'sawtooth', length: 1.2 },
+  hush: { noise: [7200, 3800], chord: [233, 247, 466, 494, 988], bend: 0.5, type: 'sawtooth', length: 1.3 }, // a shush that turns into a scream through a brass horn
   clatter: { noise: [3600, 260], chord: [148, 211, 337, 1187], bend: 1.5, type: 'square', length: 1.0, crash: true },
   stoker: { noise: [1100, 80], chord: [55, 82, 117, 196], bend: 0.7, type: 'sawtooth', length: 1.2 },
   seek: { noise: [3300, 220], chord: [147, 523, 831, 1397], bend: 0.72, type: 'triangle', length: 1.0, crash: true },
   porter: { noise: [2600, 300], chord: [1568, 1661], bend: 1, type: 'triangle', length: 1.1, crash: true },
+  turnkey: { noise: [2800, 160], chord: [82, 116, 463, 622, 1109], bend: 0.6, type: 'square', length: 1.2, crash: true }, // an iron door slammed, and every key with it
   linen: { noise: [3800, 500], chord: [311, 330, 466], bend: 1.7, type: 'triangle', length: 0.8 },
   sitter: { noise: [3000, 1500], chord: [554, 587, 831, 880, 1175], bend: 1.04, type: 'sawtooth', length: 1.0 },
   concierge: { noise: [4200, 700], chord: [784, 831, 1568, 1661], bend: 0.7, type: 'triangle', length: 1.1, crash: true },
@@ -305,6 +307,24 @@ export const monsterSoundMethods = {
       thud.connect(hit).connect(out);
     });
     w.running.forEach((node) => { node.start(now); node.stop(now + length + 0.05); });
+  },
+
+  /** The Hush asks for quiet: a long "shhh" through its horn, louder the nearer it stands (`near` 0 to 1). */
+  playShush(near = 1) {
+    if (!this.ctx || !(near > 0.02)) return;
+    const now = this.ctx.currentTime;
+    const w = workshop(this.ctx);
+    const out = w.gain(0);
+    out.gain.setValueAtTime(0.0001, now);
+    out.gain.exponentialRampToValueAtTime(0.34 * near, now + 0.18);
+    out.gain.setValueAtTime(0.34 * near, now + 0.75);
+    out.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+    out.connect(this.masterGain);
+    const tube = w.filter('bandpass', 4600, 2.2);
+    tube.frequency.setValueAtTime(5200, now);
+    tube.frequency.exponentialRampToValueAtTime(3400, now + 1.2);
+    w.hiss().connect(tube).connect(w.gain(1.6)).connect(out);
+    w.running.forEach((node) => { node.start(now); node.stop(now + 1.3); });
   },
 
   /** You fall to the floor. */

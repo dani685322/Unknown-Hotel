@@ -2,6 +2,8 @@ import { WebSocketClient } from '../net/WebSocketClient.js';
 import { CloudClient } from '../net/CloudClient.js';
 import { createFirebaseCloud } from '../net/firebaseCloud.js';
 import { findBackend } from '../net/backend.js';
+import { VoiceCall } from '../net/VoiceCall.js';
+import { VoicePanel } from './VoicePanel.js';
 import { accountProblem, authMessage } from '../net/accountRules.js';
 import { saveAccountData } from '../data/savedata.js';
 import { forgetAccountForDevice, recognizeSavedAccount, rememberAccountForDevice } from '../data/ipadressrecognize.js';
@@ -42,7 +44,7 @@ function rulesLine(party, isLeader) {
 }
 
 export class MultiplayerMenu {
-  constructor({ onClose, onSession, onChat, onPartyStarted, onPartyLeft, onPlayerState, onRoomState, onRoleUpdate, onServerError, onCoop, onRules, onStart, onParty, onRegister }) {
+  constructor({ onClose, onSession, onChat, onPartyStarted, onPartyLeft, onPlayerState, onRoomState, onRoleUpdate, onServerError, onCoop, onRules, onStart, onParty, onRegister, onVoiceChange, volume }) {
     this.onClose = onClose;
     this.onSession = onSession;
     this.onChat = onChat;
@@ -79,7 +81,18 @@ export class MultiplayerMenu {
       this.online = backend === 'cloud';
       if (!this.session) this.renderAuth();
     });
+    // The voice call of a private party, and what of it is on the page. It hears of every change of the party (below).
+    this.voice = new VoiceCall({ send: (to, data) => this.ws?.sendVoice(data, to) });
+    this.voicePanel = new VoicePanel(this.voice, { tab, volume, onChange: () => onVoiceChange?.() });
     this.renderAuth();
+  }
+
+  /** The party as the server or the database last told it. Every change goes on to the voice call, which ends with it. */
+  get party() { return this.knownParty; }
+
+  set party(party) {
+    this.knownParty = party;
+    this.voice?.setParty(party, this.me);
   }
 
   /** The Firebase side, made when first needed. */
@@ -450,6 +463,8 @@ export class MultiplayerMenu {
       return;
     }
     if (!this.online) device.set(SERVER_KEY, url);
+    // The client that is replaced says nothing more, so its party ends here, and the call with it.
+    if (this.party) { this.party = null; this.updatePartyView(); }
     this.ws?.disconnect();
     let connectionError = false;
     this.setLobbyStatus('Connecting...', 'pending');
@@ -477,6 +492,7 @@ export class MultiplayerMenu {
         this.onPartyLeft?.();
       },
       onCoop: (from, data) => this.onCoop?.(from, data),
+      onVoice: (from, data) => this.voice.take(from, data),
       onError: (message) => {
         connectionError = !client.authenticated; // a wrong code must not hide a later "Disconnected"
         this.setLobbyStatus(message, 'error');
@@ -566,6 +582,12 @@ export class MultiplayerMenu {
     this.ws.joinParty(code);
   }
 
+  /** Leaves the party, and its voice call first, so the microphone goes off at once. */
+  leaveParty() {
+    this.voice.leave();
+    this.ws?.leaveParty();
+  }
+
   /** While a building is being loaded nobody can press the start button a second time, which would send everybody back to Reception. */
   setPreparing(code) {
     this.preparing = code;
@@ -600,15 +622,17 @@ export class MultiplayerMenu {
     view.innerHTML = `<div class="desk-body" style="padding:0">
       <div class="party-code"><strong>${escapeHtml(party.code)}</strong><p>Tell your friends this code${party.visibility === 'public' ? ', or let them pick the party from the list' : ''}.</p><button type="button" id="party-copy" class="opt-btn">Copy the code</button></div>
       <div class="party-rack">${hooks.join('')}</div>
+      <div class="voice-slot"></div>
       ${floors(readFloor(party.floor), !isLeader)}
       ${levels(party.difficulty ?? 'Normal', !isLeader)}
       ${rulesLine(party, isLeader)}
       <div class="party-foot">${waits ? `<button type="button" class="desk-plate" disabled>${this.waitingWords()}</button>` : isLeader ? `<button type="button" id="party-start" class="desk-plate" ${canStart ? '' : 'disabled'}>${canStart ? FLOORS[readFloor(party.floor)].words.start : 'Waiting for a second guest'}</button>` : '<button type="button" class="desk-plate" disabled>The leader opens the door</button>'}<button type="button" id="party-leave" class="desk-link is-bad">Leave the party</button></div>
     </div>`;
+    view.querySelector('.voice-slot').replaceWith(this.voicePanel.box); // one box for the call, kept whole while the lobby is drawn anew
     view.querySelector('#party-copy')?.addEventListener('click', async (event) => {
       try { await navigator.clipboard.writeText(party.code); event.target.textContent = 'Copied'; } catch { event.target.textContent = 'Please copy it by hand'; }
     });
-    view.querySelector('#party-leave')?.addEventListener('click', () => this.ws?.leaveParty());
+    view.querySelector('#party-leave')?.addEventListener('click', () => this.leaveParty());
     view.querySelectorAll('[data-leader]').forEach((button) => {
       button.addEventListener('click', () => this.ws?.makeLeader(button.dataset.leader));
     });
@@ -675,6 +699,7 @@ export class MultiplayerMenu {
   }
 
   close() {
+    this.voice.setParty(null, this.me); // closing leaves the party: the microphone goes off now, not once the line has closed
     this.ws?.disconnect();
     this.root.hidden = true;
     this.onClose?.();

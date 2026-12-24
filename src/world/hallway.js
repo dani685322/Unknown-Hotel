@@ -4,6 +4,7 @@ import { createSeededRng } from './legacyRoomGeneration.js';
 import { BAY, HALL_SHAPES } from './hallShapes.js';
 import { floorRecord } from './floors.js';
 import { hallFurniture } from './furnishings.js';
+import { barricades } from '../entities/keyRun.js';
 
 const PITCH = 3.25; // about the width of one bay, from pilaster to pilaster
 const PANEL = 3.0; // the modelled width of a wainscot, which is stretched a little to fit
@@ -192,8 +193,23 @@ export function planHallway({ roomNum, roomType, variation = 'straight', width, 
   pilasters.forEach((z) => put('beam', 0, z, 0, stretch(width, BEAM)));
   middles.forEach((z) => put('coffer', 0, z, 0, { ...stretch(width, BEAM), sz: (pitch - 0.36) / COFFER }));
 
+  // ---- the Key Corridor of Doors 045 to 048 (entities/keyRun.js): nothing to stop at, windows and pictures, and two piles of luggage to get round
+  if (roomType === 'keyrun') {
+    middles.forEach((z, i) => {
+      for (const side of [-1, 1]) if (i % 2 === (side < 0 ? 0 : 1)) put(side < 0 ? 'window' : PICTURES[i % PICTURES.length], wall(side) - side * (side < 0 ? 0.05 : 0.1), z, facing(side));
+    });
+    const PILE = ['luggage', 'trunk_stack', 'trolley', 'luggage', 'laundry_cart'];
+    for (const { z, minX, maxX } of barricades(length, width)) {
+      const each = (maxX - minX) / PILE.length;
+      PILE.forEach((name, i) => put(name, minX + each * (i + 0.5), z, i % 2 ? Math.PI : 0));
+      block((minX + maxX) / 2, z, (maxX - minX) / 2, 0.45);
+    }
+    const chandeliers = [1 / 3, 2 / 3].map((share) => ({ kind: 'chandelier', x: 0, z: -length * share }));
+    return { placements, props, colliders, wardrobes: [], dressers: [], lamps, nooks, numbers, lever: null, niche: null, clock: null, hanging: chandeliers, runner: false, height, furniture: [] };
+  }
+
   // ---- places the game itself needs, each in the middle of a bay
-  const nearest = (z) => middles.reduce((best, middle, i) => (Math.abs(middle - z) < Math.abs(middles[best] - z) ? i : best), 0);
+  const nearest =(z) => middles.reduce((best, middle, i) => (Math.abs(middle - z) < Math.abs(middles[best] - z) ? i : best), 0);
   const free = { '-1': new Set(middles.keys()), 1: new Set(middles.keys()) };
   const claim = (side, bay) => { free[side].delete(bay); return middles[bay]; };
   const first = rng() < 0.5 ? -1 : 1;

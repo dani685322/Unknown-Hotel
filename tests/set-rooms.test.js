@@ -18,7 +18,7 @@ const BELOW = seedForFloor(SEED, 2);
 const STAIRS = seedForFloor(SEED, 3);
 const special = Object.keys(SPECIAL_ROOMS).map((kind) => { const seed = isOnFloor(kind, 1) ? SEED : BELOW; return [SPECIAL_ROOMS[kind].placed ? placeOf(kind, seed) : [...specialRoomsOf(seed)].find(([, name]) => name === kind)[0], kind, seed]; });
 
-for (const [roomNum, file, seed = SEED] of [[0, 'lobby'], [0, 'lowerlobby', BELOW], [17, 'courtyard'], [85, 'library'], [100, 'exit'], [37, 'railway', BELOW], [77, 'boilerhouse', BELOW], [100, 'winder', BELOW], [0, 'backhall', STAIRS], [36, 'timeoffice', STAIRS], ...special]) {
+for (const [roomNum, file, seed = SEED] of [[0, 'lobby'], [0, 'lowerlobby', BELOW], [17, 'courtyard'], [50, 'library'], [100, 'exit'], [37, 'railway', BELOW], [77, 'boilerhouse', BELOW], [100, 'winder', BELOW], [0, 'backhall', STAIRS], [36, 'timeoffice', STAIRS], ...special]) {
   const layout = JSON.parse(fs.readFileSync(asset(`${file}-layout.json`), 'utf8'));
   const { nodes, scenes } = contentsOf(`${file}.glb`);
 

@@ -21,13 +21,13 @@ export const FLOORS = {
       17: { roomType: 'courtyard', subtitle: 'The Rainy Courtyard', width: 30, length: 38, height: 14 },
       25: { roomType: 'lostproperty', subtitle: 'Lost Property', width: 16, length: 18, height: 5.2 },
       37: { roomType: 'dining', subtitle: 'Dinner Is Served', width: 24, length: 32, height: 7.5 },
-      50: { roomType: 'longhall', subtitle: 'The Long Corridor', width: 8, length: 66, height: 4.4 },
+      50: { roomType: 'library', subtitle: 'The Library', width: 34, length: 46, height: 11 },
       71: { roomType: 'seek', subtitle: 'The Long Way Round', width: 26, length: 64, height: 5.6 },
-      85: { roomType: 'library', subtitle: 'The Library', width: 34, length: 46, height: 11 },
+      85: { roomType: 'longhall', subtitle: 'The Long Corridor', width: 8, length: 66, height: 4.4 },
       100: { roomType: 'finale', subtitle: 'The Power House, Six in the Morning', width: 22, length: 28, height: 8 },
     },
     halls: { 1: ['corridor', 6], 2: ['narrow', 6], 70: ['corridor', 7] },
-    deal: { first: 3, last: 98, rounds: 2, clear: [70] }, starts: [0, 17, 34, 50, 67, 84], // a wing is two hours: each one starts at the strike of an even hour
+    deal: { first: 3, last: 98, rounds: 2, clear: [70, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49] }, starts: [0, 17, 34, 50, 67, 84], // a wing is two hours: each one starts at the strike of an even hour
     saves: true, ending: 'morning', bonus: 100, words: {
       start: 'Enter the hotel', loading: 'Preparing the hotel…', welcome: 'Good evening. Please sign the guest book.',
       out: 'Checked out', by: 'At six in the morning', tip: 'The book has one name fewer. There is a laundry chute behind the desk, by the way. It goes down.',
@@ -70,7 +70,7 @@ export const FLOORS = {
   },
 };
 /** Goes up with every release that changes a building or a rule. A page with another number would play another game with its party. */
-export const BUILD = 1204;
+export const BUILD = 1205;
 
 export const floorOfRun = (seed) => Math.max(1, Math.floor((Number(seed) || 0) / STRETCH) + 1);
 export const readFloor = (value) => (Object.hasOwn(FLOORS, Number(value)) ? Number(value) : 1);

@@ -12,6 +12,7 @@ const FILES = {
   screech: new URL('../assets/creatures/latchling.glb', import.meta.url).href,
   eyes: new URL('../assets/creatures/eyes.glb', import.meta.url).href,
   figure: new URL('../assets/creatures/figure.glb', import.meta.url).href,
+  hush: new URL('../assets/creatures/hush.glb', import.meta.url).href, // the library's blind hunter (blender/hush.py)
   seek: new URL('../assets/creatures/latchkey.glb', import.meta.url).href,
   explorer: new URL('../assets/creatures/explorer.glb', import.meta.url).href,
   porter: new URL('../assets/creatures/porter.glb', import.meta.url).href,
@@ -32,6 +33,7 @@ const FILES = {
   wakeup: new URL('../assets/creatures/wakeup.glb', import.meta.url).href,
   runner: new URL('../assets/creatures/runner.glb', import.meta.url).href,
   auditor: new URL('../assets/creatures/auditor.glb', import.meta.url).href,
+  turnkey: new URL('../assets/creatures/turnkey.glb', import.meta.url).href, // the Run Chase's runner, made of keys
 };
 /** Who lives in the Cellars. Loaded together with their rooms. */
 const CELLAR_FILES = {
@@ -45,7 +47,7 @@ const BY_FLOOR = { 1: FILES, 2: CELLAR_FILES, 3: STAIR_FILES };
 /** Metres covered by one cycle of each walking clip, so feet keep pace with the ground at any speed. */
 const STRIDE = { prowl: 4.6, charge: 4.0, run: 4.3, roll: 6.91, walk: 1.9, sneak: 1.9, crawl: 3.52, march: 5.2 };
 /** Where two residents share the name of a clip but not the length of their legs. The Night Auditor's charge is a lunge, not a gait. */
-const OWN_STRIDE = { figure: { charge: 5.0 }, runner: { creep: 1.728, chase: 3.456 }, auditor: { walk: 1.2, charge: 0 } };
+const OWN_STRIDE = { hush: { prowl: 6.0, charge: 8.0 }, figure: { charge: 5.0 }, runner: { creep: 1.728, chase: 3.456 }, auditor: { walk: 1.2, charge: 0 }, turnkey: { run: 5.28 } };
 /** The last clip of a beaten monster, and how long it takes in seconds. The Figure gets up again afterwards. */
 export const SEND_OFF = {
   rush: { clip: 'banish', seconds: 1.0 }, ambush: { clip: 'banish', seconds: 1.0 }, eyes: { clip: 'banish', seconds: 1.1 },
@@ -56,6 +58,7 @@ export const SEND_OFF = {
   livery: { clip: 'banish', seconds: 1.4 },
   drizzle: { clip: 'scatter', seconds: 1.0 },
   runner: { clip: 'unroll', seconds: 1.2 }, auditor: { clip: 'banish', seconds: 1.0 },
+  turnkey: { clip: 'banish', seconds: 1.4 },
 };
 /** Lamps that burn in another colour than the model was made with. */
 const RELIT = { concierge: { 'glow-blue': [0.3, 0.6, 0.16], 'glow-soft': [0.05, 0.11, 0.03] } };

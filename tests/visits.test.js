@@ -1,6 +1,8 @@
 // The Hotel's visitors come by their own clocks, not with the doors (entities/visitClock.js and visitMethods.js).
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { guestMethods } from '../src/entities/guests.js';
 import { REGULARS, VISITS, createClocks, hurryClocks, tickClocks, visitChance } from '../src/entities/visitClock.js';
 import { visitMethods } from '../src/entities/visitMethods.js';
 import { coverMethods } from '../src/entities/coverMethods.js';
@@ -185,6 +187,26 @@ test('one with no place in a room waits for the next one', () => {
   one.currentRoomNum = door(one.currentRoomNum + 1);
   wait(one, 1);
   assert.equal(asked, 2);
+});
+
+test('the Porter leaves alone whoever hides as the Rosace or Gloam told them to', () => {
+  const caught = (about) => {
+    const hall = { origin: { x: 0, z: 0 }, length: 24, roomNum: 20, roomType: 'standard', variation: 'corridor' };
+    const mesh = new THREE.Group();
+    mesh.position.set(0, 0, -22.4);
+    let hits = 0;
+    const one = {
+      porterEntity: { mesh, room: hall, creature: { play() {}, update() {} }, state: {}, sound: 0 }, playerPos: new THREE.Vector3(2, 1.7, -5), isHiding: true, guestSpeed: 0, screenShake: 0,
+      sound: { playSqueak() {} }, showBanner() {}, openRooms: () => [], hotel: {}, atPeace: () => false,
+      walkFigure(p, goal, speed, dt) { const dx = goal.x - p.mesh.position.x, dz = goal.z - p.mesh.position.z, far = Math.hypot(dx, dz) || 1, go = Math.min(far, speed * dt); p.mesh.position.x += (dx / far) * go; p.mesh.position.z += (dz / far) * go; },
+      guestCatches() { hits += 1; return true; },
+      clearGuest() { this.porterEntity = null; },
+      ...about,
+    };
+    for (let t = 0; t < 30 && one.porterEntity; t += 1 / 30) guestMethods.updatePorter.call(one, 1 / 30);
+    return hits > 0;
+  };
+  assert.deepEqual([caught({}), caught({ rushEntity: { kind: 'rush' } }), caught({ gloamEntity: {} })], [true, false, false]);
 });
 
 test('somebody who comes late is told who is about in the hall', () => {

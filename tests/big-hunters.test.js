@@ -181,6 +181,27 @@ test('in the library he cannot see you: crouched, you are only found when he wal
   assert.deepEqual([caught(1, false), caught(1, true), caught(0.5, true)], [true, false, true]);
 });
 
+test('in a party the leader says where the library’s Butler is, and a follower walks him there, never jumps him', () => {
+  const origin = new THREE.Vector3(0, 0, -900);
+  const game = powerHouse(1);
+  game.currentRoomData = { roomNum: 85, roomType: 'library', errands: { kind: 'library', origin, roomNum: 85 }, plan: layoutOf('library'), origin, width: 34, length: 46, colliders: [] };
+  game.playerPos.set(0, 1.7, origin.z - 1);
+  Object.assign(game, { errandLeader: () => 'ann', errandName: () => 'bob' });
+  game.multiplayer = { ...game.multiplayer, mode: 'client', party: { leader: 'ann' }, remotePlayers: new Map() };
+  game.spawnHunter();
+  const hunter = game.figureEntity;
+  const from = hunter.mesh.position.clone();
+  errandMethods.hearHunter.call(game, { x: 0, z: -10, next: 2 }, 'eve');
+  assert.equal(hunter.told, undefined, 'only the leader is believed');
+  errandMethods.hearHunter.call(game, { x: from.x - origin.x, z: from.z - origin.z + 6, next: 2 }, 'ann');
+  const walked = [];
+  Object.assign(game, { walkFigure: (f, target, speed) => { walked.push([Math.round(target.x), Math.round(target.z), speed > 0]); return false; } });
+  game.updateHunter(1 / 60);
+  assert.deepEqual(walked, [[Math.round(from.x), Math.round(from.z + 6), true]]);
+  assert.ok(hunter.mesh.position.distanceTo(from) < 0.01, 'walked there, not put there');
+  assert.equal(hunter.next, 2);
+});
+
 test('he hunts in the library as well, starting at the far end of his round from you', () => {
   const plan = layoutOf('library');
   const game = powerHouse(1);
@@ -189,7 +210,8 @@ test('he hunts in the library as well, starting at the far end of his round from
   game.playerPos.set(0, 1.7, origin.z - 1);
   game.spawnHunter();
   const hunter = game.figureEntity;
-  assert.equal(hunter.kind, 'figure');
+  assert.equal(hunter.kind, 'hush', 'the library has a hunter of its own');
+  assert.equal(game.hunterName(true), 'The Hush');
   const far = Math.hypot(hunter.mesh.position.x, hunter.mesh.position.z - (origin.z - 1));
   assert.ok(hunter.patrol.every(({ x, z }) => Math.hypot(x, z - (origin.z - 1)) <= far + 1e-9) && far > 30, `${far}`);
 });
@@ -234,4 +256,47 @@ test('who comes later, or back to a saved run, finds the fuses and levers as the
   assert.equal(nowhere.fuseState(), null);
   nowhere.restoreFuses(first.fuseState());
   assert.equal(nowhere.fuses.on, false, 'only in the last room');
+});
+
+test('a follower’s hunter waits where the leader has him instead of walking off and back', () => {
+  const origin = new THREE.Vector3(0, 0, -900);
+  const game = powerHouse(1);
+  game.currentRoomData = { roomNum: 50, roomType: 'library', errands: { kind: 'library', origin, roomNum: 50 }, plan: layoutOf('library'), origin, width: 34, length: 46, colliders: [] };
+  game.playerPos.set(0, 1.7, origin.z - 1);
+  Object.assign(game, { errandLeader: () => 'ann', errandName: () => 'bob', isCrouching: true });
+  game.multiplayer = { ...game.multiplayer, mode: 'client', party: { leader: 'ann' }, remotePlayers: new Map() };
+  game.spawnHunter();
+  const hunter = game.figureEntity;
+  hunter.mesh.position.set(0, 0, origin.z - 20);
+  errandMethods.hearHunter.call(game, { x: 0.6, z: -20, next: 1 }, 'ann');
+  for (let i = 0; i < 90; i++) game.updateHunter(1 / 60);
+  const where = () => [hunter.mesh.position.x, hunter.mesh.position.z];
+  const stood = where();
+  assert.ok(Math.hypot(stood[0] - 0.6, stood[1] - (origin.z - 20)) < 0.1, 'he is where the leader has him');
+  game.updateHunter(1 / 60);
+  assert.deepEqual(where(), stood, 'and stays there');
+});
+
+test('in a party the leader tells where the hunter is five times a second, and a follower’s own footsteps do not steer its hunter', () => {
+  const origin = new THREE.Vector3(0, 0, -900);
+  const library = () => ({ roomNum: 50, roomType: 'library', errands: { kind: 'library', origin, roomNum: 50 }, plan: layoutOf('library'), origin, width: 34, length: 46, colliders: [] });
+  const leader = powerHouse(1);
+  Object.assign(leader, { currentRoomData: library(), currentRoomNum: 50, errandName: () => 'ann' });
+  leader.multiplayer = { ...leader.multiplayer, mode: 'host', party: { leader: 'ann' }, remotePlayers: new Map() };
+  leader.spawnHunter();
+  for (let i = 0; i < 60; i++) leader.updateHunter(1 / 60);
+  const told = leader.sent.filter((message) => message.what === 'hunter');
+  assert.ok(told.length >= 5 && told.length <= 6, `${told.length} words in a second`);
+  assert.equal(told.at(-1).room, 50);
+
+  const follower = powerHouse(1);
+  Object.assign(follower, { currentRoomData: library(), currentRoomNum: 50, errandLeader: () => 'ann', errandName: () => 'bob', moveState: { forward: true } });
+  follower.multiplayer = { ...follower.multiplayer, mode: 'client', party: { leader: 'ann' }, remotePlayers: new Map() };
+  follower.playerPos.set(0, 1.7, origin.z - 1);
+  follower.spawnHunter();
+  follower.figureEntity.mesh.position.set(0, 0, origin.z - 12);
+  errandMethods.hearHunter.call(follower, { x: 0, z: -18, mode: 'prowl' }, 'ann');
+  for (let i = 0; i < 30; i++) follower.updateHunter(1 / 60);
+  assert.equal(follower.figureEntity.heard ?? null, null, 'it does not come for this player');
+  assert.ok(follower.figureEntity.mesh.position.z < origin.z - 12.5, 'it goes where the leader has it');
 });

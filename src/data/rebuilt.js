@@ -7,7 +7,7 @@ import { clearRunData, loadSavedRun, recordRunResult, saveRunData } from './save
 import { bankRun, isSettled } from './shop.js';
 
 /** Goes up whenever saved runs would find another building behind their door. */
-export const BUILDING = 3;
+export const BUILDING = 4;
 
 /** Closes a run from an older building and takes its gold to the Cloakroom. Returns how much that was, or null if there was no such run. */
 export function closeOldRun() {
@@ -39,6 +39,9 @@ export function discardSavedRun() {
 export function carryOldRun() {
   const run = loadSavedRun();
   if (!run || run.building === BUILDING) return null;
+  // Building 4 rebuilt Doors 040 to 049 of the Hotel and moved the library to 050, which deals other Hotel doors anew. The Cellars
+  // did not change: a Cellars run of building 3 goes on as it is, without a word.
+  if (run.building === 3 && floorOfRun(run.sessionSeed) === 2) { saveRunData({ ...run, building: BUILDING }); return null; }
   const carried = carryRun(run, BUILDING);
   if (carried) return saveRunData(carried.run) ? { carried: true, door: carried.door, words: carriedWords(carried) } : null; // without storage it waits for the next visit
   const gold = closeOldRun();

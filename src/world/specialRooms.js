@@ -85,6 +85,7 @@ export const SCENE_AIR = {
   checkout: { fog: [0x0c0a08, 0.018], sky: [0x7a6a58, 0x241a14], dust: [0xffe6bc, 0.055], floor: 'stone' },
   railway: { fog: [0x080605, 0.026], sky: [0x54402c, 0x120c08], dust: [0xffcf96, 0.05], floor: 'stone' },
   lowerlobby: { deep: 1.7, fog: [0x080605, 0.03], sky: [0x5a3c28, 0x140c08], dust: [0xffcf96, 0.055], floor: 'stone' },
+  keyoffice: { fog: [0x0d0805, 0.019], sky: [0x9a7250, 0x3a2416], dust: [0xffdc9a, 0.055], floor: 'wood' }, // a high sky: dark wood and green silk swallow the light, above all on 'lowest'
 };
 
 /** Whether a big room belongs to a floor: `on` lists its floors, and without it the room is in the hotel. */

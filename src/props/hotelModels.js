@@ -36,6 +36,7 @@ const FILES = {
   ballroom: new URL('../assets/rooms/ballroom.glb', import.meta.url).href,
   theatre: new URL('../assets/rooms/theatre.glb', import.meta.url).href,
   glasshouse: new URL('../assets/rooms/glasshouse.glb', import.meta.url).href,
+  keyoffice: new URL('../assets/rooms/keyoffice.glb', import.meta.url).href,
 };
 /** The second floor. Loaded when somebody wants to go down there, so the hotel starts as fast as before. */
 const CELLAR_FILES = {
@@ -62,7 +63,7 @@ const STAIR_FILES = {
   backstairs: new URL('../assets/rooms/backstairs.glb', import.meta.url).href,
 };
 const BY_FLOOR = { 1: FILES, 2: CELLAR_FILES, 3: STAIR_FILES };
-const SETS = [...Object.keys(CELLAR_FILES), ...Object.keys(STAIR_FILES), 'errands', 'library', 'courtyard', 'exit', 'seek', 'hall', 'lobby', 'bath', 'ballroom', 'theatre', 'dining', 'kitchen', 'lostproperty', 'dawn', 'hats', 'longhall', 'bedrooms', 'laundry', 'glasshouse', 'parts', 'service']; // these keep their own names apart, as "lobby:desk"
+const SETS = [...Object.keys(CELLAR_FILES), ...Object.keys(STAIR_FILES), 'errands', 'library', 'courtyard', 'exit', 'seek', 'hall', 'lobby', 'bath', 'ballroom', 'theatre', 'dining', 'kitchen', 'lostproperty', 'dawn', 'hats', 'longhall', 'bedrooms', 'laundry', 'glasshouse', 'keyoffice', 'parts', 'service']; // these keep their own names apart, as "lobby:desk"
 /** The furniture file still holds the older versions of these; the ones in items.glb are ours. */
 const FROM_ITEMS = new Set(['crucifix', 'vitamins', 'lockpicks']);
 /** Waxed floors: these pieces of a set get wood of their own that catches the lamps a little, with this roughness. */

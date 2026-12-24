@@ -16,7 +16,7 @@ It is built with Three.js, keeps parties and accounts on its own Node.js server 
   - **The Back Stairs**: Doors S01 to S36, a race with ten coats behind you.
 - The whole floor is laid out from a seed and built at the start of a run, so no door has anything to load.
 - Hallways in many shapes, and between them big rooms: a ballroom, a swimming bath, a little theatre, a winter garden, a kitchen, an underground lake and more. Every one is modelled in Blender.
-- Twenty-two residents. Each follows its trade, and each has its own way to get past it (see **Who lives here**).
+- Twenty-four residents. Each follows its trade, and each has its own way to get past it (see **Who lives here**).
 - Things to do: serve dinner, put overdue books back, bolt doors behind you, and at the last door flick the four levers of the fuse box.
 - Wardrobes to climb into (somebody rents them), drawers to search, and hands that reach for what you use.
 - Public and private parties of up to four, with codes, guest accounts, a chat that pops up with tabs and whispers, gestures, and helping up whoever has fallen.
@@ -91,6 +91,7 @@ Make it again after every change of the game with `npm run build:chromebook`.
 | `1` to `6` | Choose an item |
 | `G` | Gestures, then a number. In the chat: `/e dance` |
 | `T` | Chat. `Tab` changes the tab: everything, your party, or a whisper to one teammate |
+| `V` | Mute or unmute your microphone in a voice call |
 | `1` to `4` | At the fuse box of the last door: flick the levers |
 | `A` `D` | Rock your way out when the Runner has rolled you up |
 | `O` | Options (pauses a solo run) |
@@ -115,8 +116,10 @@ Doors in the Hotel bring nobody. The Rosace, the Girandole, the Gazelier, the La
 | The Porter | 014 | Keep walking while his wheels squeak. Do not hide |
 | Linen | 022 | Put your light out until she has crawled past |
 | The Sitter | 030 | Keep your eyes on her and walk backwards |
-| The Butler | 037, 085 and 100 | Whoever sits is a guest: take a chair when he comes. In the library and at 100 he cannot see: crouch |
-| The Concierge | 050 | When he calls a number, stand at that door before he rings again |
+| The Butler | 037 and 100 | Whoever sits is a guest: take a chair when he comes. At 100 he cannot see: crouch |
+| The Hush | 050 | It cannot see. Crouch, keep a bookcase between you, or hide in a wardrobe |
+| The Concierge | 085 | When he calls a number, stand at that door before he rings again |
+| The Turnkey | 045 | In the Run Chase hold Shift, open every door and do not stop |
 | The Latchkey | 071 | Shut the doors behind you, or keep running while it lies against a wall |
 | The Latchling | dark rooms | Your keys jingle by themselves: stand still for a moment |
 | The Lodger | wardrobes | When he knocks, pay the rent with `Q` or climb out |
@@ -149,6 +152,8 @@ Choose the floor on the title screen under **House rules**, or at the party desk
 Everyone walks through the same hotel, and what you carry, serve, bolt or answer counts for the whole party. What lies in the drawers is there for each of you. Whoever loses all health lies on the floor for up to 28 seconds, less each time: stand beside them, press `E` and keep still to help them up.
 
 Everybody needs the same version of the game. After an update, reload the page before you join.
+
+**Voice calls** (private parties only): press **Join voice** in your party; a notice comes first. Voice goes straight between your computers. People in your call can find out your internet address (roughly your town and internet provider) and your computer's address on your home or school network, and a free Google server (`stun.l.google.com`) also sees your internet address to help you connect. Anyone with your party code can join and hear you, so only call people you know. `V` mutes your microphone, and **People** on the call badge has a **Silence** button for each player. The game records nothing, but it cannot stop someone else from recording. Headphones stop echoes.
 
 The easiest way to play with a friend anywhere is the [single file](#as-one-file-without-a-server) or the web copy: parties go through Firebase, so nobody has to run anything. The two ways below are for a game served by your own PC, which keeps its parties and accounts on its own server.
 
@@ -266,7 +271,7 @@ Most commands can be aimed at a player: add a name, `@name` or `all`. Without on
 /heal [player|all] [amount]
 /damage <amount> [player|all]
 /revive [player|all]
-/give <lighter|torch|coffee|passkey|sign|key|receipt> [player|all]
+/give <lighter|torch|coffee|hairpin|sign|key|receipt> [how many] [player|all]
 /fuel [player|all]
 /gold [amount] [player|all]
 /speed <0 to 4>       for the whole party
@@ -300,6 +305,18 @@ Use this format:
 Do not remove old entries. Keep entries concise and describe what the player can now do or what changed behaviorally.
 
 ## Updates
+
+### 2026-12-23: 1.2.5.0, the Run Chase and the library at Door 050
+
+- **The Run Chase, Doors 040 to 048.** Brass room keys are stuck to the wallpaper and swing round to point the way. At Door 045 they tear out of the walls and build **the Turnkey** behind you, a towering jailer with a padlock for a chest, who runs at nine tenths of your sprint. Hold Shift: you never run out of breath, and luggage is piled across the halls. Door 049 bursts as you run into it. In the new Key Office your Do Not Disturb sign rises into your hand, leaps onto his keyhole and stops him, and every key flies home to its hook.
+- **The library is at Door 050** now, with an entrance of its own: the lamps sink, the desk bell rings, and there stands the Hush, listening. The Concierge's corridor moved to Door 085.
+- **RModel**, a viewer of our own for every model, animation, sound, prop and picture of the game: open `chromebook/RModel.html`, or the RModel card on the launcher.
+- **Voice calls** in private parties, so there is commentary: see [Playing with friends](#playing-with-friends). `V` mutes your microphone.
+- **The books glow.** Each overdue book shines where it lies, with a small spark you can see through the bookcases, and while you carry one an arrow hangs over the gap where it belongs.
+- **The Hush** is new: tall and gaunt, a brass ear trumpet where its head should be, a coat of torn pages and pen-nib fingers. It hunts the library by ear in the Butler's place.
+- Doors 040 to 049 are the same in every run. The hotel was rebuilt, so a saved run goes on at the same door with its room fresh, and everybody in a party needs this version.
+- **Easier on the eyes:** a lighter or torch that is running low now sags slowly instead of flickering fast.
+- **Fairer:** the Porter leaves alone whoever shelters from the Rosace or Gloam (in a wardrobe, a doorway or under an arch); a saved run keeps the lost things you found; in a party the hunter of the library and of the last rooms is steered by the leader's game, so everybody sees it in the same place, and it does not hear somebody during their entrance; somebody who joins late keeps a creature's warning; and at Door 071 only those it is after hear it crash.
 
 ### 2026-12-23: 1.2.4.0, every creature on its own clock, the library's Butler, and a kinder chase
 

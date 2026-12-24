@@ -20,7 +20,7 @@ export const HOUSE_RULES = [
 export const DIFFICULTIES = ['Easy', 'Normal', 'Hard', 'Extreme', 'Hell'];
 const TIER_GOLD = { Easy: 0.75, Normal: 1, Hard: 1.25, Extreme: 1.5, Hell: 2 };
 /** Lamps that a room cannot do without: the way through the Seek hall is lit, the books are read, and the shop is a shop. */
-const KEEPS_LIGHT = new Set(['seek', 'library', 'finale', 'courtyard', 'lostproperty', 'longhall', 'backhall', 'timeoffice', 'dining']);
+const KEEPS_LIGHT = new Set(['seek', 'library', 'finale', 'courtyard', 'lostproperty', 'longhall', 'backhall', 'timeoffice', 'dining', 'keyrun', 'keyoffice']);
 
 /** Only rules that exist, each once, in the order of the list, and never two that exclude each other. */
 export function readRules(value) {

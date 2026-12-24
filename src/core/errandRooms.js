@@ -62,8 +62,8 @@ export const SIGNS = ['key', 'bell', 'moon', 'hourglass', 'candle', 'crown', 'sp
 export const LIBRARY = {
   overdue: 4,
   texts: {
-    enter: 'Four books are overdue. Put them back and the door opens. Crouch [C]: the Butler hears, but cannot see.',
-    taken: (sign) => `An overdue book with ${sign === 'hourglass' ? 'an' : 'a'} ${sign} on its spine. Find the gap with the same sign.`,
+    enter: 'Four glowing books are overdue. Put them back and the door opens. Crouch [C]: the Hush only hears.',
+    taken: (sign) => `An overdue book with ${sign === 'hourglass' ? 'an' : 'a'} ${sign} on its spine. Follow the arrow to its gap.`,
     right: (left) => `It fits. A bolt slides back. ${left} more to go.`,
     firstWrong: 'That book does not belong here. It falls down, and something above you begins to hiss.',
     wrong: 'That book does not belong here. Look at the sign on the brass plate.',

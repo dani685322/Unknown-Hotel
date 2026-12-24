@@ -34,7 +34,7 @@ test('relative targets move from the current room and stop at both ends', () => 
 
 test('landmarks match the room plan and type searches find the next match', () => {
   for (const type of ['seek', 'library', 'courtyard', 'dining', 'longhall', 'lostproperty', 'reception', 'finale']) assert.equal(planAt(resolveRoomTarget(type)).roomType, type);
-  assert.deepEqual(['lobby', 'shop', 'dinner', 'concierge', 'chase', 'switchboard'].map((word) => resolveRoomTarget(word)), [0, 25, 37, 50, 71, 100]);
+  assert.deepEqual(['lobby', 'shop', 'dinner', 'concierge', 'chase', 'switchboard'].map((word) => resolveRoomTarget(word)), [0, 25, 37, 85, 71, 100]);
   const dark = resolveRoomTarget('dark', { current: 10, planAt });
   assert.equal(planAt(dark).roomType, 'dark');
   for (let room = 11; room < dark; room++) assert.notEqual(planAt(room).roomType, 'dark');

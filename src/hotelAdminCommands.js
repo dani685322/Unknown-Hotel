@@ -52,8 +52,8 @@ ENTITIES.chaser = ENTITIES.seek;
 ENTITIES.clatter = ENTITIES.rush;
 ENTITIES.stoker = ENTITIES.figure;
 /** What an administrator types and reads, and the key it stands for. */
-const GUESTS = { rosace: 'rush', girandole: 'ambush', latchling: 'screech', gazelier: 'eyes', gloam: 'gloam', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', butler: 'figure', latchkey: 'seek', clatter: 'clatter', stoker: 'stoker', drizzle: 'drizzle', wakeup: 'wakeup', alarm: 'wakeup', auditor: 'auditor', runner: 'runner' };
-const guestName = (key, entity) => ({ rush: entity?.kind === 'clatter' ? 'clatter' : 'rosace', figure: entity?.kind === 'stoker' ? 'stoker' : 'butler' }[key] ?? Object.keys(GUESTS).find((name) => GUESTS[name] === key) ?? key);
+const GUESTS = { rosace: 'rush', girandole: 'ambush', latchling: 'screech', gazelier: 'eyes', gloam: 'gloam', porter: 'porter', linen: 'linen', sitter: 'sitter', concierge: 'concierge', butler: 'figure', hush: 'figure', latchkey: 'seek', turnkey: 'seek', clatter: 'clatter', stoker: 'stoker', drizzle: 'drizzle', wakeup: 'wakeup', alarm: 'wakeup', auditor: 'auditor', runner: 'runner' };
+const guestName = (key, entity) => ({ rush: entity?.kind === 'clatter' ? 'clatter' : 'rosace', figure: { stoker: 'stoker', hush: 'hush' }[entity?.kind] ?? 'butler', seek: entity?.kind === 'turnkey' ? 'turnkey' : 'latchkey' }[key] ?? Object.keys(GUESTS).find((name) => GUESTS[name] === key) ?? key);
 const OTHER_NAMES = new Set(['chaser', 'clatter', 'stoker']);
 
 /** What `give` understands: name, picture, uses, and the key the game knows it by where that is another word. */
@@ -299,9 +299,10 @@ export function registerHotelCommands(admin) {
     : 'Inventory is empty.'));
 
   // ---- Guests ----
-  add('Guests', 'spawn', `spawn <${Object.keys(GUESTS).join('|')}> [room]`, inRun((args) => {
+  const spawnable = Object.keys(GUESTS).filter((name) => name !== 'turnkey'); // the Run Chase builds him itself at Door 045
+  add('Guests', 'spawn', `spawn <${spawnable.join('|')}> [room]`, inRun((args) => {
     const called = String(args[0] ?? '').toLowerCase();
-    if (!Object.hasOwn(GUESTS, called)) return `Usage: spawn <${Object.keys(GUESTS).join('|')}> [room]`;
+    if (!spawnable.includes(called)) return `Usage: spawn <${spawnable.join('|')}> [room]`;
     const type = GUESTS[called];
     if (args[1]) {
       const room = targetRoom(args.slice(1));
@@ -322,7 +323,7 @@ export function registerHotelCommands(admin) {
     game.assisted = true;
     spawn(game);
     return game[slot] ? done(`Here comes the ${called} (${game[slot].id}).`) : `The ${called} cannot come into this room.`;
-  }), (index) => (index === 0 ? Object.keys(GUESTS) : roomArgs()));
+  }), (index) => (index === 0 ? spawnable : roomArgs()));
   const kill = (args) => {
     game.assisted = true;
     const word = String(args[0] ?? '').toLowerCase();

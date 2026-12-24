@@ -1,7 +1,7 @@
 {
   "name": "unknown-hotel",
   "private": true,
-  "version": "1.2.4.0",
+  "version": "1.2.5.0",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -11,6 +11,7 @@
     "dev:frontend": "vite --host 0.0.0.0 --port 5173 --strictPort",
     "build": "vite build",
     "build:chromebook": "node scripts/offline/build.mjs . scripts/offline/styles.css chromebook/Unknown-Halls.html",
+    "build:rmodel": "node scripts/build-rmodel.mjs",
     "test": "node --test",
     "preview": "vite preview",
     "friends": "vite build && vite preview",

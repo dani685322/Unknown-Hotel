@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  // Only the real page: chromebook/ holds the whole game as one big page, which must not be searched through.
-  optimizeDeps: { entries: ['index.html'] },
+  // Only the real pages: chromebook/ holds the whole game as one big page, which must not be searched through.
+  optimizeDeps: { entries: ['index.html', 'rmodel.html'] },
   server: {
     host: '0.0.0.0',
     port: 5173,
@@ -31,6 +31,8 @@ export default defineConfig({
     // Three.js and its post-processing shaders fit within the agreed 1 MiB budget.
     chunkSizeWarningLimit: 1024,
     rollupOptions: {
+      // The game, and RModel, the viewer of its files.
+      input: { index: 'index.html', rmodel: 'rmodel.html' },
       output: {
         manualChunks(id) {
           if (id.includes('/node_modules/three/')) return 'three-vendor'

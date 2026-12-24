@@ -83,6 +83,7 @@ export const nightMethods = {
     const staffed = Boolean(this.figureEntity); // not if somebody has sent him away
     const called = Boolean(this.conciergeEntity);
     this.clearAllEntities(party);
+    if (!party) this.resetKeyRun?.(this.keyRunDone); // alone, a chase that caught you happens again
     if (this.race) { // they lose sight of you
       sendAway(this.race, `r-${this.multiplayer.myId ?? 'me'}-${this.revivedTimes}`, Math.min(RACE.revive, this.race.pairs));
       holdBack(this.race, this.playerPos.z + RACE.room);

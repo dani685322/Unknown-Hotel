@@ -6,7 +6,7 @@ import { placeOf } from './world/floors.js';
 
 const SLOTS = [['screechEntity', 'screech'], ['eyesEntity', 'eyes'], ['gloamEntity', 'gloam'], ['porterEntity', 'porter'], ['linenEntity', 'linen'], ['sitterEntity', 'sitter'], ['conciergeEntity', 'concierge'], ['seekEntity', 'seek'], ['figureEntity', 'figure'], ['liveryEntity', 'livery'], ['drizzleEntity', 'drizzle'], ['wakeupEntity', 'wakeup']];
 /** The names that stand in "Eliminated by …", and whose portrait belongs to them. */
-const KILLERS = { 'The Rosace': 'rush', 'The Girandole': 'ambush', 'The Latchling': 'screech', 'The Gazelier': 'eyes', 'The Butler': 'figure', 'The Latchkey': 'seek', Gloam: 'gloam', 'The Porter': 'porter', Linen: 'linen', 'The Sitter': 'sitter', 'The Concierge': 'concierge', Thimble: 'timothy', 'The Miscount': 'dupe', 'The Lodger': 'hide', Clatter: 'clatter', 'The Stoker': 'stoker', 'The Drip': 'drip', 'The Livery': 'livery', 'The Drizzle': 'drizzle', 'The Night Auditor': 'auditor', 'The Runner': 'runner' };
+const KILLERS = { 'The Rosace': 'rush', 'The Girandole': 'ambush', 'The Latchling': 'screech', 'The Gazelier': 'eyes', 'The Butler': 'figure', 'The Hush': 'hush', 'The Latchkey': 'seek', 'The Turnkey': 'turnkey', Gloam: 'gloam', 'The Porter': 'porter', Linen: 'linen', 'The Sitter': 'sitter', 'The Concierge': 'concierge', Thimble: 'timothy', 'The Miscount': 'dupe', 'The Lodger': 'hide', Clatter: 'clatter', 'The Stoker': 'stoker', 'The Drip': 'drip', 'The Livery': 'livery', 'The Drizzle': 'drizzle', 'The Night Auditor': 'auditor', 'The Runner': 'runner' };
 export const killerPortrait = (name) => (Object.hasOwn(KILLERS, name) ? portraitOf(KILLERS[name]) : null);
 
 const SLEEPWALK_DOORS = 20;
@@ -28,7 +28,7 @@ export const registerMethods = {
     this.noted ??= new WeakSet();
     const note = (entity, id) => { if (!entity || this.noted.has(entity)) return; this.noted.add(entity); this.meet(id); };
     note(this.rushEntity, this.rushEntity?.kind ?? (this.rushEntity?.isAmbush ? 'ambush' : 'rush'));
-    for (const [slot, id] of SLOTS) note(this[slot], slot === 'figureEntity' ? this[slot]?.kind ?? id : id);
+    for (const [slot, id] of SLOTS) note(this[slot], slot === 'figureEntity' || slot === 'seekEntity' ? this[slot]?.kind ?? id : id);
   },
   meet(id) {
     const { first, everybody, below } = meetResident(id);
@@ -66,7 +66,7 @@ export const registerMethods = {
     this.unhurtDoors = (this.unhurtDoors ?? 0) + 1;
     if (this.floorNow === 1 && room === 10) this.award('first_night');
     if (this.floorNow === 2 && room === placeOf('lostproperty', this.sessionSeed)) this.award('below_stairs'); // the Barrow, door C17
-    if (this.floorNow === 1 && room === placeOf('longhall', this.sessionSeed)) this.award('half_board'); // midnight, the Long Corridor
+    if (this.floorNow === 1 && room === 50) this.award('half_board'); // midnight, half way
     if (this.unhurtDoors >= SLEEPWALK_DOORS) this.award('sleepwalker');
   },
   noteDrawer() { if (countDrawer() >= TIDY_DRAWERS) this.award('housekeeping'); },

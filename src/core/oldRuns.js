@@ -101,6 +101,8 @@ export function carryRun(run, building, kept = KEPT) {
     bankedSpent: whole(run.bankedSpent, 0, Number.MAX_SAFE_INTEGER),
     ...(Number.isFinite(lastEntityRoom) ? { lastEntityRoom: Math.min(room, lastEntityRoom) } : {}),
     ...(Number.isInteger(run.lampsLit) ? { lampsLit: run.lampsLit } : {}),
+    ...(run.building >= 3 && run.lost && typeof run.lost === 'object' ? { lost: run.lost } : {}), // lost things found so far (cleaned on reading)
+    ...(room === 50 ? { libraryMet: false } : {}), // Door 050 was the Concierge's corridor then: the library's entrance is still to come
     difficulty: DIFFICULTIES.includes(run.difficulty) ? run.difficulty : 'Normal',
     rules: readRules(run.rules),
     assisted: run.assisted === true,

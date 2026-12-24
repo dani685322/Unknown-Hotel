@@ -14,7 +14,7 @@ export const feetHeard = ({ moving, crouching = false, hiding = false, down = fa
 
 /** Where the other players of this room are walking. `mates` are their avatars; `bot` is the AI helper, who makes no sound. */
 export const mateSteps = (mates, room, bot) => [...mates]
-  .filter((mate) => mate.id !== bot && mate.roomNum === room && feetHeard({ moving: mate.speed > WALKS, crouching: mate.crouching, hiding: mate.hiding, down: mate.hp <= 0 }))
+  .filter((mate) => mate.id !== bot && mate.roomNum === room && !(mate.silentUntil > performance.now()) && feetHeard({ moving: mate.speed > WALKS, crouching: mate.crouching, hiding: mate.hiding, down: mate.hp <= 0 }))
   .map((mate) => ({ x: mate.group.position.x, z: mate.group.position.z }));
 
 /**

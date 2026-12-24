@@ -13,7 +13,7 @@ export const REGULARS = {
 export const NEVER_TOGETHER = [['gloam', 'linen']];
 
 /** Rooms with enough going on of their own: no visitor comes into them. */
-export const UNVISITED = ['seek', 'library', 'dining', 'finale', 'lostproperty', 'longhall', 'backhall', 'timeoffice'];
+export const UNVISITED = ['seek', 'library', 'dining', 'finale', 'lostproperty', 'longhall', 'backhall', 'timeoffice', 'keyrun', 'keyoffice'];
 
 /**
  * Seconds, and the coin. `rest`: the pause after such a room, and between two that rush. `apart`: between any two arrivals, so that

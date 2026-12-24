@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { CloudClient, TIMES } from '../src/net/CloudClient.js';
+import { VoiceCall } from '../src/net/VoiceCall.js';
 import { ACCOUNT_DOMAIN, accountEmail, accountProblem, guestNameFor } from '../src/net/accountRules.js';
 import { PLACES, filterChat, mayRelayCoop } from '../src/net/partyRules.js';
 import { findBackend } from '../src/net/backend.js';
@@ -128,7 +129,7 @@ async function party(db, names, visibility = 'private', options = {}) {
   return players;
 }
 
-const closeAll = async () => { await Promise.all(open.splice(0).map((it) => it.client.disconnect())); await wait(); };
+const closeAll = async () => { await Promise.all(open.splice(0).map((it) => { it.call?.end(); return it.client.disconnect(); })); await wait(); };
 
 test('usernames and guest names', async () => {
   assert.match(accountProblem('ab', 'secret1'), /3 to 14/);
@@ -465,5 +466,127 @@ test('the main Owner gives and takes the Owner role by username', async () => {
   boss.client.promoteUser('Nobody', 'Owner');
   await wait();
   assert.match(boss.seen.errors.at(-1), /no account/);
+  await closeAll();
+});
+
+// ---- Voice calls (net/VoiceCall.js, set up through the party inboxes) ----
+
+/** Peer connections that are connected once the caller takes the answer. */
+const peers = [];
+class Peer {
+  constructor() { this.connectionState = 'new'; this.signalingState = 'stable'; peers.push(this); this.token = peers.length; }
+  addTrack() {}
+  addTransceiver() {}
+  async addIceCandidate() {}
+  sdp() { return `v=0\r\na=token:${this.token}\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n`; }
+  async createOffer() { return { type: 'offer', sdp: this.sdp() }; }
+  async createAnswer() { return { type: 'answer', sdp: this.sdp() }; }
+  async setLocalDescription(description) { this.localDescription = description; if (description.type === 'offer') this.signalingState = 'have-local-offer'; }
+  async setRemoteDescription(description) {
+    this.remoteDescription = description;
+    if (description.type !== 'answer') return;
+    this.signalingState = 'stable';
+    for (const pc of [this, peers[Number(/a=token:(\d+)/.exec(description.sdp)[1]) - 1]]) { pc.connectionState = 'connected'; pc.onconnectionstatechange?.(); }
+  }
+  close() { this.connectionState = 'closed'; }
+}
+
+/** A player with a voice call, wired the way the menu wires it (ui/MultiplayerMenu.js): everything a client option. */
+async function caller(db, username, options = {}) {
+  const store = db.store(`uid-${username}`);
+  const seen = { parties: [], coop: [], voice: [] };
+  let call;
+  const client = new CloudClient({
+    openStore: async () => store, username, guest: true, times: { ...TIMES, live: 0 }, voiceOn: true, ...options,
+    onParty: (party) => { seen.parties.push(party); call.setParty(party, client.memberName); },
+    onPartyLeft: () => call.setParty(null, client.memberName),
+    onModeration: () => call.setParty(null, client.memberName),
+    onCoop: (from, data) => seen.coop.push({ from, data }),
+    onVoice: (from, data) => { seen.voice.push({ from, data }); call.take(from, data); },
+  });
+  call = new VoiceCall({
+    on: true, send: (to, data) => client.sendVoice(data, to), iceServers: [], peerClass: () => Peer,
+    media: () => ({ getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [{ enabled: true }] }) }),
+  });
+  client.connect();
+  await wait();
+  const it = { client, call, store, seen, party: () => seen.parties.at(-1) };
+  open.push(it);
+  return it;
+}
+
+test('voice in a private party is set up through the inboxes, which are left empty, before and during a run', async () => {
+  const db = fakeDatabase();
+  const ann = await caller(db, 'Ann'); const bo = await caller(db, 'Bo'); const cy = await caller(db, 'Cy');
+  await ann.client.createParty('Night', 'private', 'Normal'); await wait();
+  const { code } = ann.party();
+  for (const other of [bo, cy]) { await other.client.joinParty(code); await wait(); }
+  await ann.call.join(); await bo.call.join(); await wait(100);
+  assert.equal(ann.call.view().people[0].state, 'connected');
+  assert.equal(bo.call.view().people[0].state, 'connected');
+  assert.deepEqual(ann.call.view().hearers, ['Bo']);
+  assert.deepEqual(cy.call.view().people.map((p) => p.name), ['Ann', 'Bo']);
+  assert.deepEqual([...new Set(cy.seen.voice.map((m) => m.data.kind))], ['here'], 'no addresses for who has not joined');
+  assert.equal(db.get(`parties/${code}/inbox`), null);
+
+  // a whisper of the game still arrives during a run, and a voice message is not taken for one
+  ann.client.startParty(); await wait();
+  ann.client.sendCoop({ type: 'hello' }, 'Bo'); await wait();
+  ann.call.setMuted(true); await wait();
+  assert.deepEqual(bo.seen.coop.map((m) => m.data.type), ['hello']);
+  assert.equal(bo.call.view().people[0].muted, true);
+
+  // messages written by hand: the name comes from the member record, and an offer with addresses in it is refused
+  const forge = (d) => bo.store.write(`parties/${code}/inbox/${ann.store.uid}/${bo.store.key()}`, { from: bo.store.uid, d });
+  const made = '0123456789abcdef';
+  await forge(JSON.stringify({ type: 'voice', kind: 'here', sid: made, name: 'Cy' }));
+  await forge(JSON.stringify({ type: 'voice', kind: 'offer', sid: made, id: made, sdp: 'v=0\r\nm=audio 9 x 111\r\na=candidate:1 1 udp 1 10.0.0.1 9999 typ host\r\n' }));
+  await wait(40);
+  assert.deepEqual(ann.seen.voice.filter((m) => m.data.sid === made).map((m) => [m.from, m.data.kind]), [['Bo', 'here']]);
+  assert.equal(db.get(`parties/${code}/inbox`), null);
+
+  ann.client.kickMember('Bo'); await wait(100);
+  assert.ok(!ann.call.view().people.some((p) => p.name === 'Bo'));
+  assert.equal(bo.call.view().joined, false, 'the one sent away is out of the call too');
+  await closeAll();
+});
+
+test('somebody else in a place under the same name: the voice connection to the one before is closed', async () => {
+  const db = fakeDatabase();
+  const ann = await caller(db, 'Ann'); const bo = await caller(db, 'Bo');
+  await ann.client.createParty('Night', 'private', 'Normal'); await wait();
+  const { code } = ann.party();
+  await bo.client.joinParty(code); await wait();
+  await ann.call.join(); await bo.call.join(); await wait(100);
+  const link = ann.call.people.get('Bo').pc;
+  assert.equal(link.connectionState, 'connected');
+  // in one step, as after a moment without the line: Bo's place is gone and somebody else has the name
+  const members = db.get(`parties/${code}/members`);
+  db.set(`parties/${code}/members`, { [ann.store.uid]: members[ann.store.uid], 'uid-other': { ...members[bo.store.uid], joinedAt: members[bo.store.uid].joinedAt + 1 } });
+  await wait();
+  assert.deepEqual(ann.party().members, ['Ann', 'Bo'], 'by the names nothing has changed');
+  assert.equal(link.connectionState, 'closed');
+  await closeAll();
+});
+
+test('a public party carries no voice, and with the switch off nothing of it is sent or taken', async () => {
+  const db = fakeDatabase();
+  const ann = await caller(db, 'Ann'); const bo = await caller(db, 'Bo');
+  await ann.client.createParty('Night', 'public', 'Normal'); await wait();
+  await bo.client.joinParty(ann.party().code); await wait();
+  await ann.call.join(); await bo.call.join(); await wait(60);
+  assert.equal(ann.call.view().joined, false);
+  const here = { type: 'voice', kind: 'here', sid: '0123456789abcdef', mic: true };
+  assert.equal(ann.client.sendVoice(here, 'Bo'), false);
+  await closeAll();
+
+  const off = fakeDatabase();
+  const cy = await caller(off, 'Cy', { voiceOn: false }); const di = await caller(off, 'Di');
+  await cy.client.createParty('Night', 'private', 'Normal'); await wait();
+  await di.client.joinParty(cy.party().code); await wait();
+  assert.equal(cy.client.sendVoice(here, 'Di'), false);
+  await di.call.join(); await wait(60);
+  assert.deepEqual(cy.seen.voice, [], 'ignored');
+  assert.equal(off.get(`parties/${cy.party().code}/inbox`), null, 'and cleared away');
   await closeAll();
 });

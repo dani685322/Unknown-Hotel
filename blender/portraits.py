@@ -57,6 +57,9 @@ SITTERS = {
     'runner': dict(file='runner', clip='tuck', at=0.39, face='roll_mesh', spot=(0.53, 0.60), tall=2.75, turn=132, rise=12, cloth=PRUSSIAN, samples=24),
     'auditor': dict(file='auditor', clip='count', at=0.1, face='body_mesh', spot=(0.47, 0.54), tall=1.5, turn=23, rise=13, cloth=OXBLOOD, glow=1.5, samples=24),
     'wakeup': dict(file='wakeup', clip='ring', at=0.02, face='body_mesh', spot=(0.45, 0.53), tall=0.76, turn=28, rise=5, cloth=OLIVE, light=(36, 16, 4), samples=20),
+    # the Run Chase's runner and the library's listener
+    'turnkey': dict(file='turnkey', clip='rattle', at=0.3, face='head_mesh', spot=(0.50, 0.30), tall=2.3, turn=-24, rise=-4, cloth=PRUSSIAN, light=(46, 34, 5), glow=2.8, samples=24),
+    'hush': dict(file='hush', clip='listen', at=0.45, face='horn_mesh', spot=(0.52, 0.30), tall=2.05, turn=6, rise=-3, cloth=AUBERGINE, light=(40, 28, 4), samples=24),
 }
 ORDER = [*SITTERS, 'locked']
 
