@@ -306,6 +306,11 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-24: the home page on the web link
+
+- The web link opens the home page now, with **Play Unknown Halls** and the front desk. What needs the game's own server (sign in, friends, creating games) is left out there; to play together, press **Party** in the game.
+- The door plaque on that page is no longer cut off on middle-sized screens.
+
 ### 2026-12-23: 1.2.5.0, the Run Chase and the library at Door 050
 
 - **The Run Chase, Doors 040 to 048.** Brass room keys are stuck to the wallpaper and swing round to point the way. At Door 045 they tear out of the walls and build **the Turnkey** behind you, a towering jailer with a padlock for a chest, who runs at nine tenths of your sprint. Hold Shift: you never run out of breath, and luggage is piled across the halls. Door 049 bursts as you run into it. In the new Key Office your Do Not Disturb sign rises into your hand, leaps onto his keyhole and stops him, and every key flies home to its hook.

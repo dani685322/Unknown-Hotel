@@ -1,4 +1,5 @@
 import { escapeHtml } from '../core/escapeHtml.js';
+import { findBackend } from '../net/backend.js';
 import './platform.css';
 
 const SESSION_KEY = 'unknown-hotel.platform-session';
@@ -18,8 +19,15 @@ export class PlatformShell {
     this.searchSort = 'popular';
     this.studio = null;
     this.draftAutosaveSavedLocally = true;
+    // On a web link there is no game server: then only what works without one is shown (renderStatic).
+    this.serverless = Boolean(globalThis.unknownHallsStatic);
     this.render();
-    this.refresh();
+    if (!this.serverless) findBackend().then((backend) => {
+      if (backend !== 'cloud') return this.refresh();
+      this.serverless = true;
+      this.view = 'discover';
+      this.render();
+    });
   }
 
   readSession() {
@@ -134,7 +142,32 @@ export class PlatformShell {
     }, 650);
   }
 
+  /** The big card at the top: the game, the button that plays it, a second one beside it, and the door plaque. */
+  hero(second, slug = 'unknown-halls') {
+    return `<section class="platform-hero">
+      <div class="platform-hero-copy"><p class="platform-kicker">Featured multiplayer experience</p><h1>Find your next impossible room.</h1><p>Explore original games made for the Unknown Halls community, starting with one night in a hotel, one hundred doors and no safe shortcut.</p><div class="platform-actions"><button class="platform-button" data-play="${escapeHtml(slug)}">Play Unknown Halls</button>${second}</div></div>
+      <div class="platform-hero-art" role="img" aria-label="Unknown Halls brass door plaque"><div class="platform-door-scene"><span>UNKNOWN HALLS</span><b>001</b><small>THE HOTEL</small></div><div class="platform-door-floor"></div></div>
+    </section>`;
+  }
+
+  /** The web link: no server, so no accounts, friends, shop or creating; the game itself plays, and its parties go through Firebase. */
+  renderStatic() {
+    this.root.innerHTML = `<div class="platform-app">
+      <header class="platform-topbar">
+        <span class="platform-brand"><span class="platform-brand-mark">U</span><span>Unknown Halls</span></span>
+        <nav class="platform-nav" aria-label="Platform navigation"><a href="launcher.html">Front desk</a></nav>
+      </header>
+      <main class="platform-wrap" id="platform-content">
+        ${this.hero('<a class="platform-button secondary" href="launcher.html">Front desk</a>')}
+        <p class="platform-muted">To play together, press Party inside the game. Accounts, friends and creating games need the game's own server on a computer.</p>
+      </main>
+      <footer class="platform-footer">Original Unknown Halls platform</footer>
+    </div>`;
+    this.root.querySelector('[data-play]').addEventListener('click', (event) => this.openGame(event.currentTarget.dataset.play));
+  }
+
   render() {
+    if (this.serverless) return this.renderStatic();
     this.root.innerHTML = `<div class="platform-app">
       <header class="platform-topbar">
         <button class="platform-brand" data-platform-view="discover" aria-label="Unknown Halls home"><span class="platform-brand-mark">U</span><span>Unknown Halls</span></button>
@@ -204,10 +237,7 @@ export class PlatformShell {
     const featured = this.games.find((game) => game.slug === 'unknown-halls') ?? {
       slug: 'unknown-halls', title: 'Unknown Halls', creator: 'HuNao', description: 'One night, one hundred doors, and you are not the only guest.', visits: 0, version: '1.0.2.4', multiplayer: true,
     };
-    content.innerHTML = `<section class="platform-hero">
-      <div class="platform-hero-copy"><p class="platform-kicker">Featured multiplayer experience</p><h1>Find your next impossible room.</h1><p>Explore original games made for the Unknown Halls community, starting with one night in a hotel, one hundred doors and no safe shortcut.</p><div class="platform-actions"><button class="platform-button" data-play="${escapeHtml(featured.slug)}">Play Unknown Halls</button><button class="platform-button secondary" data-platform-view="create">Create a game</button></div></div>
-      <div class="platform-hero-art" role="img" aria-label="Unknown Halls brass door plaque"><div class="platform-door-scene"><span>UNKNOWN HALLS</span><b>001</b><small>THE HOTEL</small></div><div class="platform-door-floor"></div></div>
-    </section>
+    content.innerHTML = `${this.hero('<button class="platform-button secondary" data-platform-view="create">Create a game</button>', featured.slug)}
     <div class="platform-section-head"><div><h2>Popular experiences</h2><span class="platform-muted">Popularity is based on verified player visits.</span></div><span class="platform-muted">${this.games.length} published game${this.games.length === 1 ? '' : 's'}</span></div>
     <form class="platform-search" data-game-search-form>
       <label><span class="sr-only">Search experiences</span><input name="q" value="${escapeHtml(this.searchQuery)}" maxlength="80" placeholder="Search experiences"></label>
