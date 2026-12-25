@@ -1,6 +1,7 @@
 // Simple surfaces for weak computers: light only falls on things, nothing shines and nothing has a grain you can feel.
 // Changes the shader of every MeshStandardMaterial at once, also of those that are made later.
 import * as THREE from 'three';
+import './darkLights.js'; // with full surfaces too: no sums for a lamp that adds nothing
 
 let plain = false;
 

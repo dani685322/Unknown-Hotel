@@ -9,6 +9,7 @@ import { GRAPHICS_PRESETS, defaultSettings, lighterSettings, loadSettings, saveS
 import { difficultyTier } from './data/balance.js';
 import { SHOP_ITEMS, bankRun, buyItem, isSettled, loadWallet, takeLoadout } from './data/shop.js';
 import { whenDomReady } from './core/whenDomReady.js';
+import { MouseLock, mouseNotice } from './core/mouseLock.js';
 import { doorOfKey, isSpentKey, keyFits, ownsAutosave, readIndexes, restartChoice, MOST_OF_A_KIND, isStacked } from './core/runRules.js';
 import { avatarLoop, isGreeting, startAction, stepAction } from './entities/avatarMoves.js';
 import { installLegacyEntityMethods } from './entities/LegacyEntitySystem.js';
@@ -1060,6 +1061,8 @@ import './ui/admin-terminal.css';
                     throw new Error(`WebGL is unavailable in this browser (${rendererError?.message ?? 'no details'}). Open http://localhost:5173 in Chrome or Edge instead of an embedded preview`);
                 }
                 this.renderer.info.autoReset = false; // counted per frame, across shadows and post-processing
+                // The built game does not stop at each new shader to ask the graphics driver whether it went well.
+                this.renderer.debug.checkShaderErrors = !import.meta.env?.PROD;
                 this.renderer.setSize(window.innerWidth, window.innerHeight);
                 this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
                 this.renderer.outputEncoding = THREE.sRGBEncoding;
@@ -1347,6 +1350,17 @@ import './ui/admin-terminal.css';
                     }
                 });
 
+                // A mouse lock the canvas held and then lost without the game asking (Escape, another window) freezes a solo night
+                // until "Click to go back in"; a party plays on under its plate. The game lets go of the mouse on purpose only through
+                // document.exitPointerLock, so each of those calls is marked first.
+                this.mouseLock = new MouseLock();
+                const releaseMouse = document.exitPointerLock?.bind(document);
+                if (releaseMouse) document.exitPointerLock = () => { if (document.pointerLockElement) this.mouseLock.askToLetGo(); releaseMouse(); };
+                document.addEventListener('pointerlockchange', () => {
+                    this.mouseLock.change(document.pointerLockElement === this.canvas, { busy: this.lockView?.kind === 'levers' }); // the lever board closes itself
+                });
+                document.getElementById('mouse-veil').addEventListener('click', () => this.regainMouse());
+
                 this.canvas.addEventListener('mousedown', (e) => {
                     if (e.button === 0) {
                         isDraggingLook = true;
@@ -1433,6 +1447,7 @@ import './ui/admin-terminal.css';
                         if (code === 'KeyO' && !e.repeat) this.closeOptions();
                         return;
                     }
+                    if (this.isMenuPaused()) return; // the mouse is let go in a solo night: the keys wait for "Click to go back in"
                     if (this.arrival && !this.arrival.over) { if (!e.repeat) this.skipArrival(); return; }
                     if (this.keyRunEnding && /^(Key[EQFCG]|Digit\d)$/.test(code)) return; // your hands are busy
                     if (this.libraryScene) { if (!e.repeat) this.skipLibraryScene(); return; }
@@ -1746,6 +1761,7 @@ import './ui/admin-terminal.css';
                 this.currentRoomNum = startRoom;
                 this.isAlive = true;
                 this.isPaused = false;
+                this.mouseLock?.reset(); // a loss from the night before does not freeze this one
                 this.forgetCloset();
                 this.dropCarried();
                 this.openRace(sameHotel);
@@ -2308,9 +2324,32 @@ import './ui/admin-terminal.css';
                 this.taken.get(roomNum).add(what);
             }
 
-            /** Solo runs freeze while Options or the account screen is open. Shared runs keep going for everyone else. */
+            /** Solo runs freeze while Options or the account screen is open, or while the mouse is let go. Shared runs keep going for everyone else. */
             isMenuPaused() {
-                return this.multiplayer.mode === 'solo' && this.isMenuOpen();
+                return this.multiplayer.mode === 'solo' && (this.isMenuOpen() || Boolean(this.mouseLock?.lost));
+            }
+
+            /** "Click to go back in": the mouse is caught again, and the night goes on where it stopped. */
+            regainMouse() {
+                this.sound.init();
+                if (document.pointerLockElement !== this.canvas && this.canvas.requestPointerLock) {
+                    try { this.canvas.requestPointerLock()?.catch?.(() => {}); } catch (e) {}
+                }
+            }
+
+            /**
+             * Shows the veil (a solo night) or the plate (a party) while the mouse is let go in a night, and hides both otherwise. A menu,
+             * the Admin terminal or an open chat is on screen then, and it keeps the screen: the veil comes back when it closes.
+             */
+            syncMouseNotice() {
+                const night = Boolean(this.currentRoomData) && !this.dawn && !this.ride;
+                const lost = night && Boolean(this.mouseLock?.lost)
+                    && !(this.isMenuOpen() || this.admin?.opened || this.chat?.root?.classList.contains('is-open')); // the menus come first: the veil never covers them
+                const shown = mouseNotice({ lost, solo: this.multiplayer.mode === 'solo', alive: this.isAlive });
+                if (shown === this.mouseNoticeShown) return;
+                this.mouseNoticeShown = shown;
+                document.getElementById('mouse-veil').classList.toggle('hidden', shown !== 'veil');
+                document.getElementById('mouse-plate').classList.toggle('hidden', shown !== 'plate');
             }
 
             isMenuOpen() {
@@ -3646,6 +3685,7 @@ import './ui/admin-terminal.css';
                 this.autoSaveRun();
                 this.updateStats(frameDelta);
                 this.watchFrameRate(frameDelta);
+                this.syncMouseNotice();
                 if (!this.ride && !this.dawn) this.updateRace(frameDelta);
 
                 if (this.ride) {
@@ -3954,7 +3994,7 @@ import './ui/admin-terminal.css';
                 this.lights.update(this.camera.position, this.lastFrameDt || 0.016); // also says which shadow maps are drawn anew
                 updateContactShadows(this.scene);
                 if (!this.warmup.done) {
-                    this.warmup.next(this.lastFrameDt < 0.03 ? 4 : 1); // more at once while the computer keeps up
+                    this.warmup.next(this.isAlive ? 'playing' : this.modelsLoaded ? 'title' : 'loading');
                     this.playerSpotLight.shadow.autoUpdate = this.lights.slots[0].light.shadow.autoUpdate = true;
                 }
                 this.drawFrame();

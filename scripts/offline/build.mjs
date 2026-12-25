@@ -6,6 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { packModel, unpackerSource } from './pack-model.mjs';
 
 const [root, styles, out] = process.argv.slice(2).map((part) => path.resolve(part));
 const vitePackage = createRequire(path.join(root, 'package.json')).resolve('vite/package.json');
@@ -69,15 +70,21 @@ const title = fs.readFileSync(path.join(root, 'src/ui/title.css'), 'utf8').repla
 const style = (id, css) => `<style id="${id}">\n${css.replaceAll('</style', '<\\/style')}\n</style>`;
 
 const opener = `
-// Every model lies in this page as compressed text. It is unpacked when the game asks for it, and then thrown away.
+// Every model lies in this page as compressed text, its numbers rounded and laid out to compress well. It is unpacked
+// when the game asks for it, and then thrown away.
+${unpackerSource()}
 globalThis.openPacked = async (name, use) => {
   const holder = document.getElementById('pack-' + name);
   if (!holder) throw new Error(name + ' is not in this file');
-  const text = atob(holder.textContent);
-  const bytes = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  let bytes;
+  if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(holder.textContent); // much faster, where the browser has it
+  else {
+    const text = atob(holder.textContent);
+    bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  }
   const plain = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const made = await use(plain);
+  const made = await use(unpackModel(new Uint8Array(plain)));
   holder.remove();
   return made;
 };`;
@@ -95,11 +102,14 @@ const alone = FIREBASE_CONFIG?.apiKey ? '' : '#old-menu-account, #old-menu-login
 html = once(html, '</head>', `${style('tailwind-styles', fs.readFileSync(styles, 'utf8'))}\n${style('game-styles', String(sheets[0].source))}
 ${style('solo-styles', `/* The one-file copy. */\n${alone}.title-desk h1 { width: max-content; padding-right: 0.08em; }`)}\n</head>`, 'head');
 let raw = 0;
+let zipped = 0;
 const packed = [...models].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, file]) => {
   const bytes = fs.readFileSync(file);
   raw += bytes.length;
   if (/[A-Z]:[\\/]+Users[\\/]/.test(bytes.toString('latin1'))) throw new Error(`${name} has a folder name of this PC inside`);
-  return `<script type="text/plain" id="pack-${name}">${zlib.gzipSync(bytes, { level: 9 }).toString('base64')}</script>`;
+  const gzip = zlib.gzipSync(packModel(bytes, name).data, { level: 9, memLevel: 9 }); // throws unless it unpacks to the same shapes
+  zipped += gzip.length;
+  return `<script type="text/plain" id="pack-${name}">${gzip.toString('base64')}</script>`;
 });
 const code = chunks[0].code.replace(/<\/script/gi, '<\\/script').replaceAll('<!--', '<\\!--');
 html = once(html, '<script type="module" src="/src/main.js"></script>', `${packed.join('\n')}\n<script>${opener}\n</script>\n<script type="module">\n${code}\n</script>`, 'main.js');
@@ -110,5 +120,5 @@ const secrets = ['.env.owner', '.env.playtest'].flatMap((env) => (fs.existsSync(
 if (secrets.some((value) => html.includes(value)) || /[A-Z]:[\\/]+Users[\\/]/.test(html)) throw new Error('something private would be in the file');
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html);
-console.log(`${models.size} models, ${(raw / 1e6).toFixed(1)} MB -> file of ${(Buffer.byteLength(html) / 1e6).toFixed(1)} MB; script ${(code.length / 1e6).toFixed(2)} MB, styles ${(String(sheets[0].source).length / 1e3).toFixed(0)} KB`);
+console.log(`${models.size} models, ${(raw / 1e6).toFixed(1)} MB (${(zipped / 1e6).toFixed(1)} MB packed) -> file of ${(Buffer.byteLength(html) / 1e6).toFixed(1)} MB; script ${(code.length / 1e6).toFixed(2)} MB, styles ${(String(sheets[0].source).length / 1e3).toFixed(0)} KB`);
 console.log(`still asks for: ${links.join(', ') || 'nothing'}; ${secrets.length} secrets looked for, none inside`);

@@ -306,6 +306,14 @@ Do not remove old entries. Keep entries concise and describe what the player can
 
 ## Updates
 
+### 2026-12-24: 1.3.0.0, a smaller and faster game
+
+- **A smaller file.** The one-file game for Chromebooks is 19.5 MB now, down from 46.7 MB. The models are packed to take less room, and they look the same. RModel is smaller too.
+- **Faster graphics on weak computers.** A lamp that lights nothing at a point is skipped there. That cut the graphics work per frame by up to 45 percent on Low in our tests, and the picture stays the same.
+- **The night waits when the mouse lets go.** In a solo night, letting go of the mouse (Escape, or another window) pauses it behind **Click to go back in**: click, and you carry on where you stopped. In a party the night goes on, and a plate says **You are not steering** until you click again.
+- **The shaders warm up one at a time** while the title shows, so the warm-up is done sooner. The title can stutter a little while it runs.
+- Saves from 1.2.5.0 still load.
+
 ### 2026-12-24: the home page on the web link
 
 - The web link opens the home page now, with **Play Unknown Halls** and the front desk. What needs the game's own server (sign in, friends, creating games) is left out there; to play together, press **Party** in the game.

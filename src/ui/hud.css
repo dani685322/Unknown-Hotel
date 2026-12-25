@@ -118,6 +118,14 @@
 #help-bar i { width: 230px; height: 9px; border: 1px solid rgba(199, 154, 75, 0.7); background: rgba(12, 6, 5, 0.8); }
 #help-bar u { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #6fb58a, #c6f0cf); }
 #help-bar span { font-size: 13px; color: var(--cream-dim); }
+
+/* The mouse let go in a night (src/core/mouseLock.js): a solo night waits behind the veil, a party plays on under the plate. Neither moves nor flashes. */
+#mouse-veil { position: fixed; inset: 0; z-index: 25; display: grid; align-content: center; justify-items: center; gap: 8px; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: radial-gradient(ellipse at 50% 46%, rgba(6, 4, 3, 0.5) 16%, rgba(6, 4, 3, 0.9) 78%); color: var(--cream); font: inherit; text-align: center; cursor: pointer; pointer-events: auto; }
+#mouse-veil b { font: 800 30px/1.1 'Cinzel', Georgia, serif; color: #fff7e6; }
+#mouse-veil span { font-size: 15px; color: var(--cream-dim); }
+#mouse-plate { position: fixed; left: 50%; top: 150px; transform: translateX(-50%); z-index: 24; display: grid; justify-items: center; gap: 2px; margin: 0; padding: 8px 40px 9px; text-align: center; pointer-events: none; }
+#mouse-plate b { font: 700 16px/1.1 'Cinzel', Georgia, serif; }
+#mouse-plate span { font-size: 13px; font-style: italic; }
 #gesture-list { position: fixed; right: 22px; bottom: 96px; z-index: 24; margin: 0; padding: 10px 16px 12px 12px; list-style: none; display: grid; gap: 5px; background: rgba(12, 8, 6, 0.86); border: 1px solid rgba(199, 154, 75, 0.5); font-size: 15px; }
 #gesture-list li { display: flex; align-items: center; gap: 10px; }
 #gesture-list kbd { width: 24px; height: 24px; display: grid; place-items: center; background: var(--plate); color: #23140a; font: 800 14px/1 'Cinzel', Georgia, serif; text-shadow: none; }
